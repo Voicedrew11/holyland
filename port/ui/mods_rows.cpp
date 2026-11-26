@@ -1,27 +1,62 @@
-// The player menu's Mods page (port/ui/settings_rows.cpp's "mods" tab): each mod in the mods folder with its name,
-// version, author and description, whether it is on, and the settings its mod.json declares (port/include/port/
-// mods.h). The rows are made when the menu starts, from the mod list; a row's functions are made for its place in the
-// table (row_get<N> ...), as the menu's rows hold plain function pointers.
+// The player menu's Mods tab (settings_rows.hpp, "The Mods tab"): three views on one table of rows.
+//
+//   the list      Install a Mod..., Open the Mods Folder, then each mod: its name and how it stands (On, Off,
+//                 On after restart, ...). Enter on a mod opens its page.
+//   a mod's page  Use This Mod, its settings (mod.json), its keys (the Key Bindings rows of its actions), Remove This
+//                 Mod, Back to the List. The heading is the mod's name.
+//   a package     a .hlmod chosen or dropped on the window (port/include/port/mods_install.h): what it is, Install
+//                 (or Update) and Cancel. Installed, the mod joins the list (port_mods_installed).
+//
+// The rows are remade for each view, into one table of MOD_ROWS rows whose functions are made for their place
+// (row_get<N> ...), as the menu's rows hold plain function pointers. A change of view is told to the menu
+// (mods_take_changed), which puts the focus on the view's first row or the one named. The game's thread, but for the
+// file chooser's answer (SDL's thread, under its lock).
+#include <SDL3/SDL.h>
+
 #include <array>
 #include <cstdio>
+#include <filesystem>
+#include <iterator>
+#include <mutex>
+#include <optional>
 #include <string>
+#include <system_error>
 #include <utility>
 
+#include "report_text.hpp" // file_link
 #include "settings_rows.hpp"
 
 extern "C" {
+#include "port/controls.h"
 #include "port/mod_api.h"
 #include "port/mods.h"
+#include "port/mods_install.h"
 #include "port/settings.h"
 }
 
 namespace ui {
 
+constexpr size_t MOD_ROWS = 160;
+extern std::array<SettingRow, MOD_ROWS> mod_rows_table; // (the Mods tab's rows: settings_rows.cpp's tabs)
+
 namespace {
 
-constexpr size_t MOD_ROWS = 160;
+enum class View { list, mod, package };
 
-enum class Part { unused, heading, on, setting, none_installed };
+enum class Part {
+    unused,
+    heading,       // a title (the list's, a mod's keys')
+    install,       // the list: choose a package
+    open_folder,   // the list: the mods folder in the system's file manager
+    mod_entry,     // the list: a mod, Enter opens its page
+    mod_on,        // a mod's page: on or off
+    setting,       // a mod's page: one of its mod.json settings
+    key,           // a mod's page: one of its keys (a binding row)
+    remove,        // a mod's page: remove it at the next start, or keep it
+    back,          // a mod's page: to the list
+    package_go,    // a package: install it
+    package_cancel // a package: to the list
+};
 
 struct Slot {
     Part part = Part::unused;
@@ -31,49 +66,37 @@ struct Slot {
     std::array<Choice, PORT_MOD_CHOICES> choices{};
 };
 
+// What the tab shows, and what it last told the menu
+struct State {
+    View view = View::list;
+    int mod = -1;                // the mod whose page shows
+    PortModPackage package{};    // the package offered
+    std::string package_path;
+    std::string title = "Mods";
+    std::string message;         // the last install's outcome, under Install a Mod...
+    int installed_mod = -1;      // ... and under that mod's row in the list
+    bool changed = false;        // the view changed: the menu refocuses
+    int focus_mod = -1;          // ... on this mod's row (the list), else the first row
+    SDL_Window *window = nullptr;
+};
+State state;
+
+// The file chooser's answer (SDL calls back on its own thread)
+struct Chooser {
+    std::mutex lock;
+    bool open = false;           // (under lock)
+    std::optional<std::string> chosen; // (under lock) a file chosen, not yet offered
+};
+Chooser chooser;
+
 std::array<Slot, MOD_ROWS> slots;
 
 PortMod *mod_of(size_t n) {
     return port_mods_get(slots[n].mod);
 }
 
-int get_at(size_t n) {
-    PortMod *mod = mod_of(n);
-    if (mod == nullptr) {
-        return 0;
-    }
-    return slots[n].part == Part::on ? mod->on : mod->settings[slots[n].setting].value;
-}
-
-void set_at(size_t n, int value) {
-    PortMod *mod = mod_of(n);
-    if (mod == nullptr) {
-        return;
-    }
-    if (slots[n].part == Part::on) {
-        mod->on = value != 0;
-    } else {
-        PortModSetting &set = mod->settings[slots[n].setting];
-        set.value = value < set.min ? set.min : value > set.max ? set.max : value;
-    }
-    port_settings_changed();
-}
-
-bool shown_at(size_t n) {
-    PortMod *mod = mod_of(n);
-    switch (slots[n].part) {
-    case Part::heading:
-    case Part::on:
-    case Part::none_installed:
-        return true;
-    case Part::setting:
-        return mod != nullptr && mod->applied; // (its settings only once its plugin or data is in effect)
-    default:
-        return false;
-    }
-}
-
-/* The game functions this mod changes that other mods change too (port_mod_hooks_shared), as the page says it */
+// ---- Texts ------------------------------------------------------------------------------------------------------
+// The game functions this mod changes that other mods change too (port_mod_hooks_shared), as the page says it
 std::string shared_hooks(const PortMod *mod) {
     PortModHookShare shares[8];
     int count = mod->applied ? port_mod_hooks_shared(mod->id, shares, 8) : 0;
@@ -97,12 +120,250 @@ std::string shared_hooks(const PortMod *mod) {
     return text;
 }
 
+void add_line(std::string &text, const std::string &line) {
+    if (!line.empty()) {
+        text += (text.empty() ? "" : "\n") + line;
+    }
+}
+
+const char code_warning[] = "Contains code: it runs its own program inside Holyland. Turn on only mods you trust.";
+
+// What a mod is: its description, author, version, code, keys and shared parts of the game
+std::string about(const PortMod *mod) {
+    std::string text = mod->description;
+    std::string by;
+    if (mod->author[0]) {
+        by = std::string("By ") + mod->author + ".";
+    }
+    if (mod->version[0]) {
+        by += std::string(by.empty() ? "" : " ") + "Version " + mod->version + ".";
+    }
+    add_line(text, by);
+    if (mod->has_plugin) {
+        add_line(text, code_warning);
+        if (!mod->plugin[0]) {
+            add_line(text, "It has no program for this system, so only its files and text are used.");
+        }
+    }
+    for (int k = 0; k < mod->key_count; k++) {
+        add_line(text, std::string("Key: ") + mod->keys[k].label +
+                           (mod->applied ? " (on this page and in Key Bindings)." : "."));
+    }
+    text += shared_hooks(mod);
+    return text;
+}
+
+// How a mod stands, as the list shows it
+const char *standing(const PortMod *mod) {
+    if (mod->removed) {
+        return "Removed after restart";
+    }
+    if (mod->update_waiting) {
+        return "Updated after restart";
+    }
+    if (mod->on != mod->applied) {
+        return mod->on ? "On after restart" : "Off after restart";
+    }
+    return mod->on ? "On" : "Off";
+}
+
+std::string size_text(long long bytes) {
+    char text[32];
+    if (bytes >= 1024LL * 1024) {
+        std::snprintf(text, sizeof(text), "%.1f MB", double(bytes) / (1024.0 * 1024.0));
+    } else {
+        std::snprintf(text, sizeof(text), "%lld KB", (bytes + 1023) / 1024);
+    }
+    return text;
+}
+
+// What the package is, for its Install row
+std::string package_about(const PortModPackage &p) {
+    std::string text = p.description;
+    std::string by;
+    if (p.author[0]) {
+        by = std::string("By ") + p.author + ".";
+    }
+    if (p.version[0]) {
+        by += std::string(by.empty() ? "" : " ") + "Version " + p.version + ".";
+    }
+    add_line(text, by);
+    if (p.has_plugin) {
+        add_line(text, code_warning);
+    }
+    add_line(text, size_text(p.bytes) + ", into the mods folder as " + p.id + ".");
+    if (p.replaces) {
+        add_line(text, "Replaces the one installed, at the next start of Holyland.");
+    } else {
+        add_line(text, "It is used from the next start of Holyland.");
+    }
+    return text;
+}
+
+// ---- The rows' functions, by place ------------------------------------------------------------------------------
+int get_at(size_t n) {
+    PortMod *mod = mod_of(n);
+    if (mod == nullptr) {
+        return 0;
+    }
+    return slots[n].part == Part::mod_on ? mod->on : mod->settings[slots[n].setting].value;
+}
+
+void set_at(size_t n, int value) {
+    PortMod *mod = mod_of(n);
+    if (mod == nullptr) {
+        return;
+    }
+    if (slots[n].part == Part::mod_on) {
+        mod->on = value != 0;
+    } else {
+        PortModSetting &set = mod->settings[slots[n].setting];
+        set.value = value < set.min ? set.min : value > set.max ? set.max : value;
+    }
+    port_settings_changed();
+}
+
+bool shown_at(size_t n) {
+    PortMod *mod = mod_of(n);
+    switch (slots[n].part) {
+    case Part::unused:
+        return false;
+    case Part::setting:
+        return mod != nullptr && mod->on; // (shown once on; they take effect when it is applied)
+    case Part::heading:
+        // (a mod's keys' title: only while its key rows show, which is while it is applied)
+        return slots[n].mod < 0 || (mod != nullptr && mod->applied);
+    default:
+        return true;
+    }
+}
+
 const char *note_at(size_t n) {
     PortMod *mod = mod_of(n);
-    if (slots[n].part == Part::on && mod != nullptr && mod->on != mod->applied) {
-        return mod->on ? "On from the next start of Holyland." : "Off from the next start of Holyland.";
+    switch (slots[n].part) {
+    case Part::install:
+        return state.message.c_str();
+    case Part::mod_entry:
+        return slots[n].mod == state.installed_mod ? state.message.c_str() : "";
+    case Part::mod_on:
+        if (mod != nullptr && mod->on != mod->applied) {
+            return mod->on ? "On from the next start of Holyland." : "Off from the next start of Holyland.";
+        }
+        return "";
+    case Part::setting:
+        return mod != nullptr && !mod->applied ? "Takes effect from the next start of Holyland." : "";
+    case Part::remove:
+        return mod != nullptr && mod->removed ? "Its folder is deleted at the next start of Holyland." : "";
+    default:
+        return "";
     }
-    return "";
+}
+
+void describe_at(size_t n, char *out, size_t size) {
+    PortMod *mod = mod_of(n);
+    std::snprintf(out, size, "%s", mod != nullptr && slots[n].part == Part::mod_entry ? standing(mod) : "");
+}
+
+void fill(); // (the view's rows, below)
+
+// The view shown next; the menu refocuses (on focus_mod's row in the list)
+void show(View view, int mod = -1, int focus_mod = -1) {
+    state.view = view;
+    state.mod = mod;
+    state.focus_mod = focus_mod;
+    state.changed = true;
+    fill();
+}
+
+void chosen_file(void *, const char *const *files, int) {
+    std::lock_guard<std::mutex> hold(chooser.lock);
+    chooser.open = false;
+    if (files != nullptr && files[0] != nullptr) {
+        chooser.chosen = files[0];
+    }
+}
+
+void choose_package() {
+    {
+        std::lock_guard<std::mutex> hold(chooser.lock);
+        if (chooser.open) {
+            return;
+        }
+        chooser.open = true;
+    }
+    static const SDL_DialogFileFilter filters[] = {{"Holyland mods", "hlmod;zip"}};
+    // (unlocked: where SDL answers at once, on this thread, the callback takes the lock)
+    SDL_ShowOpenFileDialog(&chosen_file, nullptr, state.window, filters, int(std::size(filters)), nullptr, false);
+}
+
+void open_folder() {
+    std::string folder = port_mods_folder();
+    if (folder.empty()) {
+        state.message = "Mods are off for this run (--mods none).";
+        return;
+    }
+    std::filesystem::path path(reinterpret_cast<const char8_t *>(folder.c_str()));
+    std::error_code error;
+    std::filesystem::create_directories(path, error);
+    std::u8string generic = path.generic_u8string();
+    if (!SDL_OpenURL(report::file_link(std::string(generic.begin(), generic.end())).c_str())) {
+        std::fprintf(stderr, "[ui] the mods folder did not open: %s\n", SDL_GetError());
+    }
+}
+
+void install_package() {
+    PortModPackage installed{};
+    PortModPackageResult result =
+        port_mod_package_install(state.package_path.c_str(), port_mods_folder(), &installed);
+    if (result != PORT_MOD_PACKAGE_OK) {
+        state.message = port_mod_package_problem(result);
+        state.installed_mod = -1;
+        show(View::list);
+        return;
+    }
+    PortMod *mod = port_mods_installed(installed.id);
+    port_settings_changed(); // (a new mod is on: settings.json's mod_list)
+    state.message = std::string(installed.name) + (installed.version[0] ? std::string(" ") + installed.version : "") +
+                    (installed.replaces ? " is installed: it replaces the one there at the next start of Holyland."
+                                        : " is installed: it is used from the next start of Holyland.");
+    int index = -1;
+    for (int m = 0; mod != nullptr && m < port_mods_count(); m++) {
+        index = port_mods_get(m) == mod ? m : index;
+    }
+    state.installed_mod = index;
+    show(View::list, -1, index);
+}
+
+void act_at(size_t n) {
+    Slot &slot = slots[n];
+    PortMod *mod = mod_of(n);
+    switch (slot.part) {
+    case Part::install:
+        choose_package();
+        break;
+    case Part::open_folder:
+        open_folder();
+        break;
+    case Part::mod_entry:
+        show(View::mod, slot.mod);
+        break;
+    case Part::remove:
+        if (mod != nullptr && port_mods_set_removed(mod, !mod->removed)) {
+            fill(); // (its label: Remove or Keep)
+        }
+        break;
+    case Part::back:
+        show(View::list, -1, slot.mod);
+        break;
+    case Part::package_go:
+        install_package();
+        break;
+    case Part::package_cancel:
+        show(View::list);
+        break;
+    default:
+        break;
+    }
 }
 
 template <size_t N> int row_get() {
@@ -111,75 +372,117 @@ template <size_t N> int row_get() {
 template <size_t N> void row_set(int value) {
     set_at(N, value);
 }
+template <size_t N> void row_act() {
+    act_at(N);
+}
 template <size_t N> bool row_shown() {
     return shown_at(N);
 }
 template <size_t N> const char *row_note() {
     return note_at(N);
 }
+template <size_t N> void row_describe(int, char *out, size_t size) {
+    describe_at(N, out, size);
+}
 
 template <size_t... N> std::array<SettingRow, MOD_ROWS> blank_rows(std::index_sequence<N...>) {
-    return {SettingRow{"", "", RowKind::heading, {}, {}, row_get<N>, row_set<N>, nullptr, nullptr, row_shown<N>, nullptr,
-                       nullptr, row_note<N>}...};
+    return {SettingRow{"", "", RowKind::heading, {}, {}, row_get<N>, row_set<N>, row_act<N>, nullptr, row_shown<N>,
+                       nullptr, nullptr, row_note<N>}...};
 }
+
+template <size_t... N>
+std::array<void (*)(int, char *, size_t), MOD_ROWS> describers(std::index_sequence<N...>) {
+    return {row_describe<N>...};
+}
+const auto row_describers = describers(std::make_index_sequence<MOD_ROWS>());
 
 const Choice off_on[] = {{"Off", 0}, {"On", 1}};
 
-} // namespace
-
-std::array<SettingRow, MOD_ROWS> mod_rows_table = blank_rows(std::make_index_sequence<MOD_ROWS>());
-
-void fill_mod_rows() {
-    size_t at = 0;
-    auto add = [&](Part part, int mod, int setting) -> Slot * {
-        if (at >= MOD_ROWS) {
+// ---- The views' rows --------------------------------------------------------------------------------------------
+class Filler {
+public:
+    Slot *add(Part part, std::string label, std::string help = {}, int mod = -1, int setting = -1) {
+        if (at_ >= MOD_ROWS) {
             return nullptr;
         }
-        Slot &slot = slots[at];
+        Slot &slot = slots[at_++];
         slot = Slot();
         slot.part = part, slot.mod = mod, slot.setting = setting;
-        at++;
+        slot.label = std::move(label);
+        slot.help = std::move(help);
         return &slot;
-    };
-    if (port_mods_count() == 0) {
-        if (Slot *slot = add(Part::none_installed, -1, -1)) {
-            slot->label = "No mods installed";
-        }
     }
+    size_t count() const {
+        return at_;
+    }
+
+private:
+    size_t at_ = 0;
+};
+
+void fill_list(Filler &rows) {
+    std::string folder = port_mods_folder();
+    rows.add(Part::install, "Install a Mod...",
+             "Choose a mod's .hlmod file: Holyland puts it in the mods folder and uses it from the next start. "
+             "A .hlmod file dropped on this window does the same.");
+    rows.add(Part::open_folder, "Open the Mods Folder",
+             (folder.empty() ? std::string("Mods are off for this run (--mods none).") : folder) +
+                 "\nEach mod is a folder in it. Put one there, then start Holyland again.");
+    if (port_mods_count() == 0) {
+        rows.add(Part::heading, "No mods installed");
+        return;
+    }
+    rows.add(Part::heading, "Installed");
     for (int m = 0; m < port_mods_count(); m++) {
         PortMod *mod = port_mods_get(m);
-        std::string about = mod->description;
-        if (mod->author[0]) {
-            about += std::string(about.empty() ? "" : "\n") + "By " + mod->author + ".";
-        }
-        if (mod->has_plugin) {
-            about += std::string(about.empty() ? "" : "\n") +
-                     "Contains code: it runs its own program inside Holyland. Turn on only mods you trust.";
-            if (!mod->plugin[0]) {
-                about += " It has no plugin for this system, so only its files and text are used.";
-            }
-        }
-        about += shared_hooks(mod);
-        about += std::string(about.empty() ? "" : "\n") + "On and off take effect at the next start.";
-        if (Slot *slot = add(Part::heading, m, -1)) {
-            slot->label = std::string(mod->name) + (mod->version[0] ? std::string("  ") + mod->version : "");
-        }
-        if (Slot *slot = add(Part::on, m, -1)) {
-            slot->label = "On";
-            slot->help = about;
-        }
-        for (int k = 0; k < mod->setting_count; k++) {
-            if (Slot *slot = add(Part::setting, m, k)) {
-                const PortModSetting &set = mod->settings[k];
-                slot->label = set.label;
-                slot->help = set.help;
-                for (int c = 0; c < set.choice_count; c++) {
-                    slot->choices[size_t(c)] = {set.choices[c], c};
-                }
+        std::string help = about(mod);
+        add_line(help, "Enter opens its page: on or off, its settings and keys, and removing it.");
+        rows.add(Part::mod_entry, mod->name, help, m);
+    }
+}
+
+void fill_mod(Filler &rows, int m) {
+    PortMod *mod = port_mods_get(m);
+    if (mod == nullptr) {
+        fill_list(rows);
+        return;
+    }
+    rows.add(Part::mod_on, "Use This Mod", about(mod), m);
+    for (int k = 0; k < mod->setting_count; k++) {
+        const PortModSetting &set = mod->settings[k];
+        if (Slot *slot = rows.add(Part::setting, set.label, set.help, m, k)) {
+            for (int c = 0; c < set.choice_count; c++) {
+                slot->choices[size_t(c)] = {set.choices[c], c};
             }
         }
     }
-    // the rows from the slots (strings and choices kept in the slots, which stay put)
+    if (mod->key_count > 0) {
+        rows.add(Part::heading, "Keys", "", m);
+        for (int k = 0; k < mod->key_count; k++) {
+            if (Slot *slot = rows.add(Part::key, mod->keys[k].label,
+                                      "Enter waits for the next key or button for the chosen slot; Delete empties it. "
+                                      "The same keys as in Key Bindings.",
+                                      m)) {
+                slot->setting = k;
+            }
+        }
+    }
+    rows.add(Part::remove, mod->removed ? "Keep This Mod" : "Remove This Mod",
+             mod->removed ? "Keeps it: its folder is not deleted after all."
+                          : "Deletes its folder from the mods folder at the next start of Holyland. Its settings are "
+                            "kept, should it be installed again.",
+             m);
+    rows.add(Part::back, "Back to the List", "", m);
+}
+
+void fill_package(Filler &rows) {
+    const PortModPackage &p = state.package;
+    rows.add(Part::package_go, p.replaces ? "Update" : "Install", package_about(p));
+    rows.add(Part::package_cancel, "Cancel", "Leaves the mods folder as it is.");
+}
+
+// The rows from the slots (their strings and choices stay in the slots, which stay put)
+void make_rows() {
     for (size_t n = 0; n < MOD_ROWS; n++) {
         SettingRow &row = mod_rows_table[n];
         Slot &slot = slots[n];
@@ -187,8 +490,10 @@ void fill_mod_rows() {
         row.help = slot.help.c_str();
         row.choices = {};
         row.range = {};
+        row.describe = nullptr;
+        row.action = -1;
         switch (slot.part) {
-        case Part::on:
+        case Part::mod_on:
             row.kind = RowKind::toggle;
             row.choices = off_on;
             break;
@@ -206,11 +511,150 @@ void fill_mod_rows() {
             }
             break;
         }
+        case Part::key:
+            row.kind = RowKind::binding;
+            row.action = mod_of(n)->keys[slot.setting].action;
+            break;
+        case Part::mod_entry:
+            row.kind = RowKind::action;
+            row.describe = row_describers[n];
+            break;
+        case Part::install:
+        case Part::open_folder:
+        case Part::remove:
+        case Part::back:
+        case Part::package_go:
+        case Part::package_cancel:
+            row.kind = RowKind::action;
+            break;
         default:
             row.kind = RowKind::heading;
             break;
         }
     }
+}
+
+void fill() {
+    Filler rows;
+    switch (state.view) {
+    case View::list:
+        fill_list(rows);
+        state.title = "Mods";
+        break;
+    case View::mod: {
+        const PortMod *mod = port_mods_get(state.mod);
+        fill_mod(rows, state.mod);
+        state.title = mod != nullptr ? std::string(mod->name) + (mod->version[0] ? std::string("  ") + mod->version : "")
+                                     : "Mods";
+        break;
+    }
+    case View::package:
+        fill_package(rows);
+        state.title = std::string(state.package.replaces ? "Update " : "Install ") + state.package.name +
+                      (state.package.version[0] ? std::string(" ") + state.package.version : "") + "?";
+        break;
+    }
+    for (size_t n = rows.count(); n < MOD_ROWS; n++) {
+        slots[n] = Slot();
+    }
+    make_rows();
+}
+
+// The place among the shown rows of the slot of the list's row for mod m, or -1
+int shown_row_of_mod(int m) {
+    int shown = 0;
+    for (size_t n = 0; n < MOD_ROWS; n++) {
+        const SettingRow &row = mod_rows_table[n];
+        bool is_shown = shown_at(n) && (row.action < 0 || port_controls_action_used(row.action));
+        if (slots[n].part == Part::mod_entry && slots[n].mod == m) {
+            return shown;
+        }
+        shown += is_shown;
+    }
+    return -1;
+}
+
+} // namespace
+
+std::array<SettingRow, MOD_ROWS> mod_rows_table = blank_rows(std::make_index_sequence<MOD_ROWS>());
+
+void mods_tab_start(SDL_Window *window) {
+    state.window = window;
+    state.view = View::list;
+    fill();
+}
+
+const char *mods_tab_title() {
+    return state.title.c_str();
+}
+
+bool mods_tab_in_page() {
+    return state.view != View::list;
+}
+
+bool mods_tab_back() {
+    if (state.view == View::list) {
+        return false;
+    }
+    show(View::list, -1, state.view == View::mod ? state.mod : -1);
+    return true;
+}
+
+void mods_tab_leave() {
+    if (state.view != View::list) {
+        state.view = View::list;
+        fill();
+    }
+}
+
+namespace {
+// a path's last part, for the player's messages
+std::string path_name(const char *path) {
+    std::string text = path;
+    size_t slash = text.find_last_of("/\\");
+    return slash == std::string::npos ? text : text.substr(slash + 1);
+}
+} // namespace
+
+void mods_tab_offer(const char *path) {
+    PortModPackage package{};
+    PortModPackageResult result = port_mod_package_read(path, port_mods_folder(), &package);
+    std::fprintf(stderr, "[ui] mod package %s: %s\n", path, result == PORT_MOD_PACKAGE_OK ? package.id
+                                                                                           : port_mod_package_problem(result));
+    if (result == PORT_MOD_PACKAGE_OK && port_mods_folder()[0] == 0) {
+        result = PORT_MOD_PACKAGE_NO_FOLDER;
+    }
+    if (result != PORT_MOD_PACKAGE_OK) {
+        state.message = std::string(path_name(path)) + ": " + port_mod_package_problem(result);
+        state.installed_mod = -1;
+        show(View::list);
+        return;
+    }
+    state.package = package;
+    state.package_path = path;
+    show(View::package);
+}
+
+bool mods_tab_poll() {
+    std::optional<std::string> chosen;
+    {
+        std::lock_guard<std::mutex> hold(chooser.lock);
+        chosen.swap(chooser.chosen);
+    }
+    if (!chosen) {
+        return false;
+    }
+    mods_tab_offer(chosen->c_str());
+    return true;
+}
+
+bool mods_tab_take_changed(int *focus_row) {
+    if (!state.changed) {
+        return false;
+    }
+    state.changed = false;
+    *focus_row = state.view == View::list && state.focus_mod >= 0 ? shown_row_of_mod(state.focus_mod) : -1;
+    return true;
 }
 
 } // namespace ui

@@ -29,7 +29,7 @@ player menu's **Mods** page; a mod with code starts off.
 ```
 
 - Everything is optional: a folder with no `mod.json` is a data mod named by its folder, on by default.
-- **settings** are shown under the mod on the Mods page (once it is on) and kept in `settings.json`'s
+- **settings** are shown on the mod's own page in the Mods tab (once it is on) and kept in `settings.json`'s
   `"mod_list"`. Toggles are 0 or 1, choices their index, numbers whole numbers in their range.
 - **keys** are listed on Key Bindings under "Mods' keys" and rebound there like Holyland's own. `"default"` is a
   key's name (`"B"`, `"F7"`) or a binding as `settings.json` writes them (`"key:B"`, `"pad:..."`). 16 keys for all
@@ -104,9 +104,11 @@ C++ plugin uses the program's RmlUi and C library, and must be built with the sa
 A plugin is a program: it runs with the same rights as Holyland and can do anything Holyland can. Holyland does not
 sandbox it. What Holyland does instead:
 
-- A mod with a plugin starts **off**, and the Mods page says so under its name ("Contains code: it runs its own
-  program inside Holyland. Turn on only mods you trust."). Data-only mods (no plugin) start on.
-- Holyland never downloads mods; the player puts the folder in `mods/`.
+- A mod with a plugin found in `mods/` starts **off**, and the Mods tab says so on its page ("Contains code: it runs
+  its own program inside Holyland. Turn on only mods you trust."). Data-only mods (no plugin) start on.
+- Holyland never downloads mods. The player puts the folder in `mods/`, or installs a `.hlmod` file they chose
+  (Install a Mod..., or a file dropped on the window) after a page that says what it is and whether it contains
+  code; a mod installed that way is on, as installing it was the choice (MODS.md, "Installing and removing").
 - `--mods none` starts with no mods at all, data or code, to tell whether a problem is a mod's.
 - The log names each plugin as it loads, each hook it makes, and each mod built for another Holyland release.
 
@@ -151,4 +153,5 @@ sandbox it. What Holyland does instead:
 | `cmake/mod_hookable.cmake` | marks them at configure; the game interface ID |
 | `modding/game_interface.txt` | the ID last accepted (the `mods_game_interface` test) |
 | `game/mod_events.c` | the game's side of the events (`core.patch` calls it each frame) |
-| `port/ui/mods_rows.cpp` | the Mods page |
+| `port/platform/mods_install.cpp` | `.hlmod` packages: installing, updating and removing at the next start (MODS.md) |
+| `port/ui/mods_rows.cpp` | the Mods tab: the list, a mod's page, a package's install page |

@@ -277,6 +277,40 @@ void apply(ui::MenuResult result) {
     }
 }
 
+bool on_mods_tab() {
+    return std::string_view(menu.rows.tab(menu.model.tab()).id) == "mods";
+}
+
+// The Mods tab changed view (a mod's page opened, a package installed): the focus on the row it names, else its first
+void follow_mods_tab() {
+    if (!on_mods_tab()) {
+        ui::mods_tab_leave(); // (a page left by moving to another tab: the list when it comes back)
+        return;
+    }
+    int focus = -1;
+    if (!ui::mods_tab_take_changed(&focus)) {
+        return;
+    }
+    play_cue(); // (the press's own sound, before the refocus makes a move's)
+    menu.model.open_at(menu.model.tab());
+    if (focus >= 0) {
+        menu.model.point_at_row(focus);
+    }
+    menu.model.take_cue();
+    menu.scrolled_row = -2;
+    menu.scroll_wanted = true;
+}
+
+// Back on a mod's page or a package's: the Mods list, not the menu closed
+bool mods_back(ui::MenuInput input) {
+    if (input != ui::MenuInput::back || menu.model.list_open() || port_controls_listening(nullptr, nullptr) ||
+        !on_mods_tab() || !ui::mods_tab_back()) {
+        return false;
+    }
+    port_menu_sound(PORT_MENU_SOUND_BACK);
+    return true;
+}
+
 // The setup, from its first page; again: from the menu (Cancel puts back what was there)
 void start_setup(ui::SetupStart start) {
     SDL_Gamepad *pad = first_pad();
@@ -311,7 +345,10 @@ void press(ui::MenuInput input) {
         }
         return;
     }
-    apply(menu.model.press(input));
+    if (!mods_back(input)) {
+        apply(menu.model.press(input));
+    }
+    follow_mods_tab();
     if (menu.setup_wanted) {
         start_setup(ui::SetupStart::again);
     }
@@ -417,6 +454,7 @@ void PointerEvents::ProcessEvent(Rml::Event &event) {
     } else {
         menu.model.click_row(-1); // outside the rows: closes an open list
     }
+    follow_mods_tab();
     if (menu.setup_wanted) {
         start_setup(ui::SetupStart::again);
     }
@@ -457,8 +495,9 @@ std::string tabs_rml() {
 }
 
 std::string heading_rml() {
+    const ui::SettingTab &tab = menu.rows.tab(menu.model.tab());
     std::string out;
-    escaped(out, menu.rows.tab(menu.model.tab()).name);
+    escaped(out, tab.title != nullptr ? tab.title() : tab.name);
     return out;
 }
 
@@ -517,7 +556,7 @@ std::string prompts_rml() {
     prompt(out, left_right, "Change");
     prompt(out, confirm, "Select");
     prompt(out, sections, "Sections");
-    prompt(out, back, "Close");
+    prompt(out, back, on_mods_tab() && ui::mods_tab_in_page() ? "Back" : "Close");
     return out;
 }
 
@@ -598,6 +637,9 @@ void write_page() {
         menu.body_setup = menu.in_setup;
     }
     set_part("version", menu.version_rml, version_rml());
+    if (!menu.in_setup && ui::mods_tab_poll()) {
+        follow_mods_tab(); // (a package chosen in the file chooser: its page)
+    }
     if (menu.in_setup) {
         menu.emulator_saves->update(); // (a card chosen with the file chooser: its saves join the page)
         set_part("tabs", menu.tabs_rml, ui::setup_steps_rml(menu.setup));
@@ -927,6 +969,21 @@ bool setup_due_now() {
     return ui::setup_due(port_settings.setup_version, forced != nullptr && std::strcmp(forced, "1") == 0);
 }
 
+// A file dropped on the window: a mod package's install page on the Mods tab, the menu opened for it
+void offer_dropped(const char *path) {
+    std::fprintf(stderr, "[ui] a file dropped on the window: %s\n", path);
+    int mods = menu.rows.tab_of("mods");
+    if (mods < 0) {
+        return;
+    }
+    if (!menu.open) {
+        toggle_open(true);
+    }
+    menu.model.click_tab(mods);
+    ui::mods_tab_offer(path);
+    follow_mods_tab();
+}
+
 void quit() {
     if (!menu.ready) {
         return;
@@ -970,7 +1027,7 @@ extern "C" void port_player_ui_init(void *sdl_window) {
     menu.document->Show();
     menu.profiler.load(*menu.context); // (without it, no profiler; the menu all the same)
     menu.model.open_at(0);
-    ui::fill_mod_rows(); // the Mods page from the mod list (port/ui/mods_rows.cpp)
+    ui::mods_tab_start(menu.window); // the Mods tab from the mod list (port/ui/mods_rows.cpp)
     menu.ready = true;
     // the setup's tables against the menu's rows (setup_pages.hpp)
     std::string problems = ui::setup_problems(ui::find_setting_row);
@@ -1016,6 +1073,10 @@ extern "C" int port_player_ui_event(const void *sdl_event) {
         return 1;
     }
     if (pad_chord(event)) {
+        return 1;
+    }
+    if (event.type == SDL_EVENT_DROP_FILE && event.drop.data != nullptr && !menu.in_setup) {
+        offer_dropped(event.drop.data);
         return 1;
     }
     if (!menu.open) {
@@ -1153,6 +1214,7 @@ extern "C" int port_player_ui_show(const char *tab_id) {
         if (port_controls_listening(nullptr, nullptr)) {
             port_controls_listen_cancel();
         }
+        ui::mods_tab_leave(); // (each picture from the Mods list)
         menu.model.open_at(tab);
     }
     static const char *const names[] = {"up", "down", "left", "right", "confirm", "back", "next", "previous", "clear"};

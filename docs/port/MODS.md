@@ -15,6 +15,43 @@ Each folder inside is one mod. They are applied in name order, so where two mods
 one wins. A folder whose name starts with `.` or `_` is skipped: rename `kf4-retranslation` to
 `_kf4-retranslation` to turn it off.
 
+## Installing and removing
+
+The player menu's **Mods** tab (F1) lists the mods in the mods folder, each with how it stands: On, Off, or what
+changes at the next start (On after restart, Updated after restart, Removed after restart). Enter on a mod opens its
+page: Use This Mod, its settings, its keys (the same rows as Key Bindings, once it is applied), Remove This Mod. Back
+(Esc, B or a right click) goes back to the list. `port/ui/mods_rows.cpp`.
+
+**Install a Mod...** opens the system's file chooser for a `.hlmod` file; a `.hlmod` (or `.zip`) dropped on the window
+does the same and opens the menu on it. A page shows what the package is (its mod.json: name, version, author,
+description, whether it contains code, its size) with Install, or Update when a mod of that id is there, and Cancel.
+**Open the Mods Folder** opens it in the system's file manager.
+
+A `.hlmod` file is a zip of one mod: its folder's contents at the top, or one folder holding them (`hello/mod.json`,
+`hello/files/...`). It needs a `mod.json`, a `files/` folder or a `text.json` at that top. The mod's id, its folder's
+name in `mods/`, is that one folder's name, else the file's name without `.hlmod`. A package with a path that would
+leave the mod's folder (`../`, `/`, `C:`, `\`) or an `api` newer than this Holyland's is refused whole. macOS's
+`__MACOSX/` and `.DS_Store` entries are left out. Make one with any zip tool:
+`cd mods && zip -r hello.hlmod hello`.
+
+Nothing in use changes while Holyland runs (a plugin stays loaded, sign pictures are read as they are needed), so
+(`port/platform/mods_install.cpp`, `port/include/port/mods_install.h`):
+
+- a new mod is unpacked to `mods/<id>/` at once (through `mods/.installing-<id>/`), on, and applied from the next start;
+- an update waits as `mods/.update-<id>/` and takes the old folder's place at the next start;
+- Remove writes `mods/<id>/.remove`, and the folder is deleted at the next start (Keep This Mod takes the mark away).
+  Its settings stay in `settings.json`, should it come back.
+
+`port_mods_tidy` does the waiting changes at start, before the folder is read, and logs them (`[mods] hello updated`,
+`[mods] hello removed`). Tests: `mods_install_test` (tests/mods_install_test.cpp).
+
+**Later: the mods site.** The plan for installing from a page on verdite.org: the launcher registers a `holyland://`
+link (Windows: the installer's registry entries; Linux: the `.desktop` file's `x-scheme-handler/holyland`, and the
+AppImage's desktop integration) and `.hlmod` files. `holyland://install/<id>` makes the launcher fetch the site's
+signed list entry for that mod, download the `.hlmod`, check its hash and signature (as its own updates are checked:
+`launcher/self_update.cpp`), show the same install page and install with `port_mod_package_install`. If the game is
+running it needs no message from the launcher: the mod is used from the next start, as one installed in the game is.
+
 ## What a mod can hold
 
 ```

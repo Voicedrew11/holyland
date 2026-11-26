@@ -65,6 +65,8 @@ typedef struct {
     int has_plugin;           /* it names a plugin for some system */
     int on;                   /* the player's choice (or the default) */
     int applied;              /* on at this start: its files and text applied, its plugin loaded if any */
+    int removed;              /* marked to be deleted at the next start (port_mods_set_removed) */
+    int update_waiting;       /* a newer one installed this run takes its place at the next start */
     int setting_count;
     PortModSetting settings[PORT_MOD_SETTINGS];
     int key_count;
@@ -77,6 +79,16 @@ void port_mods_scan(const char *folder);
 int port_mods_count(void);
 PortMod *port_mods_get(int index);
 PortMod *port_mods_by_id(const char *id);
+
+/* The mods folder read at this start ("" when there is none: --mods none) */
+const char *port_mods_folder(void);
+
+/* A mod installed into the mods folder while Holyland runs (port/include/port/mods_install.h): added to the list, on,
+   applied from the next start; an update of one in the list marks it update_waiting. The mod, or NULL. */
+PortMod *port_mods_installed(const char *id);
+
+/* The mod marked to be deleted at the next start (removed 1) or kept (0); 0 when the mark could not be changed */
+int port_mods_set_removed(PortMod *mod, int removed);
 
 /* (port/overlay/settings.c) settings.json's "mod_list" read and written */
 void port_mods_settings_read(const void *mod_list);

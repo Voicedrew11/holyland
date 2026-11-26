@@ -1502,7 +1502,7 @@ const SettingTab tabs[] = {
     {"display", "Display", display_rows},       {"graphics", "Graphics", graphics_rows},
     {"controls", "Controls", controls_rows},    {"keys", "Key Bindings", binding_rows},
     {"gameplay", "Gameplay", gameplay_rows},    {"interface", "Interface", interface_rows},
-    {"general", "General", general_rows},       {"mods", "Mods", mod_rows_table},
+    {"general", "General", general_rows},       {"mods", "Mods", mod_rows_table, nullptr, mods_tab_title},
     {"cheats", "Cheats", cheats_rows, cheats_shown},
     {"report", "Report an Issue", report_rows},
 };

@@ -13,6 +13,8 @@
 
 #include "menu_model.hpp"
 
+struct SDL_Window;
+
 namespace ui {
 
 struct Choice {
@@ -49,12 +51,28 @@ struct SettingTab {
     const char *name; // the tab's title
     std::span<const SettingRow> rows;
     bool (*shown)() = nullptr; // nullptr: always
+    const char *(*title)() = nullptr; // the page's heading when it changes (a mod's page); nullptr: name
 };
 
 std::span<const SettingTab> setting_tabs();
 
-// The Mods page's rows made from the mod list (port/ui/mods_rows.cpp): when the menu starts
-void fill_mod_rows();
+// ---- The Mods tab (port/ui/mods_rows.cpp): the list of mods, a mod's page, or a package to install ----------------
+// Its rows made from the mod list, when the menu starts; the window is the file chooser's
+void mods_tab_start(SDL_Window *window);
+// The heading: "Mods", the mod's name, "Install Hello 1.0?"
+const char *mods_tab_title();
+// A mod's page or a package shows, not the list (Back goes to the list)
+bool mods_tab_in_page();
+// Back on the tab: to the list from a page (true), else false (the menu closes as on any tab)
+bool mods_tab_back();
+// The menu left the tab: the list again (no refocus)
+void mods_tab_leave();
+// A package file (a .hlmod dropped on the window or chosen): its install page, or the list with why it cannot be
+void mods_tab_offer(const char *path);
+// Each picture: a package chosen in the file chooser is offered; true when one was
+bool mods_tab_poll();
+// The rows changed view since the last call: true, with the shown row to focus (-1: the first that can be used)
+bool mods_tab_take_changed(int *focus_row);
 
 // The row of that label in the tab of that id, headings left out (shown or not), or nullptr: how the first-start
 // setup (setup_pages.hpp) names the rows it uses

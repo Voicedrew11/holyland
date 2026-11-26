@@ -12,6 +12,7 @@
 
 #include "cJSON.h"
 #include "port/mods.h"
+#include "port/mods_install.h"
 #include "port/controls.h"
 
 #ifndef MODS_TEST
@@ -695,6 +696,8 @@ static void read_manifest(PortMod *mod) {
     cJSON_Delete(root);
 }
 
+static char scanned_folder[1024]; /* the mods folder read at this start, "" none */
+
 static void mods_folder(const char *folder, char *out, size_t size) {
     if (folder == NULL) {
         snprintf(out, size, "%s/mods", port_data_dir());
@@ -709,13 +712,16 @@ void port_mods_scan(const char *folder) {
     int count, i;
 
     mod_count = 0;
+    scanned_folder[0] = 0;
     if (folder != NULL && strcmp(folder, "none") == 0) {
         return;
     }
     mods_folder(folder, path, sizeof(path));
+    snprintf(scanned_folder, sizeof(scanned_folder), "%s", path);
     if (!is_folder(path)) {
         return;
     }
+    port_mods_tidy(path); /* updates and removals waiting from the last run */
     names = list_folder(path, &count);
     for (i = 0; i < count; i++) {
         char mod[2048];
@@ -737,6 +743,39 @@ void port_mods_scan(const char *folder) {
     if (mod_choices != NULL) { /* (settings read before the scan) */
         port_mods_settings_read(mod_choices);
     }
+}
+
+const char *port_mods_folder(void) {
+    return scanned_folder;
+}
+
+PortMod *port_mods_installed(const char *id) {
+    PortMod *m = port_mods_by_id(id);
+
+    if (m != NULL) {
+        m->update_waiting = 1;
+        m->removed = 0; /* (the update takes the place of the folder marked) */
+        return m;
+    }
+    if (!scanned_folder[0] || mod_count < 0 || mod_count >= MOD_MAX || strlen(id) >= sizeof(m->id)) {
+        return NULL;
+    }
+    m = &mod_list[mod_count++];
+    memset(m, 0, sizeof(*m));
+    snprintf(m->id, sizeof(m->id), "%s", id);
+    snprintf(m->folder, sizeof(m->folder), "%s/%s", scanned_folder, id);
+    read_manifest(m);
+    m->on = 1; /* (the player chose to install it) */
+    return m;
+}
+
+int port_mods_set_removed(PortMod *mod, int removed) {
+    if (!port_mod_mark_removed(mod->folder, removed)) {
+        fprintf(stderr, "[mods] %s: the mark to remove it could not be %s\n", mod->id, removed ? "written" : "taken away");
+        return 0;
+    }
+    mod->removed = removed != 0;
+    return 1;
 }
 
 int port_mods_count(void) {
