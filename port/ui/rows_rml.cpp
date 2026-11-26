@@ -63,6 +63,30 @@ void slots_rml(std::string &out, const RowSource &rows, const MenuModel &model, 
     }
 }
 
+// An action's bindings as pictures (a key's, a mouse button's, the controller's button in family's), in slot order;
+// false when it has none
+bool bindings_rml(std::string &out, int action, PadFamily family) {
+    bool any = false;
+    for (int slot = 0; slot < BINDING_SLOTS; slot++) {
+        int binding = port_controls_binding(action, slot);
+        if (binding == BINDING_NONE) {
+            continue;
+        }
+        std::optional<PadButton> button = pad_button_of_binding(binding);
+        char label[64] = "";
+        port_controls_binding_label(binding, label, sizeof(label));
+        if (button) {
+            out += pad_glyph_rml(family, *button);
+        } else if (BINDING_KIND(binding) == BINDING_KEY || BINDING_KIND(binding) == BINDING_MOUSE) {
+            out += key_glyph_rml(label);
+        } else {
+            rml_escaped(out, label);
+        }
+        any = true;
+    }
+    return any;
+}
+
 // A row's value: the arrows either side on the focused row (dim at the ends), a number's bar under it
 void value_rml(std::string &out, const RowSource &rows, int tab, int row, const RowShape &shape, bool focused) {
     const SettingRow &r = rows.row(tab, row);
@@ -135,9 +159,13 @@ std::string rows_rml(const RowSource &rows, const MenuModel &model, PadFamily fa
         if (shape.kind == RowKind::binding) {
             slots_rml(out, rows, model, tab, row, focused, family);
         } else if (shape.kind == RowKind::action) {
-            // (an action's value: what it did or would do, when it says; else Enter on the focused row)
+            // (an action's value: the bindings of the action it stands for (a mod's key), what it did or would do,
+            // when it says; else Enter on the focused row)
             std::string text = rows.value_text(tab, row);
-            if (!text.empty()) {
+            std::string bound;
+            if (r.action >= 0 && bindings_rml(bound, r.action, family)) {
+                out += "<value class=\"bindings\">" + bound + "</value>";
+            } else if (!text.empty()) {
                 out += "<value>";
                 rml_escaped(out, text);
                 out += "</value>";

@@ -558,6 +558,21 @@ slot pad {
 	margin-right: 0;
 }
 
+/* An action row's bindings (a mod's key on its page): the slots' pictures, without the slots */
+value.bindings keycap {
+	margin: -6dp 0 -6dp 4dp;
+}
+
+value.bindings keycap img {
+	height: 28dp;
+}
+
+value.bindings pad {
+	font-size: 32dp;
+	vertical-align: -3dp;
+	margin: 0 0 0 4dp;
+}
+
 /* ---- Scrollbars ---------------------------------------------------------------------------------------------------- */
 scrollbarvertical {
 	width: 5dp;
