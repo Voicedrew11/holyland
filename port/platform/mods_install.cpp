@@ -380,17 +380,17 @@ extern "C" const char *port_mod_package_problem(PortModPackageResult result) {
     case PORT_MOD_PACKAGE_OK:
         return "";
     case PORT_MOD_PACKAGE_UNREADABLE:
-        return "The file could not be read: it is not a zip, or it is damaged.";
+        return "Couldn't read this file. It may be damaged, or not a .hlmod file.";
     case PORT_MOD_PACKAGE_NOT_A_MOD:
-        return "It is not a Holyland mod: it has no mod.json, files folder or text.json.";
+        return "This isn't a Holyland mod: it has no mod.json, files folder or text.json.";
     case PORT_MOD_PACKAGE_UNSAFE:
-        return "It was not installed: a file in it would go outside the mod's folder.";
+        return "Not installed: a file in it tries to write outside the mod's folder.";
     case PORT_MOD_PACKAGE_NEWER_API:
-        return "It needs a newer Holyland. Update Holyland, then install it again.";
+        return "This mod needs a newer version of Holyland.";
     case PORT_MOD_PACKAGE_NO_FOLDER:
-        return "Mods are off for this run (--mods none).";
+        return "Mods are turned off for this session (--mods none).";
     case PORT_MOD_PACKAGE_WRITE_FAILED:
-        return "The mods folder could not be written. Is the disk full?";
+        return "Couldn't write to the mods folder. Check that the disk isn't full.";
     }
     return "";
 }

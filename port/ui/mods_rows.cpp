@@ -2,8 +2,8 @@
 //
 //   the list      Install a Mod..., Open the Mods Folder, then each mod: its name and how it stands (On, Off,
 //                 On after restart, ...). Enter on a mod opens its page.
-//   a mod's page  Use This Mod, its settings (mod.json), its keys (the Key Bindings rows of its actions), Remove This
-//                 Mod, Back to the List. The heading is the mod's name.
+//   a mod's page  Enabled, its settings (mod.json), its keys (Enter: that key in Key Bindings), Remove, Back. The
+//                 heading is the mod's name and version.
 //   a package     a .hlmod chosen or dropped on the window (port/include/port/mods_install.h): what it is, Install
 //                 (or Update) and Cancel. Installed, the mod joins the list (port_mods_installed).
 //
@@ -51,7 +51,7 @@ enum class Part {
     mod_entry,     // the list: a mod, Enter opens its page
     mod_on,        // a mod's page: on or off
     setting,       // a mod's page: one of its mod.json settings
-    key,           // a mod's page: one of its keys (a binding row)
+    key,           // a mod's page: one of its keys, as bound now; Enter shows it in Key Bindings
     remove,        // a mod's page: remove it at the next start, or keep it
     back,          // a mod's page: to the list
     package_go,    // a package: install it
@@ -75,6 +75,7 @@ struct State {
     std::string title = "Mods";
     std::string message;         // the last install's outcome, under Install a Mod...
     int installed_mod = -1;      // ... and under that mod's row in the list
+    int jump_action = -1;        // a key's action to show in Key Bindings (mods_tab_take_jump)
     bool changed = false;        // the view changed: the menu refocuses
     int focus_mod = -1;          // ... on this mod's row (the list), else the first row
     SDL_Window *window = nullptr;
@@ -115,7 +116,7 @@ std::string shared_hooks(const PortMod *mod) {
             at = end == std::string::npos ? others.size() : end + 1;
         }
         text += "\nChanges the same part of the game as " + names + " (" + shares[i].function +
-                "). They usually work together; if something from one of them stops working, try turning the other off.";
+                "). They usually work together, but if one stops working, try turning the other off.";
     }
     return text;
 }
@@ -126,29 +127,32 @@ void add_line(std::string &text, const std::string &line) {
     }
 }
 
-const char code_warning[] = "Contains code: it runs its own program inside Holyland. Turn on only mods you trust.";
+const char code_warning[] = "This mod runs its own code. Only use mods from people you trust.";
+
+// "Version 1.0 by Someone.", "Version 1.0.", "By Someone.", or ""
+std::string version_by(const char *version, const char *author) {
+    std::string text = version[0] ? std::string("Version ") + version : std::string();
+    if (author[0]) {
+        text += (text.empty() ? "By " : " by ") + std::string(author);
+    }
+    return text.empty() ? text : text + ".";
+}
 
 // What a mod is: its description, author, version, code, keys and shared parts of the game
 std::string about(const PortMod *mod) {
     std::string text = mod->description;
-    std::string by;
-    if (mod->author[0]) {
-        by = std::string("By ") + mod->author + ".";
-    }
-    if (mod->version[0]) {
-        by += std::string(by.empty() ? "" : " ") + "Version " + mod->version + ".";
-    }
-    add_line(text, by);
+    add_line(text, version_by(mod->version, mod->author));
     if (mod->has_plugin) {
         add_line(text, code_warning);
         if (!mod->plugin[0]) {
-            add_line(text, "It has no program for this system, so only its files and text are used.");
+            add_line(text, "Its code isn't available for this system, so only its files and text are used.");
         }
     }
+    std::string keys;
     for (int k = 0; k < mod->key_count; k++) {
-        add_line(text, std::string("Key: ") + mod->keys[k].label +
-                           (mod->applied ? " (on this page and in Key Bindings)." : "."));
+        keys += (keys.empty() ? "Keys: " : ", ") + std::string(mod->keys[k].label);
     }
+    add_line(text, keys.empty() ? keys : keys + ".");
     text += shared_hooks(mod);
     return text;
 }
@@ -156,10 +160,10 @@ std::string about(const PortMod *mod) {
 // How a mod stands, as the list shows it
 const char *standing(const PortMod *mod) {
     if (mod->removed) {
-        return "Removed after restart";
+        return "Removed on restart";
     }
     if (mod->update_waiting) {
-        return "Updated after restart";
+        return "Updates on restart";
     }
     if (mod->on != mod->applied) {
         return mod->on ? "On after restart" : "Off after restart";
@@ -180,23 +184,13 @@ std::string size_text(long long bytes) {
 // What the package is, for its Install row
 std::string package_about(const PortModPackage &p) {
     std::string text = p.description;
-    std::string by;
-    if (p.author[0]) {
-        by = std::string("By ") + p.author + ".";
-    }
-    if (p.version[0]) {
-        by += std::string(by.empty() ? "" : " ") + "Version " + p.version + ".";
-    }
-    add_line(text, by);
+    add_line(text, version_by(p.version, p.author));
     if (p.has_plugin) {
         add_line(text, code_warning);
     }
-    add_line(text, size_text(p.bytes) + ", into the mods folder as " + p.id + ".");
-    if (p.replaces) {
-        add_line(text, "Replaces the one installed, at the next start of Holyland.");
-    } else {
-        add_line(text, "It is used from the next start of Holyland.");
-    }
+    add_line(text, "Size: " + size_text(p.bytes) + ".");
+    add_line(text, p.replaces ? "Replaces the version you have when Holyland restarts."
+                              : "Takes effect when Holyland restarts.");
     return text;
 }
 
@@ -247,21 +241,41 @@ const char *note_at(size_t n) {
         return slots[n].mod == state.installed_mod ? state.message.c_str() : "";
     case Part::mod_on:
         if (mod != nullptr && mod->on != mod->applied) {
-            return mod->on ? "On from the next start of Holyland." : "Off from the next start of Holyland.";
+            return mod->on ? "Restart Holyland to turn it on." : "Restart Holyland to turn it off.";
         }
         return "";
     case Part::setting:
-        return mod != nullptr && !mod->applied ? "Takes effect from the next start of Holyland." : "";
+        return mod != nullptr && !mod->applied ? "Takes effect when Holyland restarts." : "";
     case Part::remove:
-        return mod != nullptr && mod->removed ? "Its folder is deleted at the next start of Holyland." : "";
+        return mod != nullptr && mod->removed ? "It will be removed when Holyland restarts." : "";
     default:
         return "";
     }
 }
 
+// A key's bindings as the row shows them ("J / Pad A"), "None" for none
+std::string bound_text(int action) {
+    std::string text;
+    for (int slot = 0; slot < BINDING_SLOTS; slot++) {
+        int binding = port_controls_binding(action, slot);
+        if (binding != BINDING_NONE) {
+            char label[64] = "";
+            port_controls_binding_label(binding, label, sizeof(label));
+            text += (text.empty() ? "" : " / ") + std::string(label);
+        }
+    }
+    return text.empty() ? "None" : text;
+}
+
 void describe_at(size_t n, char *out, size_t size) {
     PortMod *mod = mod_of(n);
-    std::snprintf(out, size, "%s", mod != nullptr && slots[n].part == Part::mod_entry ? standing(mod) : "");
+    std::string text;
+    if (mod != nullptr && slots[n].part == Part::mod_entry) {
+        text = standing(mod);
+    } else if (mod != nullptr && slots[n].part == Part::key) {
+        text = bound_text(mod->keys[slots[n].setting].action);
+    }
+    std::snprintf(out, size, "%s", text.c_str());
 }
 
 void fill(); // (the view's rows, below)
@@ -299,7 +313,7 @@ void choose_package() {
 void open_folder() {
     std::string folder = port_mods_folder();
     if (folder.empty()) {
-        state.message = "Mods are off for this run (--mods none).";
+        state.message = port_mod_package_problem(PORT_MOD_PACKAGE_NO_FOLDER);
         return;
     }
     std::filesystem::path path(reinterpret_cast<const char8_t *>(folder.c_str()));
@@ -324,8 +338,8 @@ void install_package() {
     PortMod *mod = port_mods_installed(installed.id);
     port_settings_changed(); // (a new mod is on: settings.json's mod_list)
     state.message = std::string(installed.name) + (installed.version[0] ? std::string(" ") + installed.version : "") +
-                    (installed.replaces ? " is installed: it replaces the one there at the next start of Holyland."
-                                        : " is installed: it is used from the next start of Holyland.");
+                    (installed.replaces ? " installed. Restart Holyland to use the new version."
+                                        : " installed. Restart Holyland to use it.");
     int index = -1;
     for (int m = 0; mod != nullptr && m < port_mods_count(); m++) {
         index = port_mods_get(m) == mod ? m : index;
@@ -351,6 +365,9 @@ void act_at(size_t n) {
         if (mod != nullptr && port_mods_set_removed(mod, !mod->removed)) {
             fill(); // (its label: Remove or Keep)
         }
+        break;
+    case Part::key:
+        state.jump_action = mod != nullptr ? mod->keys[slot.setting].action : -1;
         break;
     case Part::back:
         show(View::list, -1, slot.mod);
@@ -423,11 +440,10 @@ private:
 void fill_list(Filler &rows) {
     std::string folder = port_mods_folder();
     rows.add(Part::install, "Install a Mod...",
-             "Choose a mod's .hlmod file: Holyland puts it in the mods folder and uses it from the next start. "
-             "A .hlmod file dropped on this window does the same.");
+             "Choose a .hlmod file to install. You can also drag one onto this window.");
     rows.add(Part::open_folder, "Open the Mods Folder",
-             (folder.empty() ? std::string("Mods are off for this run (--mods none).") : folder) +
-                 "\nEach mod is a folder in it. Put one there, then start Holyland again.");
+             (folder.empty() ? std::string(port_mod_package_problem(PORT_MOD_PACKAGE_NO_FOLDER)) : folder) +
+                 "\nTo add a mod by hand, put its folder here and restart Holyland.");
     if (port_mods_count() == 0) {
         rows.add(Part::heading, "No mods installed");
         return;
@@ -436,7 +452,7 @@ void fill_list(Filler &rows) {
     for (int m = 0; m < port_mods_count(); m++) {
         PortMod *mod = port_mods_get(m);
         std::string help = about(mod);
-        add_line(help, "Enter opens its page: on or off, its settings and keys, and removing it.");
+        add_line(help, "Press Enter for its settings and keys, or to remove it.");
         rows.add(Part::mod_entry, mod->name, help, m);
     }
 }
@@ -447,7 +463,7 @@ void fill_mod(Filler &rows, int m) {
         fill_list(rows);
         return;
     }
-    rows.add(Part::mod_on, "Use This Mod", about(mod), m);
+    rows.add(Part::mod_on, "Enabled", about(mod), m);
     for (int k = 0; k < mod->setting_count; k++) {
         const PortModSetting &set = mod->settings[k];
         if (Slot *slot = rows.add(Part::setting, set.label, set.help, m, k)) {
@@ -460,25 +476,24 @@ void fill_mod(Filler &rows, int m) {
         rows.add(Part::heading, "Keys", "", m);
         for (int k = 0; k < mod->key_count; k++) {
             if (Slot *slot = rows.add(Part::key, mod->keys[k].label,
-                                      "Enter waits for the next key or button for the chosen slot; Delete empties it. "
-                                      "The same keys as in Key Bindings.",
+                                      "Press Enter to change it in Key Bindings.",
                                       m)) {
                 slot->setting = k;
             }
         }
     }
-    rows.add(Part::remove, mod->removed ? "Keep This Mod" : "Remove This Mod",
-             mod->removed ? "Keeps it: its folder is not deleted after all."
-                          : "Deletes its folder from the mods folder at the next start of Holyland. Its settings are "
-                            "kept, should it be installed again.",
+    rows.add(Part::remove, mod->removed ? "Undo Remove" : "Remove",
+             mod->removed ? "Keeps this mod installed."
+                          : "Removes this mod when Holyland restarts. Your settings for it are kept in case you "
+                            "install it again.",
              m);
-    rows.add(Part::back, "Back to the List", "", m);
+    rows.add(Part::back, "Back", "", m);
 }
 
 void fill_package(Filler &rows) {
     const PortModPackage &p = state.package;
     rows.add(Part::package_go, p.replaces ? "Update" : "Install", package_about(p));
-    rows.add(Part::package_cancel, "Cancel", "Leaves the mods folder as it is.");
+    rows.add(Part::package_cancel, "Cancel", "Don't install it.");
 }
 
 // The rows from the slots (their strings and choices stay in the slots, which stay put)
@@ -512,8 +527,9 @@ void make_rows() {
             break;
         }
         case Part::key:
-            row.kind = RowKind::binding;
-            row.action = mod_of(n)->keys[slot.setting].action;
+            row.kind = RowKind::action;
+            row.describe = row_describers[n];
+            row.action = mod_of(n)->keys[slot.setting].action; // (shown while the mod is applied, as in Key Bindings)
             break;
         case Part::mod_entry:
             row.kind = RowKind::action;
@@ -645,6 +661,15 @@ bool mods_tab_poll() {
         return false;
     }
     mods_tab_offer(chosen->c_str());
+    return true;
+}
+
+bool mods_tab_take_jump(int *action) {
+    if (state.jump_action < 0) {
+        return false;
+    }
+    *action = state.jump_action;
+    state.jump_action = -1;
     return true;
 }
 

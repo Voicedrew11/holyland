@@ -71,6 +71,8 @@ void mods_tab_leave();
 void mods_tab_offer(const char *path);
 // Each picture: a package chosen in the file chooser is offered; true when one was
 bool mods_tab_poll();
+// A key on a mod's page was chosen since the last call: true, with its action to show in Key Bindings
+bool mods_tab_take_jump(int *action);
 // The rows changed view since the last call: true, with the shown row to focus (-1: the first that can be used)
 bool mods_tab_take_changed(int *focus_row);
 

@@ -283,6 +283,20 @@ bool on_mods_tab() {
 
 // The Mods tab changed view (a mod's page opened, a package installed): the focus on the row it names, else its first
 void follow_mods_tab() {
+    int action = -1;
+    int keys = menu.rows.tab_of("keys");
+    if (ui::mods_tab_take_jump(&action) && keys >= 0) { // a mod's key: its row in Key Bindings
+        play_cue();
+        menu.model.open_at(keys);
+        for (int row = 0; row < menu.rows.row_count(keys); row++) {
+            if (menu.rows.row(keys, row).action == action) {
+                menu.model.point_at_row(row);
+            }
+        }
+        menu.model.take_cue();
+        menu.scrolled_row = -2;
+        menu.scroll_wanted = true;
+    }
     if (!on_mods_tab()) {
         ui::mods_tab_leave(); // (a page left by moving to another tab: the list when it comes back)
         return;

@@ -18,9 +18,10 @@ one wins. A folder whose name starts with `.` or `_` is skipped: rename `kf4-ret
 ## Installing and removing
 
 The player menu's **Mods** tab (F1) lists the mods in the mods folder, each with how it stands: On, Off, or what
-changes at the next start (On after restart, Updated after restart, Removed after restart). Enter on a mod opens its
-page: Use This Mod, its settings, its keys (the same rows as Key Bindings, once it is applied), Remove This Mod. Back
-(Esc, B or a right click) goes back to the list. `port/ui/mods_rows.cpp`.
+changes at the next start (On after restart, Off after restart, Updates on restart, Removed on restart). Enter on a
+mod opens its page: Enabled, its settings, its keys with what they are bound to (once it is applied; Enter shows that
+key in Key Bindings), Remove (Undo Remove once marked), Back. Back (Esc, B or a right click) also goes back to the
+list. `port/ui/mods_rows.cpp`.
 
 **Install a Mod...** opens the system's file chooser for a `.hlmod` file; a `.hlmod` (or `.zip`) dropped on the window
 does the same and opens the menu on it. A page shows what the package is (its mod.json: name, version, author,
@@ -39,7 +40,7 @@ Nothing in use changes while Holyland runs (a plugin stays loaded, sign pictures
 
 - a new mod is unpacked to `mods/<id>/` at once (through `mods/.installing-<id>/`), on, and applied from the next start;
 - an update waits as `mods/.update-<id>/` and takes the old folder's place at the next start;
-- Remove writes `mods/<id>/.remove`, and the folder is deleted at the next start (Keep This Mod takes the mark away).
+- Remove writes `mods/<id>/.remove`, and the folder is deleted at the next start (Undo Remove takes the mark away).
   Its settings stay in `settings.json`, should it come back.
 
 `port_mods_tidy` does the waiting changes at start, before the folder is read, and logs them (`[mods] hello updated`,
