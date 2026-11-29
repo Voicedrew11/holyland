@@ -56,6 +56,13 @@ void port_twin_stick_set(int on);
    two looks (up: look_down_button), each from out of its deadzone. */
 unsigned short twin_stick_held(unsigned short held, unsigned short pad_held, PadSticks sticks, MoveButtons buttons);
 
+/* (the game loop, after each Input_Update in play) The pad's held or pressed buttons (`buttons`, with
+   `pad_buttons` the pad's own report of the same) without those the sticks made (Input_ReadPort: the d-pad
+   from the left stick, L2 / R2 from the right) that are bound to one of `actions` (attack, magic, ...). In
+   twin-stick play the sticks only walk, turn and look: on the PS2 pushing the right stick up pressed R2, so
+   with Attack on R2 it attacked (issue #267). The sticks' moving buttons are left for twin_stick_held. */
+unsigned short twin_stick_without_actions(unsigned short buttons, unsigned short pad_buttons, unsigned short actions);
+
 /* (Player_Update, for Ladder_DispatchPad only) twin_stick_held's buttons as a ladder should read them. A
    ladder lets go of the player at a side step, or a turn without forward or back, so: of the left stick's
    buttons only its main direction's (mostly up or down climbs, mostly sideways steps off), and none of the
