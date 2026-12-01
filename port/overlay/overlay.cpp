@@ -357,6 +357,7 @@ extern "C" int port_overlay_paused(void) {
 }
 
 extern "C" void port_overlay_vblank(void) {
+    port_player_ui_vblank(); // (not ImGui's: the player menu's, whether or not it draws)
     if (!ready)
         return;
     port_stats_overlay_update(); // the extended stats mod (port/overlay/stats_panel.cpp)

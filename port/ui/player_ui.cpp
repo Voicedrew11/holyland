@@ -240,6 +240,7 @@ void set_open(bool open) {
         menu.scrolled_row = -2;
     } else {
         menu.pad_held = -1;
+        ui::mods_tab_closed();
         port_settings_save();
     }
 }
@@ -265,8 +266,27 @@ void play_cue() {
 }
 
 // F1, L3 + R3 or Start: the menu opened or closed, with its sound
+void follow_mods_tab(); // (below)
+
+// The menu closing with mod changes waiting for a restart, not yet asked about: Restart Holyland? on the Mods tab
+// instead (true), the menu left open
+bool restart_asked_instead() {
+    int mods = menu.rows.tab_of("mods");
+    if (menu.in_setup || mods < 0 || !ui::mods_tab_restart_due()) {
+        return false;
+    }
+    menu.model.click_tab(mods);
+    ui::mods_tab_ask_restart();
+    follow_mods_tab();
+    return true;
+}
+
 void toggle_open(bool open) {
     if (open == menu.open || !menu.ready) {
+        return;
+    }
+    if (!open && restart_asked_instead()) {
+        port_menu_sound(PORT_MENU_SOUND_CONFIRM);
         return;
     }
     set_open(open);
@@ -275,7 +295,7 @@ void toggle_open(bool open) {
 
 void apply(ui::MenuResult result) {
     menu.scroll_wanted = true;
-    if (result == ui::MenuResult::close) {
+    if (result == ui::MenuResult::close && !restart_asked_instead()) {
         set_open(false);
     }
 }
@@ -1348,9 +1368,12 @@ extern "C" int port_player_ui_setup_open(void) {
     return menu.ready && menu.open && menu.in_setup;
 }
 
+extern "C" void port_player_ui_vblank(void) {
+    take_mod_link();
+}
+
 extern "C" void port_player_ui_draw(int width, int height) {
     menu.drawn = false;
-    take_mod_link();
     if (!port_player_ui_visible() || width <= 0 || height <= 0) {
         return;
     }

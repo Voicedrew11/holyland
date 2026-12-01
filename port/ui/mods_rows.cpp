@@ -6,6 +6,8 @@
 //                 heading is the mod's name and version.
 //   a package     a .hlmod chosen or dropped on the window (port/include/port/mods_install.h): what it is, Install
 //                 (or Update) and Cancel. Installed, the mod joins the list (port_mods_installed).
+//   restart       Restart Holyland?, as the menu closes with changes to mods waiting for the next start: Restart Now
+//                 or Later, asked once for each set of changes.
 //   a link        a mod from verdite.org (port/include/port/mod_link.hpp): Getting it (its progress under Cancel),
 //                 then its package's page as above, or why it could not be got, with Try Again and its page.
 //
@@ -32,9 +34,11 @@
 
 extern "C" {
 #include "port/controls.h"
+#include "port/game_restart.h"
 #include "port/mod_api.h"
 #include "port/mods.h"
 #include "port/mods_install.h"
+#include "port/player_ui.h"
 #include "port/settings.h"
 }
 
@@ -45,7 +49,7 @@ extern std::array<SettingRow, MOD_ROWS> mod_rows_table; // (the Mods tab's rows:
 
 namespace {
 
-enum class View { list, mod, package, link, link_failed };
+enum class View { list, mod, package, link, link_failed, restart };
 
 enum class Part {
     unused,
@@ -62,7 +66,9 @@ enum class Part {
     package_cancel, // a package, or a link that failed: to the list
     link_cancel,   // a link being got: stop, to the list (its progress is its note)
     link_again,    // a link that failed: try again
-    link_page      // a link that failed: the mod's page on the site
+    link_page,     // a link that failed: the mod's page on the site
+    restart_now,   // Restart Holyland?: restart
+    restart_later  // Restart Holyland?: the menu closes
 };
 
 struct Slot {
@@ -90,6 +96,7 @@ struct State {
     std::unique_ptr<port::ModLinkFetch> link; // its fetch; its download goes when it does
     std::string link_note;                   // its progress, under Cancel
     std::string link_why;                    // link_failed: why
+    std::string restart_asked;               // the changes Restart Holyland? last asked about (waiting_changes)
 };
 State state;
 
@@ -456,6 +463,12 @@ void act_at(size_t n) {
     case Part::link_page:
         open_link_page();
         break;
+    case Part::restart_now:
+        port_game_restart(); // (does not return)
+        break;
+    case Part::restart_later:
+        port_player_ui_close();
+        break;
     default:
         break;
     }
@@ -578,6 +591,12 @@ void fill_package(Filler &rows) {
     rows.add(Part::package_cancel, "Cancel", "Don't install it.");
 }
 
+void fill_restart(Filler &rows) {
+    rows.add(Part::restart_now, "Restart Now",
+             "Holyland closes and starts again with your mod changes. Anything since your last save is lost.");
+    rows.add(Part::restart_later, "Later", "Your mod changes take effect the next time you start Holyland.");
+}
+
 void fill_link(Filler &rows) {
     rows.add(Part::link_cancel, "Cancel", "Stops getting it. Nothing is installed.");
 }
@@ -637,6 +656,8 @@ void make_rows() {
         case Part::link_cancel:
         case Part::link_again:
         case Part::link_page:
+        case Part::restart_now:
+        case Part::restart_later:
             row.kind = RowKind::action;
             break;
         default:
@@ -672,6 +693,10 @@ void fill() {
     case View::link_failed:
         fill_link_failed(rows);
         state.title = state.link_id + " was not installed";
+        break;
+    case View::restart:
+        fill_restart(rows);
+        state.title = "Restart Holyland?";
         break;
     }
     for (size_t n = rows.count(); n < MOD_ROWS; n++) {
@@ -716,6 +741,11 @@ bool mods_tab_back() {
     if (state.view == View::list) {
         return false;
     }
+    if (state.view == View::restart) { // (as Later: the menu closes)
+        state.view = View::list;
+        fill();
+        return false;
+    }
     show(View::list, -1, state.view == View::mod ? state.mod : -1);
     return true;
 }
@@ -754,6 +784,38 @@ void mods_tab_offer(const char *path) {
     state.package = package;
     state.package_path = path;
     show(View::package);
+}
+
+namespace {
+// The mods whose changes wait for the next start (turned on or off, installed, updated, removed), one line each; ""
+// for none
+std::string waiting_changes() {
+    std::string changes;
+    for (int m = 0; m < port_mods_count(); m++) {
+        const PortMod *mod = port_mods_get(m);
+        if (mod->on != mod->applied || mod->removed || mod->update_waiting) {
+            changes += std::string(mod->id) + " " + standing(mod) + "\n";
+        }
+    }
+    return changes;
+}
+} // namespace
+
+void mods_tab_closed() {
+    if (state.view == View::restart) {
+        state.view = View::list;
+        fill();
+    }
+}
+
+bool mods_tab_restart_due() {
+    std::string changes = waiting_changes();
+    return !changes.empty() && changes != state.restart_asked;
+}
+
+void mods_tab_ask_restart() {
+    state.restart_asked = waiting_changes();
+    show(View::restart);
 }
 
 void mods_tab_offer_link(const char *link) {

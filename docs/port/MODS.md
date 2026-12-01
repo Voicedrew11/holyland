@@ -43,6 +43,13 @@ Nothing in use changes while Holyland runs (a plugin stays loaded, sign pictures
 - Remove writes `mods/<id>/.remove`, and the folder is deleted at the next start (Undo Remove takes the mark away).
   Its settings stay in `settings.json`, should it come back.
 
+**Restart Holyland?** When the menu closes (F1, Esc, Start, or Back on the list) while changes to mods wait for the next
+start (a mod turned on or off, installed, updated or removed), the Mods tab asks first: Restart Now or Later. Later,
+or Back, closes the menu, and it is not asked again until the changes are others. Restart Now saves the settings and
+restarts (`port/include/port/game_restart.h`): under the launcher (`KF4_LAUNCHER=1`) the game exits with
+`PORT_EXIT_RESTART` (71) and the launcher starts it again; run any other way it starts itself again (on Linux by
+exec). Play since the last save is not kept, and the page says so.
+
 `port_mods_tidy` does the waiting changes at start, before the folder is read, and logs them (`[mods] hello updated`,
 `[mods] hello removed`). Tests: `mods_install_test` (tests/mods_install_test.cpp).
 
@@ -54,8 +61,9 @@ launcher, which hands it to the game; the game's Mods tab does the rest:
 1. The launcher puts the link in `<data folder>/mod-link.txt` (`port/include/port/mod_link_request.hpp`). If a game is
    running (it holds a lock on `<data folder>/game.running` while it runs) the launcher exits; otherwise it starts the
    game as it always does. A link waiting longer than ten minutes is dropped.
-2. The player menu looks for the file once a second, once play has begun and the first-start setup is not showing
-   (`port/ui/player_ui.cpp`, `take_mod_link`), and opens the Mods tab on the link (`port/ui/mods_rows.cpp`):
+2. The player menu looks for the file once a second, whether it is open or not (`port_player_ui_vblank`, from
+   `port_overlay_vblank`), once play has begun and the first-start setup is not showing (`port/ui/player_ui.cpp`,
+   `take_mod_link`), and opens the menu on the Mods tab with the link (`port/ui/mods_rows.cpp`):
    **Getting hello from verdite.org**, with its progress under Cancel.
 3. On its own thread (`port/include/port/mod_link.hpp`) it fetches `https://verdite.org/mods/holyland/<id>/entry.json`
    and `entry.json.sig`, checks the signature against the mod list key built in (`port/include/port/mod_list_key.h`:

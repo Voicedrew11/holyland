@@ -69,6 +69,13 @@ bool mods_tab_back();
 void mods_tab_leave();
 // A package file (a .hlmod dropped on the window or chosen): its install page, or the list with why it cannot be
 void mods_tab_offer(const char *path);
+// The menu is closing with changes to mods that wait for the next start, not yet asked about: Restart Holyland? is due
+bool mods_tab_restart_due();
+// The menu closed: Restart Holyland? answered, the list again when it opens
+void mods_tab_closed();
+// Restart Holyland? shows (Restart Now, Later); Later or Back closes the menu, and it is not asked again until the
+// changes are others
+void mods_tab_ask_restart();
 // A link from the mods site (holyland://install/<id>, port/include/port/mod_link.hpp): the mod got from there, its
 // progress shown, then its install page, or why it could not be got
 void mods_tab_offer_link(const char *link);
