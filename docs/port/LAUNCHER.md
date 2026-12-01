@@ -52,6 +52,9 @@ A mods site link, `holyland holyland://install/<id>`, is handed to the game's Mo
 the launcher exits if a game is running, or starts it as usual (docs/port/MODS.md, "Installing from the mods site").
 A release registers the link for the player at each start (`Platform::register_mod_links`).
 
+The game runs with `KF4_LAUNCHER=1`. Its Restart Holyland? (mod changes) exits with `PORT_EXIT_RESTART` (71,
+`port/include/port/exit_codes.h`), and the launcher starts it again with the same disc and options, with no crash page.
+
 ## The files
 
 | Where | What | Written by |

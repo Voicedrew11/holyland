@@ -21,6 +21,9 @@ extern "C" {
 void port_player_ui_init(void *sdl_window);
 /* (port/overlay/overlay.cpp, each SDL event) 1 when the menu took it, and nothing else may see it */
 int port_player_ui_event(const void *sdl_event);
+/* (port/overlay/overlay.cpp's port_overlay_vblank) each vblank, the menu shown or not: a mods site's link the launcher
+   handed over opens the Mods tab on it (port/include/port/mod_link_request.hpp) */
+void port_player_ui_vblank(void);
 /* 1 when the menu started (it has F1) */
 int port_player_ui_ready(void);
 /* 1 while the menu or a mod's page is open: the keyboard, mouse and controller are theirs */
@@ -77,6 +80,8 @@ static inline int port_player_ui_show(const char *tab_id) {
     return 0;
 }
 static inline void port_player_ui_run_setup(void) {
+}
+static inline void port_player_ui_vblank(void) {
 }
 static inline void port_player_ui_close(void) {
 }

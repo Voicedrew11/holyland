@@ -289,6 +289,11 @@ int Session::run() {
         if (screen != Screen::play)
             break;
         code = play();
+        if (code == PORT_EXIT_RESTART) { // the player chose Restart Holyland (mod changes): the same game again
+            std::fprintf(stderr, "[%s] the game asked to be started again\n", kProductId);
+            code = 0;
+            continue;
+        }
         // the player chose Update in the game, which then quit
         auto tag = take_update_request(paths_);
         if (!tag)
@@ -477,6 +482,7 @@ int Session::play() {
     std::error_code moved;
     fs::rename(paths_.game_log(), paths_.game_prev_log(), moved);
     spec.env.emplace_back("KF4_GAME_LOG", paths_.game_log().u8string());
+    spec.env.emplace_back("KF4_LAUNCHER", "1"); // (Restart Holyland: PORT_EXIT_RESTART, and run() starts it again)
     std::string why;
     auto game = platform_.start(spec, why);
     if (!game) {
@@ -498,7 +504,7 @@ int Session::play() {
     }
     std::fflush(stdout);
     log.close();
-    if (code != 0)
+    if (code != 0 && code != PORT_EXIT_RESTART)
         show_game_stopped(code, spec.argv);
     return code;
 }

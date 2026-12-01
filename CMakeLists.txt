@@ -523,6 +523,8 @@ if(KF4_USE_PARALLEL_GS AND EXISTS ${CMAKE_SOURCE_DIR}/third_party/parallel-gs/Gr
                     # the profiler (Shift+P, port/ui/profiler_overlay.hpp)
                     port/ui/profiler_overlay.cpp port/ui/profiler_charts.cpp port/ui/frame_snapshot.cpp
                     port/ui/run_snapshot.cpp
+                    # the Mods tab's Restart Holyland? (port/include/port/game_restart.h)
+                    port/platform/game_restart.c
                     ${CMAKE_BINARY_DIR}/ui_assets.cpp
                     # the menu's Report an Issue (port/include/port/problem_report.h)
                     port/report/problem_report.cpp port/report/system_facts.cpp port/report/pc_facts.cpp
