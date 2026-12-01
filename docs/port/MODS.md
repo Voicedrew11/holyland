@@ -12,12 +12,17 @@ tests and picture comparisons play the disc as it is; `KF4_READ_SETTINGS=1` (or 
 folder's mods too.
 
 Each folder inside is one mod. They are applied in name order, so where two mods change the same thing the later
-one wins. A folder whose name starts with `.` or `_` is skipped: rename `kf4-retranslation` to
+one wins. Holyland notes each overlap (`port_mods_overlaps`, kept per game file, message and name): the log says
+`[mods]   msg/m0034.tm2 replaces the copy from better-signs, which is not used` (and `3 messages or names replace
+those from ...`), both mods show **On, overlaps** in the Mods tab (as do mods that hook the same game function), and
+each one's page says which mod's changes are used. Tests: `mods_test`. A folder whose name starts with `.` or `_` is skipped: rename `kf4-retranslation` to
 `_kf4-retranslation` to turn it off.
 
 ## Installing and removing
 
-The player menu's **Mods** tab (F1) lists the mods in the mods folder, each with how it stands: On, Off, or what
+The player menu's **Mods** tab (F1) starts with **Open Mod Library**, the mods site
+(`https://verdite.org/mods/holyland/`, or a test's `KF4_MODS_URL`) in the system's browser, then lists the mods in the
+mods folder, each with how it stands: On, Off, or what
 changes at the next start (On after restart, Off after restart, Updates on restart, Removed on restart). Enter on a
 mod opens its page: Enabled, its settings, its keys with what they are bound to (once it is applied; Enter shows that
 key in Key Bindings), Remove (Undo Remove once marked), Back. Back (Esc, B or a right click) also goes back to the

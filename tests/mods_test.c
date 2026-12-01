@@ -272,6 +272,18 @@ static void make_mods(const char *root) {
         snprintf(path, sizeof(path), "%s/d-code/mod.json", root);
         write_file(path, manifest, strlen(manifest));
     }
+    /* comes first, so b-files's MSG/M0001.TM2 (another spelling of the same file) and a-text's message 2 are used, and
+       its own message 5 */
+    snprintf(path, sizeof(path), "%s/0-clash", root);
+    make_dir(path);
+    snprintf(path, sizeof(path), "%s/0-clash/files", root);
+    make_dir(path);
+    snprintf(path, sizeof(path), "%s/0-clash/files/MSG", root);
+    make_dir(path);
+    snprintf(path, sizeof(path), "%s/0-clash/files/MSG/M0001.TM2", root);
+    write_file(path, "old", 3);
+    snprintf(path, sizeof(path), "%s/0-clash/text.json", root);
+    write_file(path, "{ \"messages\": { \"2\": \"Old\", \"5\": \"Own\" } }", 42);
     snprintf(path, sizeof(path), "%s/_off", root); /* skipped */
     make_dir(path);
     snprintf(path, sizeof(path), "%s/_off/text.json", root);
@@ -354,13 +366,33 @@ static void test_disc(const char *base) {
     {
         PortMod *coded = port_mods_by_id("d-code");
 
-        CHECK(port_mods_count() == 4); /* a-text, b-files, c-signs, d-code (not _off) */
+        CHECK(port_mods_count() == 5); /* 0-clash, a-text, b-files, c-signs, d-code (not _off) */
         CHECK(coded != NULL && !coded->on && !coded->applied && coded->has_plugin && coded->api == 1);
         CHECK(coded != NULL && strcmp(coded->name, "Coded") == 0 && strcmp(coded->version, "2.1") == 0);
         CHECK(coded != NULL && coded->setting_count == 2 && coded->settings[0].value == 1 &&
               coded->settings[0].choice_count == 3 && coded->settings[1].value == 8);
         CHECK(coded != NULL && coded->key_count == 1 && strcmp(coded->keys[0].label, "Open") == 0);
         CHECK(port_mods_by_id("a-text") != NULL && port_mods_by_id("a-text")->applied);
+    }
+    /* overlaps: 0-clash loses a file to b-files and a message to a-text; d-code is off, so its message 0 is none */
+    {
+        PortModOverlap o[8];
+        int n = port_mods_overlaps("0-clash", o, 8), i;
+        int files_lost = 0, texts_lost = 0;
+
+        CHECK(n == 2);
+        for (i = 0; i < n; i++) {
+            CHECK(!o[i].wins);
+            if (strcmp(o[i].other, "b-files") == 0) {
+                files_lost = o[i].files == 1 && o[i].texts == 0 && strcmp(o[i].example, "msg/m0001.tm2") == 0 /* (as the later mod spells it) */;
+            } else if (strcmp(o[i].other, "a-text") == 0) {
+                texts_lost = o[i].files == 0 && o[i].texts == 1 && o[i].example[0] == 0;
+            }
+        }
+        CHECK(files_lost && texts_lost);
+        CHECK(port_mods_overlaps("b-files", o, 8) == 1 && o[0].wins && strcmp(o[0].other, "0-clash") == 0);
+        CHECK(port_mods_overlaps("a-text", o, 8) == 1 && o[0].wins && o[0].texts == 1);
+        CHECK(port_mods_overlaps("c-signs", o, 8) == 0 && port_mods_overlaps("d-code", o, 8) == 0);
     }
     /* a finer picture goes with the picture in use, whatever the mods' order */
     {

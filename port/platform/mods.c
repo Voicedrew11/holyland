@@ -1,4 +1,6 @@
 /* Mods: replacement game files and text (port/include/port/mods.h). */
+#include <pthread.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -234,6 +236,154 @@ static char *items[ITEM_COUNT];
 static char *spells[SPELL_COUNT];
 static int text_found;
 
+/* ---- What two mods both change ------------------------------------------------------------------------
+
+   Each game file, message and name keeps the mods that changed it, one bit a mod (its index in the mod list, under
+   64); a later mod changing it again is an overlap with each of them, logged and kept for the Mods page
+   (port_mods_overlaps). Written by port_mods_open on the game's thread, read on the menus' thread: behind
+   overlap_lock. */
+typedef struct {
+    char *member;   /* its name as the first mod to replace it gave it */
+    uint64_t mods;
+} FileChanged;
+
+static FileChanged *files_changed;
+static int files_changed_count, files_changed_room;
+static uint64_t message_mods[MESSAGE_TABLE_WORDS], item_mods[ITEM_COUNT], spell_mods[SPELL_COUNT];
+
+#define OVERLAP_MAX 128
+static pthread_mutex_t overlap_lock = PTHREAD_MUTEX_INITIALIZER;
+static PortModOverlap overlaps[OVERLAP_MAX]; /* `other` the earlier mod; the record kept as the later one's */
+static char overlap_later[OVERLAP_MAX][64];
+static int overlap_count;
+
+/* KF4.DAT member names as the disc compares them: either case, either slash */
+static int same_member(const char *a, const char *b) {
+    for (; *a && *b; a++, b++) {
+        char x = *a == '\\' ? '/' : *a >= 'A' && *a <= 'Z' ? (char)(*a - 'A' + 'a') : *a;
+        char y = *b == '\\' ? '/' : *b >= 'A' && *b <= 'Z' ? (char)(*b - 'A' + 'a') : *b;
+
+        if (x != y) {
+            return 0;
+        }
+    }
+    return *a == *b;
+}
+
+static const char *mod_id_at(int index); /* (the mod list, below) */
+
+/* The overlap of earlier with later, made if new (under overlap_lock); NULL when the list is full */
+static PortModOverlap *overlap_of(int earlier, int later) {
+    const char *earlier_id = mod_id_at(earlier), *later_id = mod_id_at(later);
+    PortModOverlap *o;
+    int i;
+
+    for (i = 0; i < overlap_count; i++) {
+        if (strcmp(overlaps[i].other, earlier_id) == 0 && strcmp(overlap_later[i], later_id) == 0) {
+            return &overlaps[i];
+        }
+    }
+    if (overlap_count == OVERLAP_MAX) {
+        return NULL;
+    }
+    o = &overlaps[overlap_count];
+    memset(o, 0, sizeof(*o));
+    snprintf(o->other, sizeof(o->other), "%s", earlier_id);
+    snprintf(overlap_later[overlap_count], sizeof(overlap_later[0]), "%s", later_id);
+    overlap_count++;
+    return o;
+}
+
+/* `mod` changed something the mods in `before` changed too: counted as a file (member) or a text (member NULL) */
+static void note_overlaps(uint64_t before, int mod, const char *member) {
+    int earlier;
+
+    pthread_mutex_lock(&overlap_lock);
+    for (earlier = 0; earlier < 64; earlier++) {
+        PortModOverlap *o;
+
+        if (earlier == mod || !(before >> earlier & 1) || (o = overlap_of(earlier, mod)) == NULL) {
+            continue;
+        }
+        if (member == NULL) {
+            o->texts++;
+        } else {
+            if (o->files++ == 0) {
+                snprintf(o->example, sizeof(o->example), "%s", member);
+            }
+            fprintf(stderr, "[mods]   %s replaces the copy from %s, which is not used\n", member, mod_id_at(earlier));
+        }
+    }
+    pthread_mutex_unlock(&overlap_lock);
+}
+
+/* `mod` replaced the game file `member` */
+static void file_changed(const char *member, int mod) {
+    int i;
+
+    for (i = 0; i < files_changed_count; i++) {
+        if (same_member(files_changed[i].member, member)) {
+            note_overlaps(files_changed[i].mods, mod, member);
+            files_changed[i].mods |= (uint64_t)1 << mod;
+            return;
+        }
+    }
+    if (files_changed_count == files_changed_room) {
+        int room = files_changed_room ? files_changed_room * 2 : 64;
+        FileChanged *grown = realloc(files_changed, (size_t)room * sizeof(*grown));
+
+        if (grown == NULL) {
+            return; /* (an overlap not noted: nothing else is lost) */
+        }
+        files_changed = grown;
+        files_changed_room = room;
+    }
+    files_changed[files_changed_count].member = strdup(member);
+    if (files_changed[files_changed_count].member != NULL) {
+        files_changed[files_changed_count++].mods = (uint64_t)1 << mod;
+    }
+}
+
+/* `mod` changed text `id` of a table whose mods are `mods` */
+static void text_changed(uint64_t *mods, int mod) {
+    note_overlaps(*mods, mod, NULL);
+    *mods |= (uint64_t)1 << mod;
+}
+
+/* The texts `mod` changed that earlier mods changed too, logged once the mod's text is read */
+static void log_text_overlaps(int mod) {
+    const char *id = mod_id_at(mod);
+    int i;
+
+    pthread_mutex_lock(&overlap_lock);
+    for (i = 0; i < overlap_count; i++) {
+        if (overlaps[i].texts > 0 && strcmp(overlap_later[i], id) == 0) {
+            fprintf(stderr, "[mods]   %d %s from %s, which %s not used\n", overlaps[i].texts,
+                    overlaps[i].texts == 1 ? "message or name replaces the one" : "messages or names replace those",
+                    overlaps[i].other, overlaps[i].texts == 1 ? "is" : "are");
+        }
+    }
+    pthread_mutex_unlock(&overlap_lock);
+}
+
+int port_mods_overlaps(const char *mod_id, PortModOverlap *out, int max) {
+    int i, count = 0;
+
+    pthread_mutex_lock(&overlap_lock);
+    for (i = 0; i < overlap_count && count < max; i++) {
+        if (strcmp(overlap_later[i], mod_id) == 0) {
+            out[count] = overlaps[i];
+            out[count++].wins = 1;
+        } else if (strcmp(overlaps[i].other, mod_id) == 0) {
+            out[count] = overlaps[i];
+            snprintf(out[count].other, sizeof(out[count].other), "%s", overlap_later[i]);
+            out[count++].wins = 0;
+        }
+    }
+    pthread_mutex_unlock(&overlap_lock);
+    return count;
+}
+
 static unsigned char *read_whole(const char *path, size_t *size) {
     FILE *f = fopen(path, "rb");
     unsigned char *data = NULL;
@@ -323,7 +473,7 @@ static char **list_folder(const char *folder, int *count) {
 }
 
 /* files/: every file, by its path under files/ as an archive member name */
-static void apply_files(const char *folder, const char *member_prefix, int depth) { /* folder: under 2 KB */
+static void apply_files(const char *folder, const char *member_prefix, int depth, int mod) { /* folder: under 2 KB */
     int count, i;
     char **names = list_folder(folder, &count);
 
@@ -335,7 +485,7 @@ static void apply_files(const char *folder, const char *member_prefix, int depth
         if (is_folder(path)) {
             if (depth < 4) {
                 strncat(member, "/", sizeof(member) - strlen(member) - 1);
-                apply_files(path, member, depth + 1);
+                apply_files(path, member, depth + 1, mod);
             }
         } else {
             size_t size = 0;
@@ -345,6 +495,7 @@ static void apply_files(const char *folder, const char *member_prefix, int depth
                 fprintf(stderr, "[mods]   cannot read %s\n", path);
             } else if (port_disc_replace_member(member, data, (uint32_t)size)) {
                 fprintf(stderr, "[mods]   %s (%zu bytes)\n", member, size);
+                file_changed(member, mod);
             } else {
                 fprintf(stderr, "[mods]   %s is not a file of KF4.DAT; left out\n", member);
             }
@@ -356,7 +507,7 @@ static void apply_files(const char *folder, const char *member_prefix, int depth
 }
 
 /* text.json's "messages", "items" or "spells" into table (later mods win) */
-static int take_texts(const cJSON *object, char **table, int count) {
+static int take_texts(const cJSON *object, char **table, uint64_t *mods, int count, int mod) {
     const cJSON *item;
     int taken = 0;
 
@@ -371,13 +522,14 @@ static int take_texts(const cJSON *object, char **table, int count) {
         table[id] = malloc(strlen(item->valuestring) + 1);
         if (table[id] != NULL) {
             strcpy(table[id], item->valuestring);
+            text_changed(&mods[id], mod);
             taken++;
         }
     }
     return taken;
 }
 
-static void read_text(const char *path) {
+static void read_text(const char *path, int mod) {
     size_t size = 0;
     unsigned char *data = read_whole(path, &size);
     cJSON *root;
@@ -392,9 +544,10 @@ static void read_text(const char *path) {
         return;
     }
     fprintf(stderr, "[mods]   text.json: %d messages, %d item names, %d spell names\n",
-            take_texts(cJSON_GetObjectItemCaseSensitive(root, "messages"), messages, MESSAGE_TABLE_WORDS),
-            take_texts(cJSON_GetObjectItemCaseSensitive(root, "items"), items, ITEM_COUNT),
-            take_texts(cJSON_GetObjectItemCaseSensitive(root, "spells"), spells, SPELL_COUNT));
+            take_texts(cJSON_GetObjectItemCaseSensitive(root, "messages"), messages, message_mods, MESSAGE_TABLE_WORDS, mod),
+            take_texts(cJSON_GetObjectItemCaseSensitive(root, "items"), items, item_mods, ITEM_COUNT, mod),
+            take_texts(cJSON_GetObjectItemCaseSensitive(root, "spells"), spells, spell_mods, SPELL_COUNT, mod));
+    log_text_overlaps(mod);
     text_found = 1;
     cJSON_Delete(root);
 }
@@ -540,6 +693,10 @@ int port_mods_active(const char *name) {
 static PortMod mod_list[MOD_MAX];
 static int mod_count = -1;          /* -1: not scanned yet */
 static cJSON *mod_choices;          /* settings.json's "mod_list" as read: kept for the mods not here today */
+
+static const char *mod_id_at(int index) {
+    return mod_list[index].id;
+}
 
 #if defined(_WIN32) && (defined(__x86_64__) || defined(_M_X64))
 #define PLUGIN_SYSTEM "windows-x64"
@@ -871,10 +1028,10 @@ void port_mods_open(const char *folder) {
         }
         snprintf(part, sizeof(part), "%s/files", m->folder);
         if (is_folder(part)) {
-            apply_files(part, "", 0);
+            apply_files(part, "", 0, i);
         }
         snprintf(part, sizeof(part), "%s/text.json", m->folder);
-        read_text(part);
+        read_text(part, i);
     }
     if (text_found) {
         apply_text();

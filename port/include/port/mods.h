@@ -110,6 +110,21 @@ const char *port_mods_find_with(const char *file, const char *member);
 /* 1 when the mod folder of that name ("kf4-retranslation") was applied (not skipped, not missing) */
 int port_mods_active(const char *name);
 
+/* Two applied mods that change the same game files or text: the later one's are used, the earlier one's are not
+   (port_mods_open logs each file: "[mods]   msg/m0034.tm2 replaces the copy from
+   better-signs, which is not used") */
+typedef struct {
+    char other[64];       /* the other mod's id */
+    int wins;             /* 1: this mod's are used (it comes later in name order), 0: the other's */
+    int files;            /* game files both replace */
+    int texts;            /* messages, item names and spell names both change */
+    char example[128];    /* the first of those files, "" when only text */
+} PortModOverlap;
+
+/* The mods that `mod_id` overlaps with, up to `max` of them: how many (any thread; complete once port_mods_open
+   is done) */
+int port_mods_overlaps(const char *mod_id, PortModOverlap *out, int max);
+
 /* ---- The parts, for tests ---------------------------------------------------------------------------- */
 
 /* Encodes UTF-8 text in the game's text code (16-bit: 0x08xx a Latin character, 0x8000 a new line,

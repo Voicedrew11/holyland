@@ -54,6 +54,7 @@ enum class View { list, mod, package, link, link_failed, restart };
 enum class Part {
     unused,
     heading,       // a title (the list's, a mod's keys')
+    open_library,  // the list: the mods site in the system's browser
     install,       // the list: choose a package
     open_folder,   // the list: the mods folder in the system's file manager
     mod_entry,     // the list: a mod, Enter opens its page
@@ -139,6 +140,48 @@ std::string shared_hooks(const PortMod *mod) {
     return text;
 }
 
+// A mod's name as the page shows it, from its id
+std::string name_of(const char *id) {
+    const PortMod *mod = port_mods_by_id(id);
+    return mod != nullptr ? mod->name : id;
+}
+
+// "3 files (msg/m0034.tm2 and 2 more)", "12 messages or names", or both joined with "and"
+std::string overlap_parts(const PortModOverlap &o) {
+    std::string files, texts;
+    if (o.files == 1) {
+        files = std::string("1 file (") + o.example + ")";
+    } else if (o.files > 1) {
+        files = std::to_string(o.files) + " files (" + o.example + " and " + std::to_string(o.files - 1) + " more)";
+    }
+    if (o.texts > 0) {
+        texts = std::to_string(o.texts) + (o.texts == 1 ? " message or name" : " messages or names");
+    }
+    return files.empty() ? texts : texts.empty() ? files : files + " and " + texts;
+}
+
+// The game files and text this mod changes that other mods change too (port_mods_overlaps), and whose are used
+std::string overlapping(const PortMod *mod) {
+    PortModOverlap overlaps[8];
+    int count = mod->applied ? port_mods_overlaps(mod->id, overlaps, 8) : 0;
+    std::string text;
+    for (int i = 0; i < count; i++) {
+        const PortModOverlap &o = overlaps[i];
+        std::string other = name_of(o.other);
+        text += "\n" + other + " changes the same " + overlap_parts(o) + ". ";
+        text += o.wins ? "This mod's are used, not " + other + "'s."
+                       : other + "'s are used, not this mod's. Turn " + other + " off to use them.";
+    }
+    return text;
+}
+
+// 1 when this mod changes something another mod changes too: game files, text or game functions
+bool overlaps_another(const PortMod *mod) {
+    PortModOverlap overlap;
+    PortModHookShare share;
+    return mod->applied && (port_mods_overlaps(mod->id, &overlap, 1) > 0 || port_mod_hooks_shared(mod->id, &share, 1) > 0);
+}
+
 void add_line(std::string &text, const std::string &line) {
     if (!line.empty()) {
         text += (text.empty() ? "" : "\n") + line;
@@ -171,6 +214,7 @@ std::string about(const PortMod *mod) {
         keys += (keys.empty() ? "Keys: " : ", ") + std::string(mod->keys[k].label);
     }
     add_line(text, keys.empty() ? keys : keys + ".");
+    text += overlapping(mod);
     text += shared_hooks(mod);
     return text;
 }
@@ -185,6 +229,9 @@ const char *standing(const PortMod *mod) {
     }
     if (mod->on != mod->applied) {
         return mod->on ? "On after restart" : "Off after restart";
+    }
+    if (mod->on && overlaps_another(mod)) {
+        return "On, overlaps"; // (its page says with which mods)
     }
     return mod->on ? "On" : "Off";
 }
@@ -374,6 +421,14 @@ void open_link_page() {
     }
 }
 
+// The mods site's list of mods, in the system's browser
+void open_library() {
+    std::string site = port::mod_source().site;
+    if (!SDL_OpenURL(site.c_str())) {
+        std::fprintf(stderr, "[ui] %s did not open: %s\n", site.c_str(), SDL_GetError());
+    }
+}
+
 // The fetch's progress for its page; true when it is done (its package's page, or why not, shows)
 bool follow_link() {
     if (state.view != View::link || !state.link) {
@@ -430,6 +485,9 @@ void act_at(size_t n) {
     Slot &slot = slots[n];
     PortMod *mod = mod_of(n);
     switch (slot.part) {
+    case Part::open_library:
+        open_library();
+        break;
     case Part::install:
         choose_package();
         break;
@@ -530,6 +588,8 @@ private:
 
 void fill_list(Filler &rows) {
     std::string folder = port_mods_folder();
+    rows.add(Part::open_library, "Open Mod Library",
+             "The mods for Holyland on verdite.org, in your browser. A mod's Install button there installs it here.");
     rows.add(Part::install, "Install a Mod...",
              "Choose a .hlmod file to install. You can also drag one onto this window.");
     rows.add(Part::open_folder, "Open the Mods Folder",
@@ -647,6 +707,7 @@ void make_rows() {
             row.kind = RowKind::action;
             row.describe = row_describers[n];
             break;
+        case Part::open_library:
         case Part::install:
         case Part::open_folder:
         case Part::remove:
