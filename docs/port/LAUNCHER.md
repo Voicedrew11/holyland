@@ -34,7 +34,7 @@ first start after the rename moves the `darker-reality` data and local folders b
 
 Later starts go straight into the game. `holyland --launcher` (Start menu: "Holyland (disc, rebuild,
 updates)"; the desktop entry's action) shows the launcher instead: Play, Change disc (the setup's disc page),
-Rebuild, Open data folder, "Check for updates".
+Rebuild, Open data folder, "Check for updates", and Update when a newer release is known (Updates, below).
 
 The window (`launcher/window.h`) is RmlUi, the player menu's UI library, drawn on SDL's renderer (no Vulkan: it
 opens even where the game cannot). Its pages are documents in `launcher/res/` (`setup.rml`, `building.rml`,
@@ -165,6 +165,10 @@ suffixes ignored (Verdite's `UpdateCheck.IsNewer`); a developer's build (no vers
   of its own, so the game keeps drawing while it is open; the answer is taken on the game's next frame. Skip writes `skipped` in `launcher.json`, so that release
   is never offered again; the next one is. Where no pop-up can open, the F1 menu opens on General instead.
 - The F1 menu's General tab: **Update now**, Open download page, Skip this version, while an update is due.
+- The launcher's own pages, for a player whose game cannot start or reach its title: **Update to v0.3.0** on its own
+  row under the buttons of the home page (`holyland --launcher`), "The game stopped" and "The build failed", while
+  `update.json` (or the check running now) names a release newer than this one (`UpdateCheck::newer_tag`). The
+  player's Skip is not applied here: they came looking. Pressing it starts the same update as the game's Update.
 
 **Updating.** Update in the game writes `update-request.json` (`{"tag": "v0.3.0"}`) and quits the game the way
 closing its window does; the launcher, which started the game and waited for it, reads and removes the request and

@@ -31,6 +31,10 @@ public:
     void start(const Platform &platform, const DataPaths &paths, const LauncherChoices &choices,
                std::string running_version);
 
+    // the tag of a release newer than this one, for the launcher's own Update button; "" when there is none, in a
+    // developer's build, or under RecompLauncher. The cached answer until GitHub's comes. Main thread.
+    std::string newer_tag() const;
+
     // waits up to `ms` for the check to finish (before the launcher exits)
     void finish_within(int ms);
 
@@ -40,6 +44,7 @@ private:
     mutable std::mutex mutex_;
     UpdateRelease release_{};
     std::string running_version_;
+    bool offered_ = true; // false under RecompLauncher, which installs releases itself
     std::atomic<bool> done_{false};
     std::thread thread_;
 };
