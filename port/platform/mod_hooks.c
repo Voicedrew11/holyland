@@ -18,6 +18,9 @@
 
    Threads: hooks are made on the game's thread (hl_mod_init, HL_EVENT_START), and the Mods page reads who shares
    them on the menus' thread: the list is behind `lock`. */
+#if !defined(_WIN32) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE /* RTLD_DEFAULT: an older glibc (the players' sysroot, Ubuntu 22.04's) declares it only so */
+#endif
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
