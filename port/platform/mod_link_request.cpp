@@ -11,6 +11,12 @@
 #include <sys/file.h>
 #include <unistd.h>
 #endif
+#ifdef _WIN32
+#include <process.h> // _getpid
+#define process_id _getpid
+#else
+#define process_id getpid
+#endif
 
 #include <cerrno>
 #include <chrono>
@@ -25,6 +31,7 @@ namespace fs = std::filesystem;
 namespace {
 
 constexpr std::chrono::minutes kRequestLife{10};
+constexpr std::size_t kRequestMaxBytes = 2048;
 
 fs::path request_file(const fs::path &data_folder) {
     return data_folder / "mod-link.txt";
@@ -40,7 +47,7 @@ bool mod_link_request_put(const fs::path &data_folder, std::string_view link) {
     std::error_code error;
     fs::create_directories(data_folder, error);
     fs::path file = request_file(data_folder), part = file;
-    part += ".new";
+    part += "." + std::to_string(process_id()) + ".new"; // (two links at once: each its own, the last renamed wins)
     {
         std::ofstream out(part, std::ios::binary | std::ios::trunc);
         out << link << '\n';
@@ -66,37 +73,66 @@ std::optional<std::string> mod_link_request_take(const fs::path &data_folder) {
     auto written = fs::last_write_time(file, error);
     bool fresh = !error && fs::file_time_type::clock::now() - written < kRequestLife;
     std::string text;
+    bool too_long = false;
     if (fresh) {
         std::ifstream in(file, std::ios::binary);
-        text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        text.resize(kRequestMaxBytes + 1);
+        in.read(text.data(), std::streamsize(text.size()));
+        text.resize(std::size_t(in.gcount()));
+        too_long = text.size() > kRequestMaxBytes;
     }
     fs::remove(file, error);
     while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == ' '))
         text.pop_back();
-    if (text.empty() || text.size() > 2048)
+    if (text.empty() || too_long)
         return std::nullopt;
     return text;
 }
 
 #ifdef _WIN32
 
-// (shared with no one: another open of the file fails while the game has it)
+// A lock on the file's first byte, as flock on Linux: the file itself is shared, so a virus scanner or an indexer
+// reading it is never taken for a game
+HANDLE open_running(const fs::path &data_folder, DWORD disposition) {
+    return CreateFileW(running_file(data_folder).c_str(), GENERIC_READ | GENERIC_WRITE,
+                       FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, disposition,
+                       FILE_ATTRIBUTE_NORMAL, nullptr);
+}
+
+bool lock_running(HANDLE file) {
+    OVERLAPPED at = {};
+    return LockFileEx(file, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &at) != 0;
+}
+
 bool game_running_claim(const fs::path &data_folder) {
     static HANDLE held = INVALID_HANDLE_VALUE;
     if (held != INVALID_HANDLE_VALUE)
         return true;
-    held = CreateFileW(running_file(data_folder).c_str(), GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
-                       FILE_ATTRIBUTE_NORMAL, nullptr);
-    return held != INVALID_HANDLE_VALUE;
+    std::error_code error;
+    fs::create_directories(data_folder, error);
+    HANDLE file = open_running(data_folder, OPEN_ALWAYS);
+    if (file == INVALID_HANDLE_VALUE)
+        return false;
+    if (!lock_running(file)) {
+        CloseHandle(file);
+        return false;
+    }
+    held = file; // (kept open, and locked, until the process ends)
+    return true;
 }
 
 bool game_running(const fs::path &data_folder) {
-    HANDLE file = CreateFileW(running_file(data_folder).c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
-                              FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE file = open_running(data_folder, OPEN_EXISTING);
     if (file == INVALID_HANDLE_VALUE)
-        return GetLastError() == ERROR_SHARING_VIOLATION;
+        return false;
+    bool free = lock_running(file);
+    bool held = !free && GetLastError() == ERROR_LOCK_VIOLATION;
+    if (free) {
+        OVERLAPPED at = {};
+        UnlockFileEx(file, 0, 1, 0, &at);
+    }
     CloseHandle(file);
-    return false;
+    return held;
 }
 
 #else

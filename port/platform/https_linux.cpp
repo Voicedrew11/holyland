@@ -18,7 +18,7 @@ namespace {
 constexpr int kOptWriteData = 10001, kOptUrl = 10002, kOptUserAgent = 10018, kOptHttpHeader = 10023;
 constexpr int kOptFailOnError = 45, kOptFollowLocation = 52, kOptNoSignal = 99, kOptTimeoutMs = 155;
 constexpr int kOptWriteFunction = 20011, kOptConnectTimeoutMs = 156, kOptLowSpeedLimit = 19, kOptLowSpeedTime = 20;
-constexpr int kInfoContentLengthDownloadT = 0x600000 + 15; // CURLINFO_OFF_T + 15
+constexpr int kOptNoProgress = 43, kOptXferInfoFunction = 20219, kOptXferInfoData = 10057;
 constexpr std::size_t kMaxAnswer = 1 << 20;
 
 struct Curl {
@@ -83,15 +83,18 @@ std::size_t keep_download(char *data, std::size_t size, std::size_t count, void 
     if (std::fwrite(data, 1, bytes, to->file) != bytes)
         return 0;
     to->done += bytes;
-    if (*to->progress) {
-        std::int64_t total = -1;
-        to->curl->easy_getinfo(to->handle, kInfoContentLengthDownloadT, &total);
-        if (!(*to->progress)(to->done, total > 0 ? (std::uint64_t)total : 0)) {
-            to->stopped = true;
-            return 0;
-        }
-    }
     return bytes;
+}
+
+// curl's progress, at least once a second whether or not bytes come: a stop is taken within a second, even while it
+// waits to connect or on a stalled server (non-zero ends the transfer)
+int download_progress(void *context, std::int64_t total, std::int64_t, std::int64_t, std::int64_t) {
+    auto *to = static_cast<DownloadTo *>(context);
+    if (*to->progress && !(*to->progress)(to->done, total > 0 ? (std::uint64_t)total : 0)) {
+        to->stopped = true;
+        return 1;
+    }
+    return 0;
 }
 
 } // namespace
@@ -152,6 +155,9 @@ std::string https_download(std::string_view url, const fs::path &to, std::uint64
     curl->easy_setopt(handle, kOptLowSpeedTime, 30L);
     curl->easy_setopt(handle, kOptWriteFunction, &keep_download);
     curl->easy_setopt(handle, kOptWriteData, &download);
+    curl->easy_setopt(handle, kOptXferInfoFunction, &download_progress);
+    curl->easy_setopt(handle, kOptXferInfoData, &download);
+    curl->easy_setopt(handle, kOptNoProgress, 0L);
     int result = curl->easy_perform(handle);
     std::string why;
     if (download.stopped)

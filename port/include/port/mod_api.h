@@ -17,6 +17,8 @@ extern "C" {
 void port_mod_plugins_load(void);
 /* 1 when at least one plugin is loaded */
 int port_mod_plugins_any(void);
+/* The plugins told the game ends (HL_EVENT_SHUTDOWN), once: at exit, or before a restart replaces the process */
+void port_mod_plugins_shutdown(void);
 
 /* An event to every plugin that asked for it; the result is the first handler's that returned non-zero
    (HL_EVENT_UI_INPUT: taken), 0 when none did. HL_EVENT_UI_INPUT, HL_EVENT_UI_BEFORE and HL_EVENT_UI_AFTER go to

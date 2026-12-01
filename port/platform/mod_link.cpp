@@ -45,9 +45,12 @@ void remove_quietly(const fs::path &file) {
     fs::remove(file, error);
 }
 
-// a small file of the site, through a file beside the download
-std::optional<std::string> fetch_small(const ModDownload &download, const std::string &url, const fs::path &through) {
-    std::string why = download(url, through, kEntryMaxBytes, nullptr);
+// a small file of the site, through a file beside the download; stopped as the download is
+std::optional<std::string> fetch_small(const ModDownload &download, const std::string &url, const fs::path &through,
+                                       ModFetchProgress &progress) {
+    std::string why = download(url, through, kEntryMaxBytes, [&progress](std::uint64_t, std::uint64_t) {
+        return progress.bytes(0, 0); // (its bytes not shown: the stage is what the player sees)
+    });
     if (!why.empty())
         return std::nullopt;
     std::string text;
@@ -190,10 +193,10 @@ FetchedMod fetch_checked_mod(const ModDownload &download, const ModSource &sourc
     std::string base = source.site + std::string(id) + "/";
     fs::path through = to;
     through += ".small";
-    auto text = fetch_small(download, base + "entry.json", through);
+    auto text = fetch_small(download, base + "entry.json", through, progress);
     if (!text)
         return failed("verdite.org could not be reached, or it does not list this mod (" + std::string(id) + ").");
-    auto signature = fetch_small(download, base + "entry.json.sig", through);
+    auto signature = fetch_small(download, base + "entry.json.sig", through, progress);
     if (!signature)
         return failed("The mod's listing is not signed yet. The site signs new and changed mods within half an "
                       "hour; try again then.");

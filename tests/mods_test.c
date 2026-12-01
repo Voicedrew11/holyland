@@ -21,6 +21,7 @@
 #include "port/host.h"
 #include "port/mods.h"
 #include "port/platform.h"
+#include "port/signs.h"
 #include "port/zones.h"
 
 static int failures;
@@ -224,7 +225,8 @@ static void make_disc(const char *root) {
 static void make_mods(const char *root) {
     char path[1200];
     const char *text = "{ \"messages\": { \"0\": \"Hello\", \"2\": \"Bye\" },\n"
-                       "  \"items\": { \"1\": \"Knife\" }, \"spells\": { \"0\": \"Fireball\" } }";
+                       "  \"items\": { \"1\": \"Knife\", \"\": \"Empty\", \"+3\": \"Plus\", \" 4\": \"Space\" },\n"
+                       "  \"spells\": { \"0\": \"Fireball\" } }";
     unsigned char picture[3000];
 
     make_dir(root);
@@ -243,6 +245,12 @@ static void make_mods(const char *root) {
     write_file(path, picture, sizeof(picture));
     snprintf(path, sizeof(path), "%s/b-files/files/nonsense.bin", root);
     write_file(path, picture, 10);
+#ifndef _WIN32
+    /* a pipe where a file would be: passed over, not waited on for ever */
+    snprintf(path, sizeof(path), "%s/b-files/files/pipe.bin", root);
+    remove(path); /* (from a run before) */
+    CHECK(mkfifo(path, 0600) == 0);
+#endif
     /* finer sign pictures: b-files's goes with its own m0001.tm2; c-signs's m0003 with the disc's picture */
     snprintf(path, sizeof(path), "%s/b-files/signs", root);
     make_dir(path);
@@ -345,6 +353,8 @@ static void test_disc(const char *base) {
     if (data != NULL) {
         CHECK(data[0] == 0x40 && get16(data + 0x40) == 0x082B && get16(data + 0x4A) == 0xFFFF); /* item 1: Knife */
         CHECK(data[0x40 + 46] == 0x40);
+        /* keys that are not plain digits ("", "+3", " 4") name no item: items 0, 3 and 4 as the disc has them */
+        CHECK(data[0] == 0x40 && data[0xC0] == 0x40 && data[0x140] == 0x40);
         free(data);
     }
     data = game_reads("param/magic.prm", &size);
@@ -362,6 +372,9 @@ static void test_disc(const char *base) {
     CHECK(data != NULL && size == 3 && data[0] == 'x');
     free(data);
     CHECK(!port_disc_replace_member("no/such.file", "x", 1));
+    /* a size whose sectors would wrap to none, and none at all: refused, not copied */
+    CHECK(!port_disc_replace_member("msg/m0001.tm2", "x", 0xFFFFFFFFu));
+    CHECK(!port_disc_replace_member("msg/m0001.tm2", "x", 0));
     /* the mod list: d-code read from its mod.json, off (it has a plugin), its settings in range */
     {
         PortMod *coded = port_mods_by_id("d-code");
@@ -405,6 +418,95 @@ static void test_disc(const char *base) {
     }
 }
 
+/* A grey PNG width x height of one shade, its picture stored (deflate's uncompressed blocks); the CRCs are left 0, as
+   signs.c does not check them. Its bytes, *size. */
+static unsigned char *grey_png(uint32_t width, uint32_t height, uint32_t stored_rows, uint8_t shade, size_t *size) {
+    size_t raw_size = (size_t)(width + 1) * stored_rows, blocks = raw_size / 65535 + 1, at = 0, i;
+    size_t idat_size = 2 + raw_size + blocks * 5 + 4;
+    unsigned char *png = malloc(8 + 25 + 12 + idat_size + 12), *p;
+    unsigned char *raw = malloc(raw_size + 1);
+    uint32_t a = 1, b = 0;
+
+    memset(raw, shade, raw_size + 1);
+    for (i = 0; i < stored_rows; i++) {
+        raw[i * (width + 1)] = 0; /* (no filter) */
+    }
+    memcpy(png, "\x89PNG\r\n\x1a\n", 8);
+    p = png + 8;
+    p[0] = 0, p[1] = 0, p[2] = 0, p[3] = 13, memcpy(p + 4, "IHDR", 4);
+    p[8] = (uint8_t)(width >> 24), p[9] = (uint8_t)(width >> 16), p[10] = (uint8_t)(width >> 8), p[11] = (uint8_t)width;
+    p[12] = (uint8_t)(height >> 24), p[13] = (uint8_t)(height >> 16), p[14] = (uint8_t)(height >> 8);
+    p[15] = (uint8_t)height;
+    p[16] = 8, p[17] = 0, p[18] = 0, p[19] = 0, p[20] = 0; /* 8-bit grey, not interlaced */
+    memset(p + 21, 0, 4);
+    p += 25;
+    p[0] = (uint8_t)(idat_size >> 24), p[1] = (uint8_t)(idat_size >> 16), p[2] = (uint8_t)(idat_size >> 8);
+    p[3] = (uint8_t)idat_size, memcpy(p + 4, "IDAT", 4);
+    p += 8;
+    *p++ = 0x78, *p++ = 0x01;
+    for (i = 0; i < blocks; i++) {
+        size_t n = raw_size - at < 65535 ? raw_size - at : 65535;
+
+        *p++ = i + 1 == blocks;
+        *p++ = (uint8_t)n, *p++ = (uint8_t)(n >> 8), *p++ = (uint8_t)~n, *p++ = (uint8_t)(~n >> 8);
+        memcpy(p, raw + at, n);
+        p += n, at += n;
+    }
+    for (i = 0; i < raw_size; i++) {
+        a = (a + raw[i]) % 65521, b = (b + a) % 65521;
+    }
+    *p++ = (uint8_t)(b >> 8), *p++ = (uint8_t)b, *p++ = (uint8_t)(a >> 8), *p++ = (uint8_t)a;
+    memset(p, 0, 4), p += 4;
+    memset(p, 0, 4), memcpy(p + 4, "IEND", 4), memset(p + 8, 0, 4), p += 12;
+    free(raw);
+    *size = (size_t)(p - png);
+    return png;
+}
+
+/* A 512 x 256 PSMT8 picture as msg/mNNNN.tm2 has it (port_sign_loaded reads its TEX0 and indices), every index
+   `index`; its fingerprint */
+static uint64_t sign_loaded(int id, uint8_t index) {
+    size_t size = 0x20 + 512 * 256;
+    unsigned char *tm2 = calloc(1, size);
+    uint64_t tex0 = (uint64_t)0x13 << 20 | (uint64_t)9 << 26 | (uint64_t)8 << 30, fingerprint;
+
+    memcpy(tm2 + 0x10, &tex0, 8);
+    memset(tm2 + 0x20, index, 512 * 256);
+    port_sign_loaded(id, tm2, size);
+    fingerprint = port_sign_fingerprint(tm2 + 0x20, 512 * 256);
+    free(tm2);
+    return fingerprint;
+}
+
+/* Finer sign pictures: a good one read; one whose header claims a huge picture refused before anything is unpacked,
+   and one whose data is longer than its header says refused (port/platform/signs.c) */
+static void test_signs(const char *base) {
+    char path[1200];
+    unsigned char *png;
+    size_t size;
+    const uint32_t *rgba = NULL;
+    uint32_t scale = 0;
+
+    png = grey_png(1024, 512, 512, 0xFF, &size);
+    snprintf(path, sizeof(path), "%s/mods/c-signs/signs/m0003.png", base);
+    write_file(path, png, size);
+    free(png);
+    CHECK(port_sign_finer(sign_loaded(3, 1), &rgba, &scale) == 1 && scale == 2 && rgba != NULL);
+    CHECK(rgba != NULL && rgba[0] == 0x80FFFFFFu && rgba[1024 * 512 - 1] == 0x80FFFFFFu);
+
+    png = grey_png(8192, 4096, 1, 0, &size); /* (a 33 MB picture's header over one row) */
+    snprintf(path, sizeof(path), "%s/mods/c-signs/signs/m0004.png", base);
+    write_file(path, png, size);
+    free(png);
+    CHECK(port_sign_finer(sign_loaded(4, 2), &rgba, &scale) == 0);
+
+    png = grey_png(512, 256, 300, 0, &size); /* (more rows than it has) */
+    snprintf(path, sizeof(path), "%s/mods/c-signs/signs/m0005.png", base);
+    write_file(path, png, size);
+    free(png);
+    CHECK(port_sign_finer(sign_loaded(5, 3), &rgba, &scale) == 0);
+}
+
 int main(int argc, char **argv) {
     const char *base = argc > 1 ? argv[1] : "mods_test_tmp";
 
@@ -414,6 +516,7 @@ int main(int argc, char **argv) {
     test_messages();
     test_names();
     test_disc(base);
+    test_signs(base);
     if (failures) {
         fprintf(stderr, "mods_test: %d failed\n", failures);
         return 1;

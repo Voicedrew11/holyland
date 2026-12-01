@@ -20,7 +20,8 @@ bool mod_link_request_put(const std::filesystem::path &data_folder, std::string_
 std::optional<std::string> mod_link_request_take(const std::filesystem::path &data_folder);
 
 // The game says it runs, for as long as its process does: a lock on <data folder>/game.running, which the system lets
-// go of when the process ends, however it ends. Once per process; false when the lock could not be taken.
+// go of when the process ends, however it ends. Kept once had (asking again is then free); false when another process
+// holds it or it could not be taken, and it may be asked for again later.
 bool game_running_claim(const std::filesystem::path &data_folder);
 
 // Another process holds that claim (asked by the launcher)

@@ -147,6 +147,49 @@ void data_mod_and_leftovers(const std::string &mods) {
     CHECK(fs::exists(fs::path(mods) / "retranslation"));
 }
 
+// Names Windows would read as others, a package's own .remove mark, and a mod removed while its update waits
+void windows_names_and_marks(const std::string &mods) {
+    PortModPackage about;
+    std::string dots = package("dots.hlmod", {entry("mod.json", hello_json), entry("files/x.../y", "x")});
+    CHECK(port_mod_package_read(dots.c_str(), mods.c_str(), &about) == PORT_MOD_PACKAGE_UNSAFE);
+    std::string space = package("space.hlmod", {entry("mod.json", hello_json), entry(".. /y", "x")});
+    CHECK(port_mod_package_read(space.c_str(), mods.c_str(), &about) == PORT_MOD_PACKAGE_UNSAFE);
+
+    std::string device = package("device.hlmod", {entry("CON/text.json", "{}")}); // (a file named CON: not on Windows)
+    CHECK(port_mod_package_read(device.c_str(), mods.c_str(), &about) == PORT_MOD_PACKAGE_OK);
+    CHECK(std::strcmp(about.id, "CON-mod") == 0);
+    std::string trailing = package("seen.hlmod", {entry("seen./text.json", "{}")});
+    CHECK(port_mod_package_read(trailing.c_str(), mods.c_str(), &about) == PORT_MOD_PACKAGE_UNSAFE); // (a part)
+    std::string trailing_name = package("seen..hlmod", {entry("text.json", "{}")});
+    CHECK(port_mod_package_read(trailing_name.c_str(), mods.c_str(), &about) == PORT_MOD_PACKAGE_OK);
+    CHECK(std::strcmp(about.id, "seen") == 0);
+
+    std::string huge_api = package("api.hlmod", {entry("mod.json", R"({"api": 1e30})")});
+    CHECK(port_mod_package_read(huge_api.c_str(), mods.c_str(), &about) == PORT_MOD_PACKAGE_NEWER_API);
+
+    // a package's .remove is not unpacked: the mod stays at the next start
+    std::string marked = package("marked.hlmod", {entry("text.json", "{}"), entry(".remove", "")});
+    CHECK(port_mod_package_install(marked.c_str(), mods.c_str(), &about) == PORT_MOD_PACKAGE_OK);
+    fs::path folder = fs::path(mods) / "marked";
+    CHECK(!fs::exists(folder / ".remove"));
+    port_mods_tidy(mods.c_str());
+    CHECK(fs::exists(folder / "text.json"));
+
+    // updated, then removed before the next start: removed, the update with it
+    std::string update = package("marked.hlmod", {entry("text.json", R"({"items": {}})")});
+    CHECK(port_mod_package_install(update.c_str(), mods.c_str(), &about) == PORT_MOD_PACKAGE_OK && about.replaces);
+    CHECK(port_mod_mark_removed(folder.string().c_str(), 1) == 1);
+    port_mods_tidy(mods.c_str());
+    CHECK(!fs::exists(folder) && port_mod_update_waiting(mods.c_str(), "marked") == 0);
+
+    // an update folder Holyland never makes is left alone, not put over the mods folder
+    fs::create_directories(fs::path(mods) / ".update-" / "files");
+    fs::create_directories(fs::path(mods) / "retranslation");
+    port_mods_tidy(mods.c_str());
+    CHECK(fs::exists(fs::path(mods) / "retranslation"));
+    fs::remove_all(fs::path(mods) / ".update-");
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -163,6 +206,7 @@ int main(int argc, char **argv) {
     folder_layout_update_and_remove(mods);
     refused(mods);
     data_mod_and_leftovers(mods);
+    windows_names_and_marks(mods);
 
     fs::remove_all(root);
     if (failures != 0) {

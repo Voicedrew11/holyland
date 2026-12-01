@@ -1051,6 +1051,8 @@ void take_mod_link() {
         return;
     }
     menu.next_link_look_ms = now + 1000;
+    // (claimed again until it is had: after a restart on Windows the game before may hold it for a moment)
+    port::game_running_claim(data_folder());
     if (std::optional<std::string> link = port::mod_link_request_take(data_folder())) {
         offer_link(*link);
     }

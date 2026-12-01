@@ -183,8 +183,8 @@ EEWord ee_word_of(const void *ptr, const char *file, int line) {
     port_fatal(file, line, "pointer %p is neither in game RAM nor in the program, so it has no EE address", ptr);
 }
 
-void *ee_static_ptr_of(EEWord word) {
-    static int last;
+void *ee_static_ptr_try(EEWord word) {
+    static int last; /* (the game's thread; another thread's guess is only a slower look-up) */
     int i;
 
     /* the scratchpad keeps its PS2 address, so DMA tags and registers can name it as on the PS2 */
@@ -202,5 +202,14 @@ void *ee_static_ptr_of(EEWord word) {
             return (void *)(regions[i].start + (word - regions[i].ee_base));
         }
     }
-    PORT_FATAL("EE address 0x%08X is not one the PC handed out", word);
+    return NULL;
+}
+
+void *ee_static_ptr_of(EEWord word) {
+    void *pointer = ee_static_ptr_try(word);
+
+    if (pointer == NULL) {
+        PORT_FATAL("EE address 0x%08X is not one the PC handed out", word);
+    }
+    return pointer;
 }

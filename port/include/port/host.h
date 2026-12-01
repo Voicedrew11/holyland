@@ -37,6 +37,8 @@ typedef uint32_t EEWord;
 #define EE_RAM_AT(T, ee_address) ((T)(ee_ram + (uint32_t)(ee_address)))
 
 void *ee_static_ptr_of(EEWord word);
+/* The same, NULL for an address the PC never handed out (one from outside, as a mod's) */
+void *ee_static_ptr_try(EEWord word);
 static inline void *ee_ptr_of(EEWord word) {
     if (word == 0) {
         return (void *)0;

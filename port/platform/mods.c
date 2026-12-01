@@ -32,6 +32,9 @@
 #define SPELL_NAME_WORDS 24
 #define SPELL_COUNT 256
 
+#define MEMBER_MAX_BYTES (1u << 30)    /* a KF4.DAT member's replacement: KF4.DAT itself is under 1 GB */
+#define JSON_MAX_BYTES (16u << 20)      /* mod.json, text.json */
+
 #define CODE_LATIN 0x0800
 #define CODE_NEW_LINE 0x8000
 #define CODE_END 0xFFFF
@@ -384,15 +387,27 @@ int port_mods_overlaps(const char *mod_id, PortModOverlap *out, int max) {
     return count;
 }
 
-static unsigned char *read_whole(const char *path, size_t *size) {
-    FILE *f = fopen(path, "rb");
+/* A mod's file whole, NUL after it; NULL when it is not a plain file (a pipe would wait for ever), cannot be read, or
+   is over max_bytes */
+static unsigned char *read_whole(const char *path, size_t *size, size_t max_bytes) {
+    struct stat info;
+    FILE *f;
     unsigned char *data = NULL;
     long length;
 
+    if (stat(path, &info) != 0 || (info.st_mode & S_IFMT) != S_IFREG) {
+        return NULL;
+    }
+    if ((uint64_t)info.st_size > max_bytes) {
+        fprintf(stderr, "[mods]   %s is over %zu MB; left out\n", path, max_bytes >> 20);
+        return NULL;
+    }
+    f = fopen(path, "rb");
     if (f == NULL) {
         return NULL;
     }
-    if (fseek(f, 0, SEEK_END) == 0 && (length = ftell(f)) >= 0 && fseek(f, 0, SEEK_SET) == 0) {
+    if (fseek(f, 0, SEEK_END) == 0 && (length = ftell(f)) >= 0 && (size_t)length <= max_bytes &&
+        fseek(f, 0, SEEK_SET) == 0) {
         data = malloc((size_t)length + 1);
         if (data != NULL && fread(data, 1, (size_t)length, f) != (size_t)length) {
             free(data);
@@ -489,7 +504,7 @@ static void apply_files(const char *folder, const char *member_prefix, int depth
             }
         } else {
             size_t size = 0;
-            unsigned char *data = read_whole(path, &size);
+            unsigned char *data = read_whole(path, &size, MEMBER_MAX_BYTES);
 
             if (data == NULL || size == 0) {
                 fprintf(stderr, "[mods]   cannot read %s\n", path);
@@ -513,7 +528,8 @@ static int take_texts(const cJSON *object, char **table, uint64_t *mods, int cou
 
     cJSON_ArrayForEach(item, object) {
         char *end = NULL;
-        long id = item->string ? strtol(item->string, &end, 10) : -1;
+        /* (only plain digits: strtol would take "", " 5" and "+5") */
+        long id = item->string && item->string[0] >= '0' && item->string[0] <= '9' ? strtol(item->string, &end, 10) : -1;
 
         if (!cJSON_IsString(item) || end == NULL || *end != 0 || id < 0 || id >= count) {
             continue;
@@ -531,13 +547,13 @@ static int take_texts(const cJSON *object, char **table, uint64_t *mods, int cou
 
 static void read_text(const char *path, int mod) {
     size_t size = 0;
-    unsigned char *data = read_whole(path, &size);
+    unsigned char *data = read_whole(path, &size, JSON_MAX_BYTES);
     cJSON *root;
 
     if (data == NULL) {
         return;
     }
-    root = cJSON_Parse((const char *)data);
+    root = cJSON_ParseWithLength((const char *)data, size);
     free(data);
     if (root == NULL) {
         fprintf(stderr, "[mods]   %s is not valid JSON; left out\n", path);
@@ -719,7 +735,7 @@ static void copy_string(char *out, size_t size, const cJSON *object, const char 
 static int json_int(const cJSON *object, const char *key, int fallback) {
     const cJSON *item = cJSON_GetObjectItemCaseSensitive(object, key);
 
-    return cJSON_IsNumber(item) ? (int)item->valuedouble : cJSON_IsBool(item) ? cJSON_IsTrue(item) : fallback;
+    return cJSON_IsNumber(item) ? item->valueint : cJSON_IsBool(item) ? cJSON_IsTrue(item) : fallback;
 }
 
 static void read_setting(PortMod *mod, const cJSON *item) {
@@ -820,7 +836,7 @@ static void read_manifest(PortMod *mod) {
 
     snprintf(mod->name, sizeof(mod->name), "%s", mod->id);
     snprintf(path, sizeof(path), "%s/mod.json", mod->folder);
-    text = read_whole(path, &size);
+    text = read_whole(path, &size, JSON_MAX_BYTES);
     if (text == NULL) {
         return; /* (a data mod) */
     }
@@ -1021,7 +1037,11 @@ void port_mods_open(const char *folder) {
         fprintf(stderr, "[mods] %s%s%s\n", m->id, m->version[0] ? " " : "", m->version);
         m->applied = 1;
         if (mod_folder_count < 64) {
-            mod_folders[mod_folder_count++] = strdup(m->folder);
+            char *kept = strdup(m->folder);
+
+            if (kept != NULL) {
+                mod_folders[mod_folder_count++] = kept;
+            }
         }
         for (int k = 0; k < m->key_count; k++) {
             port_controls_mod_action_used(m->keys[k].action, 1);

@@ -63,6 +63,14 @@ public:
     bool bytes(std::uint64_t, std::uint64_t) override { return true; }
 };
 
+// The player backed out: every download stops at its first progress
+class Stopping final : public port::ModFetchProgress {
+public:
+    std::vector<std::string> stages;
+    void stage(std::string_view what) override { stages.emplace_back(what); }
+    bool bytes(std::uint64_t, std::uint64_t) override { return false; }
+};
+
 void test_ids() {
     CHECK(port::mod_link_id("holyland://install/hello-2") == std::optional<std::string>("hello-2"));
     CHECK(port::mod_link_id("holyland://install/hello/") == std::optional<std::string>("hello"));
@@ -118,8 +126,11 @@ void test_fetch(const fs::path &dir) {
         if (it->second.size() > max_bytes)
             return "the file is larger than expected";
         write(file, it->second);
-        if (progress)
-            progress(it->second.size(), it->second.size());
+        if (progress && !progress(it->second.size(), it->second.size())) {
+            std::error_code ignored;
+            fs::remove(file, ignored);
+            return "stopped";
+        }
         return {};
     };
     const std::string site = source.site + "hello/";
@@ -177,9 +188,18 @@ void test_fetch(const fs::path &dir) {
     refused("not the one the site lists", __LINE__);
     web[url] = "not a zip";
     list(entry_text("holyland", "hello", sha("not a zip"), 9, "hello"), secret);
-    refused("", __LINE__); // not a mod's package
+    refused("Couldn't read", __LINE__); // not a mod's package
     web.erase(site + "entry.json");
     refused("could not be reached", __LINE__);
+
+    // backed out while the listing is read: it stops there (a stalled site would otherwise hold the game's thread
+    // when the fetch is let go), with nothing left behind
+    web[url] = package;
+    list(good, secret);
+    Stopping stopping;
+    port::FetchedMod stopped = port::fetch_checked_mod(download, source, "hello", to, mods, stopping);
+    CHECK(stopped.package.empty() && stopping.stages.size() == 1);
+    CHECK(!fs::exists(to, error) && !fs::exists(dir / "mod-hello.download.small", error));
 
     std::string why;
     std::string insecure = good;
@@ -203,13 +223,14 @@ void test_request(const fs::path &dir) {
     CHECK(!error);
     CHECK(!port::mod_link_request_take(data)); // a game that never started: dropped
     CHECK(!fs::exists(data / "mod-link.txt", error));
+    CHECK(port::mod_link_request_put(data, "holyland://install/" + std::string(5000, 'a')));
+    CHECK(!port::mod_link_request_take(data)); // longer than any link: dropped, and not read whole
+    CHECK(!fs::exists(data / "mod-link.txt", error));
 
     CHECK(!port::game_running(data));
     CHECK(port::game_running_claim(data));
-    CHECK(port::game_running_claim(data)); // (once per process: again is the same claim)
-#ifndef _WIN32
-    CHECK(port::game_running(data)); // (another open of the file: on Linux, as another process's would)
-#endif
+    CHECK(port::game_running_claim(data)); // (once had: again is the same claim)
+    CHECK(port::game_running(data)); // (another open of the file: refused its lock, as another process's would be)
 }
 
 } // namespace

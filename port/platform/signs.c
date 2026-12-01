@@ -6,14 +6,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "port/mods.h"
 #include "port/signs.h"
 
 /* miniz (third_party/libchdr/deps/miniz-3.1.2), built into libchdr */
-void *tinfl_decompress_mem_to_heap(const void *source, size_t source_length, size_t *out_length, int flags);
-void mz_free(void *block);
+size_t tinfl_decompress_mem_to_mem(void *out, size_t out_length, const void *source, size_t source_length, int flags);
 #define TINFL_FLAG_PARSE_ZLIB_HEADER 1
+#define PNG_MAX_BYTES (64u << 20) /* a sign's PNG: 4096 x 2048 RGBA unpacked is 32 MB */
 
 #define SIGN_W 512
 #define SIGN_H 256
@@ -108,9 +109,12 @@ static int paeth(int a, int b, int c) {
 /* The PNG at path as RGBA (r in the low byte, the GS's alpha), *w x *h; NULL if it cannot be read */
 static uint32_t *read_png(const char *path, uint32_t *w, uint32_t *h) {
     static const uint8_t magic[8] = {0x89, 'P', 'N', 'G', 13, 10, 26, 10};
-    FILE *f = fopen(path, "rb");
+    struct stat info;
+    /* (only a plain file: opening a pipe would wait for ever) */
+    FILE *f = stat(path, &info) == 0 && (info.st_mode & S_IFMT) == S_IFREG ? fopen(path, "rb") : NULL;
     uint8_t *file = NULL, *idat = NULL, *raw = NULL, palette[256 * 4];
-    size_t length, idat_length = 0, raw_length = 0, at;
+    size_t length = 0, idat_length = 0, raw_length = 0, at;
+    long file_length;
     uint32_t width = 0, height = 0, depth = 0, colour = 0, interlace = 0, channels, stride, x, y;
     uint32_t *out = NULL;
     int i;
@@ -122,14 +126,19 @@ static uint32_t *read_png(const char *path, uint32_t *w, uint32_t *h) {
     if (f == NULL) {
         return NULL;
     }
-    fseek(f, 0, SEEK_END);
-    length = (size_t)ftell(f);
-    fseek(f, 0, SEEK_SET);
+    if (fseek(f, 0, SEEK_END) != 0 || (file_length = ftell(f)) < 8 || (unsigned long)file_length > PNG_MAX_BYTES ||
+        fseek(f, 0, SEEK_SET) != 0) {
+        goto done;
+    }
+    length = (size_t)file_length;
     file = malloc(length);
-    if (file == NULL || fread(file, 1, length, f) != length || length < 8 || memcmp(file, magic, 8) != 0) {
+    if (file == NULL || fread(file, 1, length, f) != length || memcmp(file, magic, 8) != 0) {
         goto done;
     }
     idat = malloc(length);
+    if (idat == NULL) {
+        goto done;
+    }
     for (at = 8; at + 12 <= length;) {
         uint32_t size = be32(file + at);
         const uint8_t *type = file + at + 4, *body = file + at + 8;
@@ -157,13 +166,20 @@ static uint32_t *read_png(const char *path, uint32_t *w, uint32_t *h) {
         at += 12 + size;
     }
     channels = colour == 0 ? 1 : colour == 2 ? 3 : colour == 3 ? 1 : colour == 4 ? 2 : colour == 6 ? 4 : 0;
-    if (depth != 8 || channels == 0 || interlace != 0 || width == 0 || height == 0 || width > 8192 || height > 8192) {
+    if (depth != 8 || channels == 0 || interlace != 0) {
         fprintf(stderr, "[signs] %s: not an 8-bit, not interlaced PNG\n", path);
         goto done;
     }
-    raw = tinfl_decompress_mem_to_heap(idat, idat_length, &raw_length, TINFL_FLAG_PARSE_ZLIB_HEADER);
+    /* the sizes a sign can be (port_sign_finer), known before anything is unpacked */
+    if (width % SIGN_W != 0 || width / SIGN_W < 1 || width / SIGN_W > 8 || height != width / 2) {
+        fprintf(stderr, "[signs] %s: %ux%u is not 512 x 256 times 1 to 8\n", path, width, height);
+        goto done;
+    }
     stride = width * channels;
-    if (raw == NULL || raw_length < (size_t)(stride + 1) * height) {
+    raw_length = (size_t)(stride + 1) * height;
+    raw = malloc(raw_length);
+    if (raw == NULL || tinfl_decompress_mem_to_mem(raw, raw_length, idat, idat_length, TINFL_FLAG_PARSE_ZLIB_HEADER) !=
+                           raw_length) {
         fprintf(stderr, "[signs] %s: its picture data cannot be read\n", path);
         goto done;
     }
@@ -205,9 +221,7 @@ static uint32_t *read_png(const char *path, uint32_t *w, uint32_t *h) {
     *w = width;
     *h = height;
 done:
-    if (raw != NULL) {
-        mz_free(raw);
-    }
+    free(raw);
     free(idat);
     free(file);
     fclose(f);

@@ -30,6 +30,9 @@ constexpr std::string_view kUpdatePrefix = ".update-";
 constexpr std::string_view kInstallingPrefix = ".installing-";
 constexpr const char *kRemoveMark = ".remove";
 constexpr std::uint64_t kManifestMax = 1 << 20; // a mod.json past 1 MB is not read
+// a package bigger than this unpacked, or with more entries, is not one (a zip bomb): KF4.DAT itself is under 1 GB
+constexpr std::uint64_t kUnpackedMax = 4ull << 30;
+constexpr unsigned kEntriesMax = 100000;
 
 fs::path path_of(const char *utf8) {
     return fs::u8path(utf8);
@@ -95,8 +98,13 @@ private:
 };
 
 // ---- The package's layout -----------------------------------------------------------------------------------------
-// A name in the zip as a mod's relative path: no "..", ".", empty parts (but a folder's last '/'), '\', ':' or
-// leading '/'. A folder name ends in '/'.
+// A part of a path that Windows reads as another name: one ending in '.' or ' ' ("..." and ".. " are "..")
+bool windows_alias(std::string_view part) {
+    return !part.empty() && (part.back() == '.' || part.back() == ' ');
+}
+
+// A name in the zip as a mod's relative path: no "..", ".", empty parts (but a folder's last '/'), parts ending in '.'
+// or ' ', '\', ':' or leading '/'. A folder name ends in '/'.
 bool safe_name(std::string_view name) {
     if (name.empty() || name.front() == '/' || name.find('\\') != std::string_view::npos ||
         name.find(':') != std::string_view::npos) {
@@ -108,7 +116,7 @@ bool safe_name(std::string_view name) {
     while (!name.empty()) {
         size_t end = name.find('/');
         std::string_view part = name.substr(0, end);
-        if (part.empty() || part == "." || part == "..") {
+        if (part.empty() || windows_alias(part)) {
             return false;
         }
         name = end == std::string_view::npos ? std::string_view() : name.substr(end + 1);
@@ -138,6 +146,11 @@ struct Layout {
 std::optional<Layout> find_layout(Package &package, PortModPackageResult *result) {
     std::vector<std::string> names;
     Layout layout;
+    if (package.count() > kEntriesMax) {
+        std::fprintf(stderr, "[mods] package: %u entries, more than a mod has\n", package.count());
+        *result = PORT_MOD_PACKAGE_UNREADABLE;
+        return std::nullopt;
+    }
     for (unsigned i = 0; i < package.count(); i++) {
         std::optional<mz_zip_archive_file_stat> stat = package.stat(i);
         if (!stat) {
@@ -155,6 +168,12 @@ std::optional<Layout> find_layout(Package &package, PortModPackageResult *result
             return std::nullopt;
         }
         layout.bytes += stat->m_uncomp_size;
+        if (layout.bytes > kUnpackedMax) {
+            // (miniz checks each entry unpacks to the size it says, so the sum is a true bound)
+            std::fprintf(stderr, "[mods] package: over %llu bytes unpacked\n", (unsigned long long)kUnpackedMax);
+            *result = PORT_MOD_PACKAGE_UNREADABLE;
+            return std::nullopt;
+        }
         names.push_back(std::move(name));
     }
     // the mod at the top, else in one folder
@@ -192,6 +211,19 @@ std::optional<Layout> find_layout(Package &package, PortModPackageResult *result
     return layout;
 }
 
+// A name Windows keeps for a device, with or without an extension ("CON", "nul.txt", "COM1")
+bool windows_device(std::string_view name) {
+    std::string stem(name.substr(0, name.find('.')));
+    for (char &c : stem) {
+        c = char(c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c);
+    }
+    if (stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL") {
+        return true;
+    }
+    return stem.size() == 4 && (stem.compare(0, 3, "COM") == 0 || stem.compare(0, 3, "LPT") == 0) && stem[3] >= '1' &&
+           stem[3] <= '9';
+}
+
 // A name as a mod's id (its folder in the mods folder)
 std::string id_of(std::string_view name) {
     std::string id;
@@ -200,13 +232,19 @@ std::string id_of(std::string_view name) {
                     c == '_' || c == '.';
         id += kept ? c : '-';
     }
-    while (!id.empty() && (id.front() == '.' || id.front() == '_')) {
-        id.erase(0, 1); // (a folder so named is skipped: port/include/port/mods.h)
-    }
     if (id.size() > 63) {
         id.resize(63);
     }
-    return id.empty() ? std::string("mod") : id;
+    while (!id.empty() && (id.front() == '.' || id.front() == '_')) {
+        id.erase(0, 1); // (a folder so named is skipped: port/include/port/mods.h)
+    }
+    while (!id.empty() && id.back() == '.') {
+        id.pop_back(); // (Windows drops it: "hello." would be "hello")
+    }
+    if (id.empty()) {
+        return "mod";
+    }
+    return windows_device(id) ? id + "-mod" : id;
 }
 
 void copy_text(char *out, size_t size, const cJSON *object, const char *key) {
@@ -244,7 +282,7 @@ bool read_manifest(Package &package, const Layout &layout, PortModPackage *out) 
     copy_text(out->author, sizeof(out->author), root, "author");
     copy_text(out->description, sizeof(out->description), root, "description");
     const cJSON *api = cJSON_GetObjectItemCaseSensitive(root, "api");
-    out->api = cJSON_IsNumber(api) ? int(api->valuedouble) : 0;
+    out->api = cJSON_IsNumber(api) ? api->valueint : 0; // (cJSON's int: held to int's range)
     const cJSON *plugin = cJSON_GetObjectItemCaseSensitive(root, "plugin");
     out->has_plugin = cJSON_IsObject(plugin) && plugin->child != nullptr;
     cJSON_Delete(root);
@@ -315,9 +353,14 @@ bool unpack(Package &package, const Layout &layout, const fs::path &folder) {
             }
             continue;
         }
+        if (name.substr(layout.prefix.size()) == kRemoveMark) {
+            continue; // (the mark is the player's, never a package's: it would delete the mod at the next start)
+        }
         fs::create_directories(to.parent_path(), error);
         std::ofstream file(to, std::ios::binary | std::ios::trunc);
-        if (error || !file || !package.extract(i, &write_bytes, &file)) {
+        bool written = !error && file && package.extract(i, &write_bytes, &file);
+        file.close(); // (a full disk may only show when the last bytes are written)
+        if (!written || file.fail()) {
             std::fprintf(stderr, "[mods] package: %.*s not unpacked\n", int(name.size()), name.data());
             return false;
         }
@@ -431,8 +474,21 @@ extern "C" void port_mods_tidy(const char *mods_folder) {
         if (starts_with(name, kInstallingPrefix)) {
             fs::remove_all(folder, error); // (unpacking stopped half way)
         } else if (starts_with(name, kUpdatePrefix)) {
-            fs::path place = mods / fs::u8path(name.substr(kUpdatePrefix.size()));
+            std::string id = name.substr(kUpdatePrefix.size());
+            fs::path place = mods / fs::u8path(id);
+            if (id != id_of(id)) {
+                std::fprintf(stderr, "[mods] %s left: not an update Holyland made\n", name.c_str());
+                continue;
+            }
+            if (fs::exists(place / kRemoveMark, error)) {
+                fs::remove_all(folder, error); // (removed after it was updated: the update goes with it)
+                continue;
+            }
             fs::remove_all(place, error);
+            if (error) {
+                std::fprintf(stderr, "[mods] %s not updated: %s\n", id.c_str(), error.message().c_str());
+                continue;
+            }
             fs::rename(folder, place, error);
             std::fprintf(stderr, "[mods] %s updated%s\n", utf8_of(place.filename()).c_str(),
                          error ? (": " + error.message()).c_str() : "");

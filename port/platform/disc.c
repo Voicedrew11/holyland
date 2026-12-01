@@ -626,6 +626,9 @@ int port_disc_replace_member(const char *name, const void *data, uint32_t size) 
     if (virtual_end == 0) {
         virtual_end = disc_sectors + 16;
     }
+    if (size == 0 || size > 0xFFFFFFFFu - DISC_SECTOR_SIZE) {
+        return 0; /* ((size + 2047) would wrap) */
+    }
     sectors = (size + DISC_SECTOR_SIZE - 1) / DISC_SECTOR_SIZE;
     /* the game reaches a member by its byte offset from KF4.DAT's start, a 32-bit number */
     if ((uint64_t)(virtual_end + sectors - archive_lsn) * DISC_SECTOR_SIZE > 0xFFFFFFFFu) {

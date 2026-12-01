@@ -15,6 +15,7 @@
 #endif
 
 #include "port/exit_codes.h"
+#include "port/mod_api.h"
 #include "port/platform.h"
 #include "port/settings.h"
 
@@ -88,6 +89,7 @@ void port_game_restart(void) {
         exit(PORT_EXIT_RESTART);
     }
     fprintf(stderr, "[restart] starting the game again\n");
+    port_mod_plugins_shutdown(); /* (exec runs no atexit: the plugins save now) */
     start_again();
     exit(0);
 }

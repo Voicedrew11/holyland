@@ -188,7 +188,7 @@ static void *api_game_memory(uint32_t address) {
     if (address >= EE_SCRATCHPAD_ADDRESS && address < EE_SCRATCHPAD_ADDRESS + sizeof(ee_scratchpad)) {
         return ee_scratchpad + (address - EE_SCRATCHPAD_ADDRESS);
     }
-    return ee_static_ptr_of(address);
+    return ee_static_ptr_try(address); /* (NULL, not a stop, for an address it never handed out) */
 }
 
 static uint32_t api_game_address(const void *pointer) {
@@ -288,7 +288,16 @@ static const HlApi api = {
 };
 
 static void shutdown_event(void) {
-    port_mod_event(HL_EVENT_SHUTDOWN, NULL);
+    port_mod_plugins_shutdown();
+}
+
+void port_mod_plugins_shutdown(void) {
+    static int sent;
+
+    if (plugin_count > 0 && !sent) {
+        sent = 1;
+        port_mod_event(HL_EVENT_SHUTDOWN, NULL);
+    }
 }
 
 /* ---- Loading ---------------------------------------------------------------------------------------------- */
