@@ -57,8 +57,8 @@ struct SettingTab {
 std::span<const SettingTab> setting_tabs();
 
 // ---- The Mods tab (port/ui/mods_rows.cpp): the list of mods, a mod's page, or a package to install ----------------
-// Its rows made from the mod list, when the menu starts; the window is the file chooser's
-void mods_tab_start(SDL_Window *window);
+// Its rows made from the mod list, when the menu starts
+void mods_tab_start();
 // The heading: "Mods", the mod's name, "Install Hello 1.0?"
 const char *mods_tab_title();
 // A mod's page or a package shows, not the list (Back goes to the list)
@@ -79,7 +79,7 @@ void mods_tab_ask_restart();
 // A link from the mods site (holyland://install/<id>, port/include/port/mod_link.hpp): the mod got from there, its
 // progress shown, then its install page, or why it could not be got
 void mods_tab_offer_link(const char *link);
-// Each picture: a package chosen in the file chooser is offered, or a link's mod got or not; true when the view changed
+// Each picture: a link's mod got or not; true when the view changed
 bool mods_tab_poll();
 // A key on a mod's page was chosen since the last call: true, with its action to show in Key Bindings
 bool mods_tab_take_jump(int *action);

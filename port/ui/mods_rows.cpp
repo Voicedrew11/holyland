@@ -1,10 +1,10 @@
 // The player menu's Mods tab (settings_rows.hpp, "The Mods tab"): three views on one table of rows.
 //
-//   the list      Install a Mod..., Open the Mods Folder, then each mod: its name and how it stands (On, Off,
+//   the list      Open Mod Library, Open the Mods Folder, then each mod: its name and how it stands (On, Off,
 //                 On after restart, ...). Enter on a mod opens its page.
 //   a mod's page  Enabled, its settings (mod.json), its keys (Enter: that key in Key Bindings), Remove, Back. The
 //                 heading is the mod's name and version.
-//   a package     a .hlmod chosen or dropped on the window (port/include/port/mods_install.h): what it is, Install
+//   a package     a .hlmod dropped on the window or got from a mods site link (port/include/port/mods_install.h): what it is, Install
 //                 (or Update) and Cancel. Installed, the mod joins the list (port_mods_installed).
 //   restart       Restart Holyland?, as the menu closes with changes to mods waiting for the next start: Restart Now
 //                 or Later, asked once for each set of changes.
@@ -13,8 +13,7 @@
 //
 // The rows are remade for each view, into one table of MOD_ROWS rows whose functions are made for their place
 // (row_get<N> ...), as the menu's rows hold plain function pointers. A change of view is told to the menu
-// (mods_take_changed), which puts the focus on the view's first row or the one named. The game's thread, but for the
-// file chooser's answer (SDL's thread, under its lock).
+// (mods_take_changed), which puts the focus on the view's first row or the one named. The game's thread.
 #include <SDL3/SDL.h>
 
 #include <array>
@@ -22,7 +21,6 @@
 #include <filesystem>
 #include <iterator>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -55,7 +53,6 @@ enum class Part {
     unused,
     heading,       // a title (the list's, a mod's keys')
     open_library,  // the list: the mods site in the system's browser
-    install,       // the list: choose a package
     open_folder,   // the list: the mods folder in the system's file manager
     mod_entry,     // the list: a mod, Enter opens its page
     mod_on,        // a mod's page: on or off
@@ -87,12 +84,11 @@ struct State {
     PortModPackage package{};    // the package offered
     std::string package_path;
     std::string title = "Mods";
-    std::string message;         // the last install's outcome, under Install a Mod...
+    std::string message;         // the last install's outcome (or why not), under Open Mod Library
     int installed_mod = -1;      // ... and under that mod's row in the list
     int jump_action = -1;        // a key's action to show in Key Bindings (mods_tab_take_jump)
     bool changed = false;        // the view changed: the menu refocuses
     int focus_mod = -1;          // ... on this mod's row (the list), else the first row
-    SDL_Window *window = nullptr;
     std::string link_id;                     // the mods site's mod being got, or whose package is offered
     std::unique_ptr<port::ModLinkFetch> link; // its fetch; its download goes when it does
     std::string link_note;                   // its progress, under Cancel
@@ -100,14 +96,6 @@ struct State {
     std::string restart_asked;               // the changes Restart Holyland? last asked about (waiting_changes)
 };
 State state;
-
-// The file chooser's answer (SDL calls back on its own thread)
-struct Chooser {
-    std::mutex lock;
-    bool open = false;           // (under lock)
-    std::optional<std::string> chosen; // (under lock) a file chosen, not yet offered
-};
-Chooser chooser;
 
 std::array<Slot, MOD_ROWS> slots;
 
@@ -300,8 +288,8 @@ bool shown_at(size_t n) {
 const char *note_at(size_t n) {
     PortMod *mod = mod_of(n);
     switch (slots[n].part) {
-    case Part::install:
-        return state.message.c_str();
+    case Part::open_library:
+        return state.message.c_str(); // (an install's outcome, or why not)
     case Part::mod_entry:
         return slots[n].mod == state.installed_mod ? state.message.c_str() : "";
     case Part::mod_on:
@@ -358,27 +346,6 @@ void show(View view, int mod = -1, int focus_mod = -1) {
     state.focus_mod = focus_mod;
     state.changed = true;
     fill();
-}
-
-void chosen_file(void *, const char *const *files, int) {
-    std::lock_guard<std::mutex> hold(chooser.lock);
-    chooser.open = false;
-    if (files != nullptr && files[0] != nullptr) {
-        chooser.chosen = files[0];
-    }
-}
-
-void choose_package() {
-    {
-        std::lock_guard<std::mutex> hold(chooser.lock);
-        if (chooser.open) {
-            return;
-        }
-        chooser.open = true;
-    }
-    static const SDL_DialogFileFilter filters[] = {{"Holyland mods", "hlmod;zip"}};
-    // (unlocked: where SDL answers at once, on this thread, the callback takes the lock)
-    SDL_ShowOpenFileDialog(&chosen_file, nullptr, state.window, filters, int(std::size(filters)), nullptr, false);
 }
 
 void open_folder() {
@@ -488,9 +455,6 @@ void act_at(size_t n) {
     case Part::open_library:
         open_library();
         break;
-    case Part::install:
-        choose_package();
-        break;
     case Part::open_folder:
         open_folder();
         break;
@@ -589,9 +553,8 @@ private:
 void fill_list(Filler &rows) {
     std::string folder = port_mods_folder();
     rows.add(Part::open_library, "Open Mod Library",
-             "The mods for Holyland on verdite.org, in your browser. A mod's Install button there installs it here.");
-    rows.add(Part::install, "Install a Mod...",
-             "Choose a .hlmod file to install. You can also drag one onto this window.");
+             "The mods for Holyland on verdite.org, in your browser. A mod's Install button there installs it here. To "
+             "install a .hlmod file, drag it onto this window.");
     rows.add(Part::open_folder, "Open the Mods Folder",
              (folder.empty() ? std::string(port_mod_package_problem(PORT_MOD_PACKAGE_NO_FOLDER)) : folder) +
                  "\nTo add a mod by hand, put its folder here and restart Holyland.");
@@ -708,7 +671,6 @@ void make_rows() {
             row.describe = row_describers[n];
             break;
         case Part::open_library:
-        case Part::install:
         case Part::open_folder:
         case Part::remove:
         case Part::back:
@@ -784,8 +746,7 @@ int shown_row_of_mod(int m) {
 
 std::array<SettingRow, MOD_ROWS> mod_rows_table = blank_rows(std::make_index_sequence<MOD_ROWS>());
 
-void mods_tab_start(SDL_Window *window) {
-    state.window = window;
+void mods_tab_start() {
     state.view = View::list;
     fill();
 }
@@ -895,16 +856,7 @@ bool mods_tab_poll() {
     if (follow_link()) {
         return true;
     }
-    std::optional<std::string> chosen;
-    {
-        std::lock_guard<std::mutex> hold(chooser.lock);
-        chosen.swap(chooser.chosen);
-    }
-    if (!chosen) {
-        return false;
-    }
-    mods_tab_offer(chosen->c_str());
-    return true;
+    return false;
 }
 
 bool mods_tab_take_jump(int *action) {

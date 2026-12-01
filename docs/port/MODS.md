@@ -28,8 +28,8 @@ mod opens its page: Enabled, its settings, its keys with what they are bound to 
 key in Key Bindings), Remove (Undo Remove once marked), Back. Back (Esc, B or a right click) also goes back to the
 list. `port/ui/mods_rows.cpp`.
 
-**Install a Mod...** opens the system's file chooser for a `.hlmod` file; a `.hlmod` (or `.zip`) dropped on the window
-does the same and opens the menu on it. A page shows what the package is (its mod.json: name, version, author,
+A `.hlmod` (or `.zip`) dropped on the window opens the menu on it (there is no file chooser: the mods site's Install
+links and dropping a file are the ways in). A page shows what the package is (its mod.json: name, version, author,
 description, whether it contains code, its size) with Install, or Update when a mod of that id is there, and Cancel.
 **Open the Mods Folder** opens it in the system's file manager.
 

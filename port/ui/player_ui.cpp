@@ -1099,7 +1099,7 @@ extern "C" void port_player_ui_init(void *sdl_window) {
     menu.document->Show();
     menu.profiler.load(*menu.context); // (without it, no profiler; the menu all the same)
     menu.model.open_at(0);
-    ui::mods_tab_start(menu.window); // the Mods tab from the mod list (port/ui/mods_rows.cpp)
+    ui::mods_tab_start(); // the Mods tab from the mod list (port/ui/mods_rows.cpp)
     menu.ready = true;
     // the launcher hands a mods site's link to this game, not a new one (port/include/port/mod_link_request.hpp)
     if (!port::game_running_claim(data_folder())) {
