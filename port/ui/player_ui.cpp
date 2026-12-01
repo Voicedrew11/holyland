@@ -23,6 +23,7 @@
 #include <cstring>
 #include <iterator>
 #include <mutex>
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
@@ -47,6 +48,7 @@
 #include "../overlay/update_badge.h"
 
 #include "port/mod_api.h" // the mods' pages (modding/include/holyland_mod.h)
+#include "port/mod_link_request.hpp"
 
 extern "C" {
 #include "port/controls.h"
@@ -178,6 +180,7 @@ struct Menu {
     // the window's pixels for each of SDL's window units (a HiDPI screen: 2)
     float pixels_per_unit = 1.0f;
     bool drawn = false;
+    uint64_t next_link_look_ms = 0; // when to look for a mods site's link next (take_mod_link)
 };
 Menu menu;
 
@@ -998,6 +1001,41 @@ void offer_dropped(const char *path) {
     follow_mods_tab();
 }
 
+// A link from the mods site: the Mods tab gets the mod, the menu opened for it
+void offer_link(const std::string &link) {
+    int mods = menu.rows.tab_of("mods");
+    if (mods < 0) {
+        return;
+    }
+    if (!menu.open) {
+        toggle_open(true);
+    }
+    menu.model.click_tab(mods);
+    ui::mods_tab_offer_link(link.c_str());
+    follow_mods_tab();
+}
+
+std::filesystem::path data_folder() {
+    const char *data = port_data_dir();
+    return std::filesystem::path(reinterpret_cast<const char8_t *>(data != nullptr ? data : ""));
+}
+
+// A link the launcher handed over (port/include/port/mod_link_request.hpp), looked for once a second once play has
+// begun, while the setup does not show
+void take_mod_link() {
+    if (!menu.ready || menu.in_setup || menu.hint.waiting || port_mod_page_open() != nullptr) {
+        return;
+    }
+    uint64_t now = SDL_GetTicks();
+    if (now < menu.next_link_look_ms) {
+        return;
+    }
+    menu.next_link_look_ms = now + 1000;
+    if (std::optional<std::string> link = port::mod_link_request_take(data_folder())) {
+        offer_link(*link);
+    }
+}
+
 void quit() {
     if (!menu.ready) {
         return;
@@ -1043,6 +1081,10 @@ extern "C" void port_player_ui_init(void *sdl_window) {
     menu.model.open_at(0);
     ui::mods_tab_start(menu.window); // the Mods tab from the mod list (port/ui/mods_rows.cpp)
     menu.ready = true;
+    // the launcher hands a mods site's link to this game, not a new one (port/include/port/mod_link_request.hpp)
+    if (!port::game_running_claim(data_folder())) {
+        std::fprintf(stderr, "[ui] another Holyland is running: mods site links go to it\n");
+    }
     // the setup's tables against the menu's rows (setup_pages.hpp)
     std::string problems = ui::setup_problems(ui::find_setting_row);
     if (!problems.empty()) {
@@ -1308,6 +1350,7 @@ extern "C" int port_player_ui_setup_open(void) {
 
 extern "C" void port_player_ui_draw(int width, int height) {
     menu.drawn = false;
+    take_mod_link();
     if (!port_player_ui_visible() || width <= 0 || height <= 0) {
         return;
     }

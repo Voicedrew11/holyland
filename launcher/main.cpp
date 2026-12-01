@@ -2,11 +2,13 @@
 // from the release's source and tools, then plays it.
 //
 //   holyland [--launcher | --build-only | --prepare] [--disc PATH | PATH] [-- game options...]
+//   holyland holyland://install/<id>
 
 #include <cstdio>
 #include <cstring>
 #include <exception>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #ifdef _WIN32
@@ -19,15 +21,51 @@
 
 namespace {
 
+int hex_value(char c) {
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'a' && c <= 'f')
+        return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F')
+        return c - 'A' + 10;
+    return -1;
+}
+
 void usage() {
     std::printf("%s [--launcher | --build-only | --prepare] [--disc PATH | PATH] [-- game options...]\n"
                 "  --launcher    show the launcher (disc, rebuild, update checks) instead of starting the game\n"
                 "  --disc PATH   the disc to play: an .iso or .chd, or an extracted disc's folder\n"
                 "  --build-only  build the game for this release if it is not built, with no window (tests, CI)\n"
                 "  --prepare     --build-only, with its progress as \"progress 0.40 TEXT\" lines (RecompLauncher's setup)\n"
+                "  holyland://install/ID   that mod from verdite.org, for the game's Mods tab to install (its page's Install)\n"
                 "  --version     print the version\n"
                 "  -- ...        everything after is passed to the game (kf4 --help lists it)\n",
                 launcher::kProductId);
+}
+
+// A path given alone: as it is, or a file:// URI made a path (the desktop entry's %u gives a disc dropped on the
+// icon either way: packaging/shared/holyland.desktop)
+std::string path_of_argument(const char *argument) {
+    std::string_view text = argument;
+    if (text.substr(0, 7) != "file://")
+        return argument;
+    text.remove_prefix(7);
+    if (text.substr(0, 9) == "localhost")
+        text.remove_prefix(9);
+    if (text.size() >= 3 && text[0] == '/' && text[2] == ':') // file:///C:/...
+        text.remove_prefix(1);
+    std::string path;
+    for (std::size_t i = 0; i < text.size(); i++) {
+        int high = text[i] == '%' && i + 2 < text.size() ? hex_value(text[i + 1]) : -1;
+        int low = high >= 0 ? hex_value(text[i + 2]) : -1;
+        if (low >= 0) {
+            path += char(high * 16 + low);
+            i += 2;
+        } else {
+            path += text[i];
+        }
+    }
+    return path;
 }
 
 } // namespace
@@ -57,8 +95,10 @@ static int launcher_main(int argc, char **argv) {
         } else if (std::strcmp(argv[i], "--help") == 0 || std::strcmp(argv[i], "-h") == 0) {
             usage();
             return 0;
+        } else if (std::strncmp(argv[i], "holyland://", 11) == 0) {
+            options.mod_link = argv[i];
         } else if (argv[i][0] != '-' && options.disc.empty()) {
-            options.disc = argv[i];
+            options.disc = path_of_argument(argv[i]);
         } else {
             std::fprintf(stderr, "%s: unknown option %s\n", launcher::kProductId, argv[i]);
             usage();

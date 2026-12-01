@@ -61,6 +61,14 @@ Name: "{group}\{#AppName}"; Filename: "{app}\{#Exe}"
 Name: "{group}\{#AppName} (disc, rebuild, updates)"; Filename: "{app}\{#Exe}"; Parameters: "--launcher"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#Exe}"; Tasks: desktopicon
 
+; The mods site's install links (holyland://install/<id>, docs/port/MODS.md), for this user, as the launcher writes
+; them at each start (launcher/platform/windows.cpp, register_mod_links); an uninstall takes them away
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\holyland"; ValueType: string; ValueName: ""; ValueData: "URL:Holyland mod install link"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\holyland"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\holyland\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#Exe}"",0"
+Root: HKCU; Subkey: "Software\Classes\holyland\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#Exe}"" ""%1"""
+
 [Run]
 Filename: "{app}\{#Exe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 ; The launcher's own update (launcher/platform/windows.cpp, InstallerInstallation) runs this installer silently with

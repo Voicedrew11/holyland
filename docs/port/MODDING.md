@@ -106,9 +106,11 @@ sandbox it. What Holyland does instead:
 
 - A mod with a plugin found in `mods/` starts **off**, and the Mods tab says so on its page ("Contains code: it runs
   its own program inside Holyland. Turn on only mods you trust."). Data-only mods (no plugin) start on.
-- Holyland never downloads mods. The player puts the folder in `mods/`, or installs a `.hlmod` file they chose
-  (Install a Mod..., or a file dropped on the window) after a page that says what it is and whether it contains
-  code; a mod installed that way is on, as installing it was the choice (MODS.md, "Installing and removing").
+- Holyland downloads a mod only when the player clicks Install on its page on verdite.org, and only one the site's
+  signed list names, checked against its checksum (MODS.md, "Installing from the mods site"). Otherwise the player
+  puts the folder in `mods/`, or installs a `.hlmod` file they chose (Install a Mod..., or a file dropped on the
+  window). Either way a page says what it is and whether it contains code first; a mod installed that way is on, as
+  installing it was the choice (MODS.md, "Installing and removing").
 - `--mods none` starts with no mods at all, data or code, to tell whether a problem is a mod's.
 - The log names each plugin as it loads, each hook it makes, and each mod built for another Holyland release.
 
@@ -154,4 +156,5 @@ sandbox it. What Holyland does instead:
 | `modding/game_interface.txt` | the ID last accepted (the `mods_game_interface` test) |
 | `game/mod_events.c` | the game's side of the events (`core.patch` calls it each frame) |
 | `port/platform/mods_install.cpp` | `.hlmod` packages: installing, updating and removing at the next start (MODS.md) |
+| `port/platform/mod_link.cpp`, `mod_link_request.cpp` | installing from the mods site: a `holyland://install/<id>` link checked, fetched and offered on the Mods tab (MODS.md) |
 | `port/ui/mods_rows.cpp` | the Mods tab: the list, a mod's page, a package's install page |
