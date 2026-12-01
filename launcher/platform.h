@@ -138,6 +138,11 @@ public:
 
     // Windows: print into the console the launcher was started from, if any
     virtual void attach_console() const {}
+
+    // The mods site's install links (holyland://install/<id>, port/include/port/mod_link_request.hpp) handed to this
+    // program by the system: registered for this user, pointing at this copy, unless they already are. At each start
+    // of a release; a failure is logged, never shown.
+    virtual void register_mod_links() const {}
 };
 
 const Platform &this_platform();

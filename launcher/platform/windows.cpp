@@ -1,12 +1,11 @@
 // The launcher on Windows (platform.h). Processes with CreateProcessW, each in a job object so that a
-// cancel ends a build's compilers too; HTTPS through WinHTTP; the disc chooser is the system's
+// cancel ends a build's compilers too; HTTPS through port/platform/https_windows.cpp; the disc chooser is the system's
 // IFileOpenDialog. Paths go to Windows as UTF-16.
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #include <shobjidl.h>
-#include <winhttp.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -17,7 +16,9 @@
 #include "../build_strategy.h"
 #include "../launcher_files.h"
 #include "../platform.h"
+#include "../product.h"
 #include "../update_delta.h"
+#include "port/https.hpp"
 
 namespace launcher {
 
@@ -50,6 +51,33 @@ fs::path program_path() {
 fs::path program_dir() {
     fs::path self = program_path();
     return self.empty() ? fs::current_path() : self.parent_path();
+}
+
+// A key's string value (the key's default one for an empty name), or nullopt when it has none
+std::optional<std::wstring> registry_text(HKEY root, const std::wstring &key, const wchar_t *name) {
+    DWORD bytes = 0;
+    if (RegGetValueW(root, key.c_str(), name, RRF_RT_REG_SZ, nullptr, nullptr, &bytes) != ERROR_SUCCESS)
+        return std::nullopt;
+    std::wstring text(bytes / sizeof(wchar_t) + 1, L'\0');
+    bytes = DWORD(text.size() * sizeof(wchar_t));
+    if (RegGetValueW(root, key.c_str(), name, RRF_RT_REG_SZ, nullptr, text.data(), &bytes) != ERROR_SUCCESS)
+        return std::nullopt;
+    text.resize(wcsnlen(text.c_str(), text.size()));
+    return text;
+}
+
+// A key made if needed and its string value set; false (and logged) when Windows refuses
+bool set_registry_text(HKEY root, const std::wstring &key, const wchar_t *name, const std::wstring &value) {
+    HKEY handle = nullptr;
+    LSTATUS result = RegCreateKeyExW(root, key.c_str(), 0, nullptr, 0, KEY_SET_VALUE, nullptr, &handle, nullptr);
+    if (result == ERROR_SUCCESS) {
+        result = RegSetValueExW(handle, name, 0, REG_SZ, reinterpret_cast<const BYTE *>(value.c_str()),
+                                DWORD((value.size() + 1) * sizeof(wchar_t)));
+        RegCloseKey(handle);
+    }
+    if (result != ERROR_SUCCESS)
+        std::fprintf(stderr, "[%s] cannot write the registry's %ls: error %ld\n", kProductId, key.c_str(), long(result));
+    return result == ERROR_SUCCESS;
 }
 
 // one argument as the C runtime reads it back (CommandLineToArgvW's rules)
@@ -189,57 +217,6 @@ constexpr ExitMeaning kExitMeanings[] = {
     {0x00000003, "abort() (a failed assertion, or a C++ error nothing caught)"},
     {PORT_EXIT_GPU_LOST, kGpuLostMeaning},
 };
-
-constexpr std::size_t kMaxAnswer = 1 << 20;
-
-struct InternetHandle {
-    HINTERNET handle = nullptr;
-    ~InternetHandle() {
-        if (handle != nullptr)
-            WinHttpCloseHandle(handle);
-    }
-};
-
-// A GET's request, sent and answered 200
-struct OpenGet {
-    InternetHandle session, connection, request;
-};
-std::string open_get(OpenGet &get, std::string_view url, std::string_view user_agent, int timeout_ms,
-                     const wchar_t *headers) {
-    std::wstring wide_url = widen(url);
-    URL_COMPONENTS parts{};
-    parts.dwStructSize = sizeof(parts);
-    wchar_t host[256] = {}, path[2048] = {};
-    parts.lpszHostName = host;
-    parts.dwHostNameLength = 256;
-    parts.lpszUrlPath = path;
-    parts.dwUrlPathLength = 2048;
-    if (!WinHttpCrackUrl(wide_url.c_str(), 0, 0, &parts) || parts.nScheme != INTERNET_SCHEME_HTTPS)
-        return "not an https:// address";
-    get.session.handle = WinHttpOpen(widen(user_agent).c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-                                     WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (get.session.handle == nullptr)
-        return "WinHTTP did not start (" + std::to_string(GetLastError()) + ")";
-    WinHttpSetTimeouts(get.session.handle, timeout_ms, timeout_ms, timeout_ms, timeout_ms);
-    get.connection.handle = WinHttpConnect(get.session.handle, host, parts.nPort, 0);
-    if (get.connection.handle == nullptr)
-        return "cannot reach the server (" + std::to_string(GetLastError()) + ")";
-    // (redirects are followed: GitHub sends a release's files to its file host)
-    get.request.handle = WinHttpOpenRequest(get.connection.handle, L"GET", path, nullptr, WINHTTP_NO_REFERER,
-                                            WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
-    if (get.request.handle == nullptr ||
-        !WinHttpSendRequest(get.request.handle, headers, headers != nullptr ? (DWORD)-1L : 0, WINHTTP_NO_REQUEST_DATA,
-                            0, 0, 0) ||
-        !WinHttpReceiveResponse(get.request.handle, nullptr))
-        return "no answer (" + std::to_string(GetLastError()) + ")";
-    DWORD status = 0, size = sizeof(status);
-    if (!WinHttpQueryHeaders(get.request.handle, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                             WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX))
-        return "no answer";
-    if (status != 200)
-        return "the server answered " + std::to_string(status);
-    return {};
-}
 
 // a program started on its own, in no job of the launcher's, so that it outlives the launcher
 std::string start_on_its_own(const fs::path &program, const std::vector<std::wstring> &args) {
@@ -622,74 +599,31 @@ public:
 
     std::optional<std::string> http_get(std::string_view url, std::string_view user_agent,
                                         int timeout_ms) const override {
-        OpenGet get;
-        if (!open_get(get, url, user_agent, timeout_ms, L"Accept: application/vnd.github+json").empty())
-            return std::nullopt;
-        std::string answer;
-        for (;;) {
-            char buffer[8192];
-            DWORD got = 0;
-            if (!WinHttpReadData(get.request.handle, buffer, sizeof(buffer), &got))
-                return std::nullopt;
-            if (got == 0)
-                break;
-            if (answer.size() + got > kMaxAnswer)
-                return std::nullopt;
-            answer.append(buffer, got);
-        }
-        return answer;
+        return port::https_get(url, user_agent, timeout_ms, "application/vnd.github+json");
     }
 
     std::string http_download(std::string_view url, const fs::path &to, std::uint64_t max_bytes,
                               std::string_view user_agent, const DownloadProgress &progress) const override {
-        OpenGet get;
-        std::string why = open_get(get, url, user_agent, 30000, nullptr);
-        if (!why.empty())
-            return why;
-        std::uint64_t total = 0;
-        wchar_t length[32] = {};
-        DWORD length_size = sizeof(length);
-        if (WinHttpQueryHeaders(get.request.handle, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX, length,
-                                &length_size, WINHTTP_NO_HEADER_INDEX))
-            total = std::wcstoull(length, nullptr, 10);
-        if (total > max_bytes)
-            return "the file is larger than expected";
-        std::FILE *file = _wfopen(to.c_str(), L"wb");
-        if (file == nullptr)
-            return "cannot write " + to.u8string();
-        std::uint64_t done = 0;
-        std::vector<char> buffer(1 << 16);
-        for (;;) {
-            DWORD got = 0;
-            if (!WinHttpReadData(get.request.handle, buffer.data(), (DWORD)buffer.size(), &got)) {
-                why = "the connection broke (" + std::to_string(GetLastError()) + ")";
-                break;
-            }
-            if (got == 0)
-                break;
-            if (done + got > max_bytes) {
-                why = "the file is larger than expected";
-                break;
-            }
-            if (std::fwrite(buffer.data(), 1, got, file) != got) {
-                why = "cannot write " + to.u8string();
-                break;
-            }
-            done += got;
-            if (progress && !progress(done, total)) {
-                why = "stopped";
-                break;
-            }
-        }
-        if (std::fclose(file) != 0 && why.empty())
-            why = "cannot write " + to.u8string();
-        if (why.empty() && total != 0 && done != total)
-            why = "the download ended early";
-        if (!why.empty()) {
-            std::error_code error;
-            fs::remove(to, error);
-        }
-        return why;
+        return port::https_download(url, to, max_bytes, user_agent, progress);
+    }
+
+    // HKEY_CURRENT_USER\Software\Classes\holyland, as the installer writes it (packaging/windows/installer.iss),
+    // so a zip's copy has the links too, and a copy moved elsewhere takes them over
+    void register_mod_links() const override {
+        fs::path exe = program_path();
+        if (exe.empty())
+            return;
+        const std::wstring key = L"Software\\Classes\\holyland";
+        const std::wstring command = L"\"" + exe.wstring() + L"\" \"%1\"";
+        if (registry_text(HKEY_CURRENT_USER, key + L"\\shell\\open\\command", L"") == command &&
+            registry_text(HKEY_CURRENT_USER, key, L"URL Protocol"))
+            return;
+        bool written = set_registry_text(HKEY_CURRENT_USER, key, L"", L"URL:Holyland mod install link") &&
+                       set_registry_text(HKEY_CURRENT_USER, key, L"URL Protocol", L"") &&
+                       set_registry_text(HKEY_CURRENT_USER, key + L"\\DefaultIcon", L"", L"\"" + exe.wstring() + L"\",0") &&
+                       set_registry_text(HKEY_CURRENT_USER, key + L"\\shell\\open\\command", L"", command);
+        if (written)
+            std::fprintf(stderr, "[%s] install links registered for %ls\n", kProductId, exe.c_str());
     }
 
     std::unique_ptr<Installation> installation(std::string &why) const override {

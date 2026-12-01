@@ -27,6 +27,7 @@
 #include "setup_flow.h"
 #include "setup_pages.h"
 #include "update_check.h"
+#include "port/mod_link_request.hpp"
 #include "window.h"
 
 #include "report_bundle.hpp" // keep_link_instead (port/report/)
@@ -244,12 +245,25 @@ std::string manifest_of(const fs::path &content) {
 }
 
 int Session::run() {
+    // A mods site's link: the game's Mods tab installs it (port/include/port/mod_link_request.hpp). A game running
+    // takes it within a second; else this start goes on as any other, and the game takes it when it starts.
+    if (!options_.mod_link.empty()) {
+        if (!port::mod_link_request_put(paths_.data, options_.mod_link)) {
+            std::fprintf(stderr, "[%s] cannot hand %s to the game: %s cannot be written\n", kProductId,
+                         options_.mod_link.c_str(), paths_.data.u8string().c_str());
+        } else if (port::game_running(paths_.data)) {
+            std::fprintf(stderr, "[%s] %s handed to the game running\n", kProductId, options_.mod_link.c_str());
+            return 0;
+        }
+    }
     choices_ = read_choices(paths_.choices());
     std::error_code error;
     fs::create_directories(paths_.data, error);
     installation_ = platform_.installation(no_update_why_);
     if (installation_)
         installation_->remove_leftovers();
+    if (launcher_version()[0]) // (a developer's build leaves the links to the release the player installed)
+        platform_.register_mod_links();
     updates_.start(platform_, paths_, choices_, launcher_version());
     content_ = platform_.content_dir();
     std::string why;
@@ -275,6 +289,11 @@ int Session::run() {
         if (screen != Screen::play)
             break;
         code = play();
+        if (code == PORT_EXIT_RESTART) { // the player chose Restart Holyland (mod changes): the same game again
+            std::fprintf(stderr, "[%s] the game asked to be started again\n", kProductId);
+            code = 0;
+            continue;
+        }
         // the player chose Update in the game, which then quit
         auto tag = take_update_request(paths_);
         if (!tag)
@@ -463,6 +482,7 @@ int Session::play() {
     std::error_code moved;
     fs::rename(paths_.game_log(), paths_.game_prev_log(), moved);
     spec.env.emplace_back("KF4_GAME_LOG", paths_.game_log().u8string());
+    spec.env.emplace_back("KF4_LAUNCHER", "1"); // (Restart Holyland: PORT_EXIT_RESTART, and run() starts it again)
     std::string why;
     auto game = platform_.start(spec, why);
     if (!game) {
@@ -484,7 +504,7 @@ int Session::play() {
     }
     std::fflush(stdout);
     log.close();
-    if (code != 0)
+    if (code != 0 && code != PORT_EXIT_RESTART)
         show_game_stopped(code, spec.argv);
     return code;
 }

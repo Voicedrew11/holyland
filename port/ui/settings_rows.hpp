@@ -13,6 +13,8 @@
 
 #include "menu_model.hpp"
 
+struct SDL_Window;
+
 namespace ui {
 
 struct Choice {
@@ -49,9 +51,40 @@ struct SettingTab {
     const char *name; // the tab's title
     std::span<const SettingRow> rows;
     bool (*shown)() = nullptr; // nullptr: always
+    const char *(*title)() = nullptr; // the page's heading when it changes (a mod's page); nullptr: name
 };
 
 std::span<const SettingTab> setting_tabs();
+
+// ---- The Mods tab (port/ui/mods_rows.cpp): the list of mods, a mod's page, or a package to install ----------------
+// Its rows made from the mod list, when the menu starts
+void mods_tab_start();
+// The heading: "Mods", the mod's name, "Install Hello 1.0?"
+const char *mods_tab_title();
+// A mod's page or a package shows, not the list (Back goes to the list)
+bool mods_tab_in_page();
+// Back on the tab: to the list from a page (true), else false (the menu closes as on any tab)
+bool mods_tab_back();
+// The menu left the tab: the list again (no refocus)
+void mods_tab_leave();
+// A package file (a .hlmod dropped on the window or chosen): its install page, or the list with why it cannot be
+void mods_tab_offer(const char *path);
+// The menu is closing with changes to mods that wait for the next start, not yet asked about: Restart Holyland? is due
+bool mods_tab_restart_due();
+// The menu closed: Restart Holyland? answered, the list again when it opens
+void mods_tab_closed();
+// Restart Holyland? shows (Restart Now, Later); Later or Back closes the menu, and it is not asked again until the
+// changes are others
+void mods_tab_ask_restart();
+// A link from the mods site (holyland://install/<id>, port/include/port/mod_link.hpp): the mod got from there, its
+// progress shown, then its install page, or why it could not be got
+void mods_tab_offer_link(const char *link);
+// Each picture: a link's mod got or not; true when the view changed
+bool mods_tab_poll();
+// A key on a mod's page was chosen since the last call: true, with its action to show in Key Bindings
+bool mods_tab_take_jump(int *action);
+// The rows changed view since the last call: true, with the shown row to focus (-1: the first that can be used)
+bool mods_tab_take_changed(int *focus_row);
 
 // The row of that label in the tab of that id, headings left out (shown or not), or nullptr: how the first-start
 // setup (setup_pages.hpp) names the rows it uses

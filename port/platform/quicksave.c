@@ -50,6 +50,7 @@
 #include "port/hands.h"
 #include "port/quick_history.h"
 #include "port/quick_info.h"
+#include "port/mod_api.h"
 #include "port/quicksave.h"
 #include "port/savestate.h"
 #include "port/settings.h"
@@ -460,6 +461,7 @@ int port_quick_write(const uint8_t *image, size_t size, const PortQuickInfo *gam
         /* at the next vblank: the exact state, and its copy in the history */
         port_state_request_save_file_and_copy(state, history_state);
     }
+    port_mod_quick_saved(path); /* the mods' plugins: HL_EVENT_SAVE_WRITTEN (port/include/port/mod_api.h) */
     port_event("quick saved to %s: map %02X pos %.2f,%.2f,%.2f heading %.3f look %.3f hp %d mp %d neighbour %02X "
                "(origin %d, %s)", name, stamped.map_tag, stamped.position[0], stamped.position[1], stamped.position[2],
                stamped.rotation[1], stamped.rotation[0], stamped.hp, stamped.mp, stamped.neighbour_map & 0xFFFF,
@@ -485,6 +487,7 @@ uint8_t *port_quick_read(size_t *size, PortQuickInfo *info) {
     expected = *info;
     port_automap_quick_loading(path); /* the automap mod: the save's explored maps brought back */
     port_hands_quick_loading(path); /* the hands mod: the save's hands brought back */
+    port_mod_quick_loading(path); /* the mods' plugins: HL_EVENT_SAVE_LOADED */
     return image;
 }
 
