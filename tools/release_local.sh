@@ -50,6 +50,14 @@ if [ "$UPLOAD" = 1 ]; then
     git fetch -q origin "$branch"
     [ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$branch")" ] ||
         fail "HEAD is not origin/$branch: push it first (the release's tag must be on GitHub's history)"
+    # CI's Windows job builds and starts the Windows game, which this script does not (v0.3.0 did not start there):
+    # its run on HEAD must have passed. HOLYLAND_SKIP_CI=1 releases anyway, for an emergency.
+    if [ "${HOLYLAND_SKIP_CI:-0}" != 1 ]; then
+        ci="$(gh run list --repo "$REPO" --workflow ci.yml --commit "$(git rev-parse HEAD)" --limit 1 \
+            --json status,conclusion -q '.[0] | "\(.status) \(.conclusion)"' || true)"
+        [ "$ci" = "completed success" ] ||
+            fail "CI on HEAD has not passed (${ci:-no run}): wait for it, or HOLYLAND_SKIP_CI=1 to release anyway"
+    fi
 fi
 
 if [ "$(git rev-parse -q --verify "refs/tags/v$NEW^{commit}" || true)" = "$(git rev-parse HEAD)" ]; then
