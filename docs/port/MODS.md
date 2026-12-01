@@ -46,12 +46,43 @@ Nothing in use changes while Holyland runs (a plugin stays loaded, sign pictures
 `port_mods_tidy` does the waiting changes at start, before the folder is read, and logs them (`[mods] hello updated`,
 `[mods] hello removed`). Tests: `mods_install_test` (tests/mods_install_test.cpp).
 
-**Later: the mods site.** The plan for installing from a page on verdite.org: the launcher registers a `holyland://`
-link (Windows: the installer's registry entries; Linux: the `.desktop` file's `x-scheme-handler/holyland`, and the
-AppImage's desktop integration) and `.hlmod` files. `holyland://install/<id>` makes the launcher fetch the site's
-signed list entry for that mod, download the `.hlmod`, check its hash and signature (as its own updates are checked:
-`launcher/self_update.cpp`), show the same install page and install with `port_mod_package_install`. If the game is
-running it needs no message from the launcher: the mod is used from the next start, as one installed in the game is.
+## Installing from the mods site
+
+A mod's page on verdite.org has **Install**, a link to `holyland://install/<id>`. The system hands the link to the
+launcher, which hands it to the game; the game's Mods tab does the rest:
+
+1. The launcher puts the link in `<data folder>/mod-link.txt` (`port/include/port/mod_link_request.hpp`). If a game is
+   running (it holds a lock on `<data folder>/game.running` while it runs) the launcher exits; otherwise it starts the
+   game as it always does. A link waiting longer than ten minutes is dropped.
+2. The player menu looks for the file once a second, once play has begun and the first-start setup is not showing
+   (`port/ui/player_ui.cpp`, `take_mod_link`), and opens the Mods tab on the link (`port/ui/mods_rows.cpp`):
+   **Getting hello from verdite.org**, with its progress under Cancel.
+3. On its own thread (`port/include/port/mod_link.hpp`) it fetches `https://verdite.org/mods/holyland/<id>/entry.json`
+   and `entry.json.sig`, checks the signature against the mod list key built in (`port/include/port/mod_list_key.h`:
+   Ed25519 over the entry's exact bytes, 128 hex digits and a line end, made by the site's `tools/mod-sync/sign.ts`),
+   checks the entry is a Holyland mod's (`game`, `id`, an `https://` download, its SHA-256 and size), downloads the
+   package to `<data folder>/mod-<id>.download` (`port/include/port/https.hpp`: libcurl on Linux, WinHTTP on
+   Windows), and checks its size, SHA-256, contents and that its one folder is the entry's `folder`.
+4. The package's page then shows as for a dropped `.hlmod`, with "From verdite.org, checked against its list of mods."
+   Install puts it in the mods folder; it is used from the next start. If anything fails the page says why, with
+   Try Again, Open the Mod's Page and Back. The download is removed once the page is left.
+
+The link is registered for the player at each start of a release (`launcher/platform.h`, `register_mod_links`):
+on Windows `HKEY_CURRENT_USER\Software\Classes\holyland` (the installer writes the same keys and removes them on
+uninstall: `packaging/windows/installer.iss`); on Linux `~/.local/share/applications/holyland-link.desktop`, pointing
+at the AppImage, made the handler with `xdg-mime`. The AppImage's own desktop entry names the link too, for tools that
+integrate AppImages. A developer's build registers nothing.
+
+**Testing an install link** without the site: a folder as the site (`<site>/<id>/entry.json` and `.sig`), signed with a
+key of your own, and the game pointed at it:
+
+```sh
+KF4_MODS_URL=file:///path/to/site KF4_MODS_KEY=<the key's public half, 64 hex digits> out/linux-clang/kf4 ...
+KF4_DATA_DIR=<the same data folder> out/launcher-linux/holyland holyland://install/hello   # or write mod-link.txt
+```
+
+The entry's `download.url` must then be a `file://` address. `KF4_OVERLAY_SHOT=shown@1500` pictures the page the
+link opened. Tests: `mod_link_test` (links, signed entries good and bad, the handover file, the lock).
 
 ## What a mod can hold
 

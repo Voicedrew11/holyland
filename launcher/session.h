@@ -14,6 +14,7 @@ struct LaunchOptions {
     bool progress_lines = false;         // --prepare: as --build-only, with "progress 0.40 Building the game" lines
                                          // on stdout (RecompLauncher's setup step, recomplauncher.json)
     std::string disc;                    // --disc PATH, or a path given alone
+    std::string mod_link;                // holyland://install/<id>: handed to the game (port/include/port/mod_link_request.hpp)
     std::vector<std::string> game_args;  // after "--": passed to the game
     std::vector<std::string> args;       // every argument as given: the new launcher's, after an update
 };

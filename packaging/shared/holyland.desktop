@@ -3,10 +3,11 @@ Type=Application
 Name=Holyland
 GenericName=King's Field IV
 Comment=A PC port of King's Field IV (SLUS-20318), built on your computer. Requires your own disc.
-Exec=holyland %f
+Exec=holyland %u
 Icon=holyland
 Terminal=false
 Categories=Game;AdventureGame;
+MimeType=x-scheme-handler/holyland;
 Keywords=kings field;fromsoftware;playstation 2;ancient city;
 Actions=Launcher;
 

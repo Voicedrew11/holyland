@@ -69,7 +69,10 @@ bool mods_tab_back();
 void mods_tab_leave();
 // A package file (a .hlmod dropped on the window or chosen): its install page, or the list with why it cannot be
 void mods_tab_offer(const char *path);
-// Each picture: a package chosen in the file chooser is offered; true when one was
+// A link from the mods site (holyland://install/<id>, port/include/port/mod_link.hpp): the mod got from there, its
+// progress shown, then its install page, or why it could not be got
+void mods_tab_offer_link(const char *link);
+// Each picture: a package chosen in the file chooser is offered, or a link's mod got or not; true when the view changed
 bool mods_tab_poll();
 // A key on a mod's page was chosen since the last call: true, with its action to show in Key Bindings
 bool mods_tab_take_jump(int *action);

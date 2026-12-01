@@ -6,6 +6,8 @@
 //                 heading is the mod's name and version.
 //   a package     a .hlmod chosen or dropped on the window (port/include/port/mods_install.h): what it is, Install
 //                 (or Update) and Cancel. Installed, the mod joins the list (port_mods_installed).
+//   a link        a mod from verdite.org (port/include/port/mod_link.hpp): Getting it (its progress under Cancel),
+//                 then its package's page as above, or why it could not be got, with Try Again and its page.
 //
 // The rows are remade for each view, into one table of MOD_ROWS rows whose functions are made for their place
 // (row_get<N> ...), as the menu's rows hold plain function pointers. A change of view is told to the menu
@@ -17,12 +19,14 @@
 #include <cstdio>
 #include <filesystem>
 #include <iterator>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <system_error>
 #include <utility>
 
+#include "port/mod_link.hpp"
 #include "report_text.hpp" // file_link
 #include "settings_rows.hpp"
 
@@ -41,7 +45,7 @@ extern std::array<SettingRow, MOD_ROWS> mod_rows_table; // (the Mods tab's rows:
 
 namespace {
 
-enum class View { list, mod, package };
+enum class View { list, mod, package, link, link_failed };
 
 enum class Part {
     unused,
@@ -55,7 +59,10 @@ enum class Part {
     remove,        // a mod's page: remove it at the next start, or keep it
     back,          // a mod's page: to the list
     package_go,    // a package: install it
-    package_cancel // a package: to the list
+    package_cancel, // a package, or a link that failed: to the list
+    link_cancel,   // a link being got: stop, to the list (its progress is its note)
+    link_again,    // a link that failed: try again
+    link_page      // a link that failed: the mod's page on the site
 };
 
 struct Slot {
@@ -79,6 +86,10 @@ struct State {
     bool changed = false;        // the view changed: the menu refocuses
     int focus_mod = -1;          // ... on this mod's row (the list), else the first row
     SDL_Window *window = nullptr;
+    std::string link_id;                     // the mods site's mod being got, or whose package is offered
+    std::unique_ptr<port::ModLinkFetch> link; // its fetch; its download goes when it does
+    std::string link_note;                   // its progress, under Cancel
+    std::string link_why;                    // link_failed: why
 };
 State state;
 
@@ -248,6 +259,8 @@ const char *note_at(size_t n) {
         return mod != nullptr && !mod->applied ? "Takes effect when Holyland restarts." : "";
     case Part::remove:
         return mod != nullptr && mod->removed ? "It will be removed when Holyland restarts." : "";
+    case Part::link_cancel:
+        return state.link_note.c_str();
     default:
         return "";
     }
@@ -280,8 +293,12 @@ void describe_at(size_t n, char *out, size_t size) {
 
 void fill(); // (the view's rows, below)
 
-// The view shown next; the menu refocuses (on focus_mod's row in the list)
+// The view shown next; the menu refocuses (on focus_mod's row in the list). Back on the list, a link's fetch and its
+// download are done with.
 void show(View view, int mod = -1, int focus_mod = -1) {
+    if (view == View::list) {
+        state.link.reset();
+    }
     state.view = view;
     state.mod = mod;
     state.focus_mod = focus_mod;
@@ -323,6 +340,60 @@ void open_folder() {
     if (!SDL_OpenURL(report::file_link(std::string(generic.begin(), generic.end())).c_str())) {
         std::fprintf(stderr, "[ui] the mods folder did not open: %s\n", SDL_GetError());
     }
+}
+
+std::string data_folder() {
+    const char *data = port_data_dir();
+    return data != nullptr ? data : "";
+}
+
+// The fetch of the mods site's mod `id` begun (the one before stopped), its download beside the settings
+void start_link(const std::string &id) {
+    state.link.reset();
+    state.link_id = id;
+    state.link_note.clear();
+    std::filesystem::path data(reinterpret_cast<const char8_t *>(data_folder().c_str()));
+    std::filesystem::path mods(reinterpret_cast<const char8_t *>(port_mods_folder()));
+    state.link = std::make_unique<port::ModLinkFetch>(id, data / ("mod-" + id + ".download"), mods);
+    std::fprintf(stderr, "[ui] getting %s from the mods site\n", id.c_str());
+    show(View::link);
+}
+
+// The page of the mod being got, on the mods site
+void open_link_page() {
+    std::string page = port::mod_source().site + state.link_id + "/";
+    if (!SDL_OpenURL(page.c_str())) {
+        std::fprintf(stderr, "[ui] %s did not open: %s\n", page.c_str(), SDL_GetError());
+    }
+}
+
+// The fetch's progress for its page; true when it is done (its package's page, or why not, shows)
+bool follow_link() {
+    if (state.view != View::link || !state.link) {
+        return false;
+    }
+    port::ModLinkFetch::View view = state.link->view();
+    if (view.state == port::ModLinkFetch::State::failed) {
+        std::fprintf(stderr, "[ui] %s not got: %s\n", state.link_id.c_str(), view.why.c_str());
+        state.link_why = view.why;
+        show(View::link_failed);
+        return true;
+    }
+    if (view.state == port::ModLinkFetch::State::ready) {
+        const port::FetchedMod &fetched = state.link->fetched();
+        std::u8string path = fetched.package.u8string();
+        state.package = fetched.about;
+        state.package_path.assign(path.begin(), path.end());
+        show(View::package);
+        return true;
+    }
+    state.link_note = view.stage;
+    if (view.total_bytes > 0) {
+        state.link_note += ": " + size_text((long long)view.done_bytes) + " of " + size_text((long long)view.total_bytes);
+    } else if (view.done_bytes > 0) {
+        state.link_note += ": " + size_text((long long)view.done_bytes);
+    }
+    return false;
 }
 
 void install_package() {
@@ -376,7 +447,14 @@ void act_at(size_t n) {
         install_package();
         break;
     case Part::package_cancel:
+    case Part::link_cancel:
         show(View::list);
+        break;
+    case Part::link_again:
+        start_link(state.link_id);
+        break;
+    case Part::link_page:
+        open_link_page();
         break;
     default:
         break;
@@ -492,8 +570,23 @@ void fill_mod(Filler &rows, int m) {
 
 void fill_package(Filler &rows) {
     const PortModPackage &p = state.package;
-    rows.add(Part::package_go, p.replaces ? "Update" : "Install", package_about(p));
+    std::string about = package_about(p);
+    if (state.link) {
+        add_line(about, "From verdite.org, checked against its list of mods.");
+    }
+    rows.add(Part::package_go, p.replaces ? "Update" : "Install", about);
     rows.add(Part::package_cancel, "Cancel", "Don't install it.");
+}
+
+void fill_link(Filler &rows) {
+    rows.add(Part::link_cancel, "Cancel", "Stops getting it. Nothing is installed.");
+}
+
+void fill_link_failed(Filler &rows) {
+    rows.add(Part::link_again, "Try Again", state.link_why);
+    rows.add(Part::link_page, "Open the Mod's Page",
+             state.link_why + "\nIts page on verdite.org has its download, to install by hand.");
+    rows.add(Part::package_cancel, "Back", state.link_why);
 }
 
 // The rows from the slots (their strings and choices stay in the slots, which stay put)
@@ -541,6 +634,9 @@ void make_rows() {
         case Part::back:
         case Part::package_go:
         case Part::package_cancel:
+        case Part::link_cancel:
+        case Part::link_again:
+        case Part::link_page:
             row.kind = RowKind::action;
             break;
         default:
@@ -568,6 +664,14 @@ void fill() {
         fill_package(rows);
         state.title = std::string(state.package.replaces ? "Update " : "Install ") + state.package.name +
                       (state.package.version[0] ? std::string(" ") + state.package.version : "") + "?";
+        break;
+    case View::link:
+        fill_link(rows);
+        state.title = "Getting " + state.link_id + " from verdite.org";
+        break;
+    case View::link_failed:
+        fill_link_failed(rows);
+        state.title = state.link_id + " was not installed";
         break;
     }
     for (size_t n = rows.count(); n < MOD_ROWS; n++) {
@@ -619,6 +723,7 @@ bool mods_tab_back() {
 void mods_tab_leave() {
     if (state.view != View::list) {
         state.view = View::list;
+        state.link.reset();
         fill();
     }
 }
@@ -651,7 +756,22 @@ void mods_tab_offer(const char *path) {
     show(View::package);
 }
 
+void mods_tab_offer_link(const char *link) {
+    std::optional<std::string> id = port::mod_link_id(link);
+    std::fprintf(stderr, "[ui] a link from the mods site: %s\n", link);
+    if (!id) {
+        state.message = std::string("That link does not name a Holyland mod (") + link + ").";
+        state.installed_mod = -1;
+        show(View::list);
+        return;
+    }
+    start_link(*id);
+}
+
 bool mods_tab_poll() {
+    if (follow_link()) {
+        return true;
+    }
     std::optional<std::string> chosen;
     {
         std::lock_guard<std::mutex> hold(chooser.lock);

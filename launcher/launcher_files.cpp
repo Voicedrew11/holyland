@@ -91,17 +91,7 @@ std::optional<std::string> read_file(const fs::path &file) {
 }
 
 std::string file_sha256(const fs::path &file) {
-    std::FILE *f = open_file(file, "rb");
-    if (f == nullptr)
-        return {};
-    Sha256Hasher hasher;
-    std::string buffer(1 << 20, '\0');
-    std::size_t got;
-    while ((got = std::fread(buffer.data(), 1, buffer.size(), f)) > 0)
-        hasher.add(std::string_view(buffer.data(), got));
-    bool failed = std::ferror(f) != 0;
-    std::fclose(f);
-    return failed ? std::string() : to_hex(hasher.finish());
+    return port::file_sha256(file);
 }
 
 #ifdef _WIN32

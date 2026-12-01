@@ -48,6 +48,10 @@ fonts. Sizes are in dp, from SDL's display scale, so a 115% screen gets sharp, l
 `KF4_LAUNCHER_SHOT=FILE.bmp` saves the window's picture at its tenth frame (with `KF4_DATA_DIR` at an empty folder:
 the first start), for checking the pages without a screenshot of the desktop. `--build-only` builds with no window and no disc (CI, tests).
 
+A mods site link, `holyland holyland://install/<id>`, is handed to the game's Mods tab: put in `mod-link.txt`, then
+the launcher exits if a game is running, or starts it as usual (docs/port/MODS.md, "Installing from the mods site").
+A release registers the link for the player at each start (`Platform::register_mod_links`).
+
 ## The files
 
 | Where | What | Written by |

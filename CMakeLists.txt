@@ -265,6 +265,27 @@ if(NOT MSVC)
     target_compile_options(kf4_mods_install PRIVATE -Wall -Wextra -Wshadow)
 endif()
 target_link_libraries(kf4_port PRIVATE kf4_mods_install)
+# a mod from the mods site (port/include/port/mod_link.hpp): its listing's signature, its download over HTTPS
+# (port/include/port/https.hpp) and its checksum; and the link handed over by the launcher, which builds these files
+# too (mod_link_request.hpp, https.hpp, sha256.hpp). C++17.
+if(WIN32)
+    set(KF4_HTTPS port/platform/https_windows.cpp)
+else()
+    set(KF4_HTTPS port/platform/https_linux.cpp)
+endif()
+add_library(kf4_mod_link STATIC port/platform/mod_link.cpp port/platform/mod_link_request.cpp port/platform/sha256.cpp
+            ${KF4_HTTPS} third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c)
+target_include_directories(kf4_mod_link PUBLIC port/include PRIVATE third_party/cjson third_party/monocypher)
+target_link_libraries(kf4_mod_link PRIVATE kf4_mods_install)
+if(WIN32)
+    target_link_libraries(kf4_mod_link PRIVATE winhttp)
+else()
+    target_link_libraries(kf4_mod_link PRIVATE ${CMAKE_DL_LIBS})
+endif()
+set_target_properties(kf4_mod_link PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+if(NOT MSVC)
+    target_compile_options(kf4_mod_link PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -Wshadow>)
+endif()
 # the plain GS types the PC renderer and the port share (port/gs/shared/gsn.h, gs_api.h includes it)
 target_include_directories(kf4_port PRIVATE port/gs/shared)
 # native draw's renderer core (port/include/port/render.h): the game's side hands it draws, the PC renderer
@@ -510,7 +531,7 @@ if(KF4_USE_PARALLEL_GS AND EXISTS ${CMAKE_SOURCE_DIR}/third_party/parallel-gs/Gr
                                    ${CMAKE_SOURCE_DIR}/third_party/libchdr ${CMAKE_SOURCE_DIR}/third_party/cjson)
         target_compile_definitions(kf4_player_ui PRIVATE KF4_HAVE_PLAYER_UI KF4_HAVE_SDL KF4_HAVE_VULKAN_PRESENTER)
         target_link_libraries(kf4_player_ui PRIVATE kf4_rmlui SDL3::SDL3 kf4_key_pictures kf4_chdr kf4_zone_record
-                              kf4_sampler)
+                              kf4_sampler kf4_mod_link)
         add_dependencies(kf4_player_ui kf4_build_rev) # (build_rev.h: the report's build line)
         target_compile_options(kf4_player_ui PRIVATE -Wall -Wextra -Wshadow)
         set_target_properties(kf4_player_ui PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
@@ -1170,6 +1191,20 @@ if(NOT MSVC)
 endif()
 if(KF4_TESTS)
     add_test(NAME mods_install COMMAND mods_install_test ${CMAKE_CURRENT_BINARY_DIR}/mods_install_test_tmp)
+endif()
+
+# A mod from the mods site (port/include/port/mod_link.hpp): links, signed entries good and bad against a pretend site,
+# the launcher's link handed over, the running game's lock
+add_executable(mod_link_test tests/mod_link_test.cpp port/report/zip_archive.cpp third_party/cjson/cJSON.c)
+target_include_directories(mod_link_test PRIVATE port/include port/report third_party/cjson third_party/libchdr
+                           third_party/monocypher)
+target_link_libraries(mod_link_test PRIVATE kf4_mod_link kf4_mods_install kf4_chdr)
+set_target_properties(mod_link_test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+if(NOT MSVC)
+    target_compile_options(mod_link_test PRIVATE -Wall -Wextra -Wshadow)
+endif()
+if(KF4_TESTS)
+    add_test(NAME mod_link COMMAND mod_link_test ${CMAKE_CURRENT_BINARY_DIR}/mod_link_test_tmp)
 endif()
 
 # The problem report's parts (port/report/report_text.hpp, zip_archive.hpp, report_bundle.hpp): redaction, the issue
