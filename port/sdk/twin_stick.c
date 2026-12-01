@@ -90,12 +90,19 @@ static unsigned short axis_buttons(float value, unsigned short negative, unsigne
     return value < 0.0f ? negative : value > 0.0f ? positive : 0;
 }
 
+/* Input_ReadPort's buttons from the sticks: the d-pad from the left, L2 / R2 from the right */
+#define FROM_STICKS (0x00F0 | 0x0100 | 0x0200)
+
+unsigned short twin_stick_without_actions(unsigned short buttons, unsigned short pad_buttons, unsigned short actions) {
+    unsigned short made = buttons & ~pad_buttons & FROM_STICKS;
+
+    return buttons & (unsigned short)~(made & actions);
+}
+
 unsigned short twin_stick_held(unsigned short held, unsigned short pad_held, PadSticks sticks, MoveButtons buttons) {
-    /* Input_ReadPort's: the d-pad from the left stick, L2 / R2 from the right */
-    const unsigned short from_sticks = 0x00F0 | 0x0100 | 0x0200;
     Stick left = left_stick(sticks);
     Stick right = right_stick(sticks);
-    unsigned short made = held & ~pad_held & from_sticks;
+    unsigned short made = held & ~pad_held & FROM_STICKS;
 
     held &= (unsigned short)~made;
     held |= axis_buttons(left.y, buttons.forward, buttons.back);

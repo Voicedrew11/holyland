@@ -1,0 +1,53 @@
+# Issue #267: with twin-stick on, the right stick must look and never attack, with Attack moved to R2 in the
+# game's Key Config (the right stick pushed up is R2 to the game: Input_ReadPort). New Game, Key Config
+# (Attack to R2, the Look Down line to Square), then the right stick up, then the real R2:
+#   KF4_DEBUG_AT=state@3290,state@3360,state@3530 kf4 --disc ... --headless --no-audio --saves none \
+#     --input tests/stick_actions.pad --frames 3560
+# The state dumps' player.power_gauge: 5000, 5000 (looked up, no swing), 0 (R2 swung). Before the fix the
+# second was 0 too, a punch while looking up.
+# <vblank> <buttons or axes> [vblanks held, default 6]
+100 CROSS 4     # the notice that there is nowhere to save (--saves none)
+300 START 4     # skip the logos
+400 START 4     # Press Start
+500 CROSS 4     # New Game (the cursor starts on it)
+740 START 4     # skip the opening movie (from its eleventh picture on, as on the PS2)
+700 CROSS 4
+800 CROSS 4
+900 CROSS 4
+1000 CROSS 4
+1100 CROSS 4
+1200 CROSS 4
+1300 CROSS 4
+1400 CROSS 4
+1700 CIRCLE 4   # the menu
+1760 DOWN 4
+1790 DOWN 4
+1820 DOWN 4
+1850 DOWN 4
+1880 DOWN 4
+1910 DOWN 4
+1960 CROSS 4    # System
+2020 DOWN 4
+2050 DOWN 4
+2100 CROSS 4    # Key Config
+2180 DOWN 4
+2205 DOWN 4
+2230 DOWN 4
+2255 DOWN 4
+2280 DOWN 4
+2305 DOWN 4     # Attack
+2340 RIGHT 4
+2370 RIGHT 4    # Square to R2
+2410 CROSS 4
+2450 DOWN 4
+2475 DOWN 4
+2500 DOWN 4
+2525 DOWN 4     # Look Down (R2)
+2560 LEFT 4
+2590 LEFT 4     # to Square, so no two lines share R2
+2630 CROSS 4
+2700 CIRCLE 4   # out of Key Config, System, the menu
+2800 CIRCLE 4
+2900 CIRCLE 4
+3300 ry=0 ts=1 40   # right stick full up, twin-stick on: looks up only
+3500 R2 ts=1 6      # the real R2: attacks
