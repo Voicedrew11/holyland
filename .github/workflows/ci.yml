@@ -140,6 +140,13 @@ jobs:
         run: out/windows-clang/vu1_test.exe
       - name: Unit tests
         run: ctest --test-dir out/windows-clang --output-on-failure
+      # As on a player's computer: only Windows' own folders on PATH (not llvm-mingw's, which has the compiler's
+      # DLLs), so a DLL missing beside kf4.exe stops it here with 0xC0000135 as it did players' v0.3.0
+      - name: Starts with only Windows on PATH
+        run: |
+          PATH="/c/Windows/System32:/c/Windows" out/windows-clang/kf4.exe --help > help.txt 2>&1 || true
+          cat help.txt
+          grep -q -- '--disc' help.txt
       - name: Census must be zero
         run: |
           python tools/port_census.py out/windows-clang > census.txt

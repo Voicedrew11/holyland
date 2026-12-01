@@ -1532,6 +1532,16 @@ if(WIN32)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:kf4> ${KF4_RUNTIME_DLLS}
             $<TARGET_FILE_DIR:kf4>
         COMMAND_EXPAND_LISTS)
+    # every DLL kf4.exe and its DLLs import is beside it or Windows' own (v0.3.0 lacked libwinpthread-1.dll and
+    # did not start on players' computers)
+    find_program(KF4_OBJDUMP NAMES llvm-objdump objdump HINTS ${KF4_COMPILER_BIN} NO_CACHE)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(KF4_OBJDUMP AND Python3_Interpreter_FOUND)
+        add_test(NAME windows_dlls COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/windows_dlls_check.py
+            ${KF4_OBJDUMP} $<TARGET_FILE:kf4>)
+    else()
+        message(WARNING "no objdump or Python 3: the windows_dlls test is left out")
+    endif()
 endif()
 
 # ---- Mods' plugins ----------------------------------------------------------------------------------------------
