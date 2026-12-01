@@ -488,7 +488,7 @@ public:
         if (!fs::is_regular_file(build_dir / "kf4.exe", error))
             return files;
         files.push_back(build_dir / "kf4.exe");
-        // its DLLs, copied beside it by the build (CMakeLists.txt: SDL3, libc++, libunwind)
+        // its DLLs, copied beside it by the build (CMakeLists.txt: SDL3, libc++, libunwind, libwinpthread)
         for (fs::directory_iterator it(build_dir, error), end; !error && it != end; it.increment(error))
             if (it->path().extension() == ".dll")
                 files.push_back(it->path());

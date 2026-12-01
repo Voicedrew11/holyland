@@ -1517,11 +1517,11 @@ endif()
 add_test(NAME pass_draw COMMAND pass_draw_test)
 
 # Windows: put the DLLs the program needs next to it, so it runs from Explorer or a shortcut (SDL3, and
-# llvm-mingw's C++ runtime, which paraLLEl-GS needs)
+# llvm-mingw's C++ runtime, which paraLLEl-GS needs, and its pthreads, which the mods code uses)
 if(WIN32)
     get_filename_component(KF4_COMPILER_BIN ${CMAKE_C_COMPILER} DIRECTORY)
     set(KF4_RUNTIME_DLLS)
-    foreach(dll libc++.dll libunwind.dll)
+    foreach(dll libc++.dll libunwind.dll libwinpthread-1.dll)
         find_file(KF4_DLL_${dll} ${dll} PATHS ${KF4_COMPILER_BIN} ${KF4_COMPILER_BIN}/../x86_64-w64-mingw32/bin
             NO_DEFAULT_PATH)
         if(KF4_DLL_${dll})
