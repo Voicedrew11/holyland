@@ -30,3 +30,8 @@ void Player_AddItem(int index)
 void Player_RemoveOneItem(u32 index)
 void Player_UseItem(void)
 void Player_DrawBow(u16 held, u16 pressed)
+
+# the trader's and the smith's screens (ui/trade.c), each run from the game loop until it is left (core/game_loop.c): the
+# steps inside are static, so a mod sees a visit whole, what was carried and in stock before and after it
+void Trade_Run(s32 value)
+void Smith_Run(void)
