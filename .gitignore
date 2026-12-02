@@ -50,3 +50,6 @@ out/
 # --- tools/patches.py working copy ---
 work/
 dist/
+
+# --- macOS Finder ---
+.DS_Store

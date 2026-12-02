@@ -130,8 +130,7 @@ update itself (no `.app` is packaged). It builds, and its tests pass; its build 
 - A long play in a window. A first one (2026-11-26, the M1, release preset, scene renderer, fullscreen 1680x1050 with
   FIFO): the sound and the pictures right, the setup, the settings and the hands saved, 30 to 60 pictures a second
   and never under 30, with a few hitches of 80-180 ms as the first start made its pipelines.
-- Speed: not measured (see "A window"). VU1 runs its exact paths there, without the fast ones that check MXCSR's
-  flags (FPSR's could stand in).
+- Speed: not measured closely yet (see "Next: speed on the Mac").
 - The first start makes its pipelines without a seed: `port/gs/pc/pipeline_seed.bin` is of the committed shaders,
   and macOS's differ (PCR_MOLTENVK), so they are made before and during play the first time (MoltenVK compiles them
   to Metal then) and kept in the data folder after.
@@ -146,15 +145,20 @@ The first play on an M1 ran at 30 to 60 pictures a second (above). In the order 
    (PCR_MOLTENVK) differ, so its first start makes pipelines in play (80-180 ms hitches, MoltenVK compiling to
    Metal). Make a seed on a Mac (`tools/pipeline_seed.py`, as for the committed one) and carry it for macOS builds;
    or move `trace()`'s workaround into the committed shaders once the team agrees, so one seed serves all.
-2. **VU1's fast paths on arm64.** `VU_DAZ` is 0 there, so the HLEs (`vu1_hle.c`, `vu1_hle_280.c`) and
-   `port/render/vu1_record.cpp` run their exact paths only. Their fast paths check MXCSR's sticky flags to know the
-   fast result was exact; FPSR (IOC, OFC, UFC, IDC) can stand in, with FPCR's FZ for FTZ+DAZ. VU1 took about 10 s of
-   a 150 s run in the window.
-3. **Measure first.** `--stats` and `tools/pace_test.py` in a visible window (a hidden or sleeping screen holds back
+2. **Measure first.** `--stats` and `tools/pace_test.py` in a visible window (a hidden or sleeping screen holds back
    presentation), at the player's own settings (`KF4_READ_SETTINGS=1`), to see whether the CPU (VU1, the GIF hand-off)
    or the GPU (the scene renderer's passes at the internal resolution) is the bound.
-4. **The GPU side.** The scene renderer drew 1920x896 scaled to the window: the internal resolution, anti-aliasing
+3. **The GPU side.** The scene renderer drew 1920x896 scaled to the window: the internal resolution, anti-aliasing
    and the depth mode (exact Z, decals) are the M1 GPU's biggest costs. MoltenVK's knobs (`MVK_CONFIG_*`: Metal argument
    buffers, synchronous queue submits off) are worth a try once the bound is known.
-5. **Fragment shader interlock.** The PC renderer's depth rule uses it (MoltenVK maps it to Metal's raster order
+4. **Fragment shader interlock.** The PC renderer's depth rule uses it (MoltenVK maps it to Metal's raster order
    groups): measure its cost on Apple GPUs against the depth modes without it.
+5. **VU1's fast paths on arm64 (small).** With native draw on (the default) the scene renderer draws the 3D itself,
+   its vertex maths in its shaders, and VU1 (the CPU's HLEs) only does the draws still sent as packets: a 2,500-frame
+   walk at the player's settings, 299,279 of 334,881 draws native, spent 0.44 s in VU1. (An earlier test at
+   `--frame-rate 240` with a fresh data folder drew none natively and spent 10 s there: not a player's run.) `VU_DAZ`
+   is 0 on arm64, so the HLEs and `port/render/vu1_record.cpp` run their exact paths; FPSR's sticky flags (IOC, OFC,
+   UFC, IDC) could stand in for MXCSR's in their fast ones. Worth it only if measuring finds the CPU the bound.
+
+That walk also left out 839 of its 869 pictures between (not ready by their time) at 60 a second: the first thing
+to look at when measuring (item 2).
