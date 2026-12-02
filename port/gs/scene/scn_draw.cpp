@@ -820,15 +820,32 @@ void Drawer::prepare_placing(const Scene &scene) {
     std::vector<uint32_t> jobs;
     jobs.reserve(pending.size() * 4);
     uint32_t vertices = 0;
+    // A job of more than PLACE_SPLIT vertices is placed by several workgroups, PLACE_SPLIT each (scn_place_*.comp's
+    // workgroup is 64): one workgroup a whole run left a large mesh's (the map's) vertices to one of the GPU's cores
+    // while the others sat idle, and the dispatch waited for it (an M1's 7 cores: 10 ms a picture, 2.5 split; the same
+    // pictures). The draws read the first, which holds the run's whole span (its first vertex and place). Developers'
+    // KF4_SCN_PLACE_SPLIT=N: N each instead (0: a workgroup a run, as before).
+    static const uint32_t split = [] {
+        constexpr uint32_t PLACE_SPLIT = 64;
+        const char *v = getenv("KF4_SCN_PLACE_SPLIT");
+        return v ? uint32_t(atoi(v)) : PLACE_SPLIT;
+    }();
     for (uint32_t i = 0; i < order.size(); i++) {
         const Pending &e = pending[order[i]];
-        job_at[order[i]] = i;
+        const uint32_t index = uint32_t(jobs.size() / 4);
+        job_at[order[i]] = index;
         if (p.placings.empty() || p.placings.back().slot != e.slot || p.placings.back().arena != e.key.arena ||
             p.placings.back().records != e.key.records) {
-            p.placings.push_back({e.slot, e.key.arena, e.key.records, i, 0});
+            p.placings.push_back({e.slot, e.key.arena, e.key.records, index, 0});
         }
         p.placings.back().count++;
-        jobs.insert(jobs.end(), {e.key.instance, e.key.first, vertices, e.key.count});
+        jobs.insert(jobs.end(), {e.key.instance, e.key.first, vertices,
+                                 split && e.key.count > split ? split : e.key.count});
+        for (uint32_t o = split; split && o < e.key.count; o += split) {
+            p.placings.back().count++;
+            jobs.insert(jobs.end(), {e.key.instance, e.key.first + (e.slot == 1 ? 2 * o : o), vertices + o,
+                                     std::min(split, e.key.count - o)});
+        }
         vertices += e.key.count;
     }
     BufferCreateInfo info = {};

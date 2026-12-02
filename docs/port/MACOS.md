@@ -131,7 +131,7 @@ update itself (no `.app` is packaged). It builds, and its tests pass; its build 
 - A long play in a window. A first one (2026-11-26, the M1, release preset, scene renderer, fullscreen 1680x1050 with
   FIFO): the sound and the pictures right, the setup, the settings and the hands saved, 30 to 60 pictures a second
   and never under 30, with a few hitches of 80-180 ms as the first start made its pipelines.
-- Speed: not measured closely yet (see "Next: speed on the Mac").
+- Speed: measured on an M1 ("Speed on the Mac"); the next steps under "Next: speed on the Mac".
 - The first start makes its pipelines without a seed: `port/gs/pc/pipeline_seed.bin` is of the committed shaders,
   and macOS's differ (PCR_MOLTENVK), so they are made before and during play the first time (MoltenVK compiles them
   to Metal then) and kept in the data folder after.
@@ -144,28 +144,40 @@ update itself (no `.app` is packaged). It builds, and its tests pass; its build 
 - Update notices and mods site links use `https_linux.cpp`, which loads `libcurl.so.4`: macOS's is
   `/usr/lib/libcurl.4.dylib`, so they fail quietly there.
 
+## Speed on the Mac (an M1, 2026-12-02)
+
+Measured on an M1 (4+4 CPU cores, 7-core GPU, 8 GB, a 60 Hz screen) at the owner's settings (1920x896 inside, SMAA
+T2x, native draw), map 0, in a window. Xcode's Metal System Trace (`xcrun xctrace record --template 'Metal System
+Trace' --attach PID`) shows each Metal pass on the GPU; the game's own `KF4_GSN_GPU_TIME` cannot place time inside a
+pass there (MoltenVK's timestamps on Apple GPUs are taken at pass boundaries only).
+
+- **The CPU is not the bound**: the game's thread 20% busy, kf4-dma 30%, kf4-pc 18% (`sample`).
+- **Placing the vertices was a third of the GPU's time** (`scn_place_*.comp`, 10 ms a picture): a workgroup a run, so
+  the map's own mesh ran on one GPU core while the others waited. Runs are now split into workgroups of 64 vertices
+  (`scn_draw.cpp`, `KF4_SCN_PLACE_SPLIT`): 2.5 ms a picture, the vblank's scene 21.2 to 13.6 ms, the pictures byte
+  for byte the same. Smaller pieces were slower (32: 14.0, 16: 16.5).
+- **The 30 a second was uneven**: the window's present at a vblank waited for its picture only where the vblank before
+  had one, so at 30 every other frame (coming 3-4 ms after its vblank) was shown a vblank late, the frames 1 and 3
+  vblanks apart. It now waits where a picture came at either of the last two vblanks (`video.c`,
+  `KF4_PRESENT_WAIT_TWO`): every frame shown at its own vblank, 2 apart, the game's speed unchanged.
+- **The pictures between do not fit at 60**: one draws the whole scene again (14.6 ms of the M1's GPU, median), and the
+  budget (`pcr_budget.h`) rightly leaves it out. Also tried: Metal argument buffers, anti-aliasing off, indirect draws
+  off (none moved the scene's cost by more than half a millisecond); the vertex maths in the vertex shaders instead
+  (`KF4_SCN_PLACED=0`: 29.7 ms, worse).
+
 ## Next: speed on the Mac
 
-The first play on an M1 ran at 30 to 60 pictures a second (above). In the order they would likely help:
-
-1. **A pipeline seed for macOS's shaders.** `port/gs/pc/pipeline_seed.bin` is of the committed SPIR-V; macOS's
-   (PCR_MOLTENVK) differ, so its first start makes pipelines in play (80-180 ms hitches, MoltenVK compiling to
-   Metal). Make a seed on a Mac (`tools/pipeline_seed.py`, as for the committed one) and carry it for macOS builds;
-   or move `trace()`'s workaround into the committed shaders once the team agrees, so one seed serves all.
-2. **Measure first.** `--stats` and `tools/pace_test.py` in a visible window (a hidden or sleeping screen holds back
-   presentation), at the player's own settings (`KF4_READ_SETTINGS=1`), to see whether the CPU (VU1, the GIF hand-off)
-   or the GPU (the scene renderer's passes at the internal resolution) is the bound.
-3. **The GPU side.** The scene renderer drew 1920x896 scaled to the window: the internal resolution, anti-aliasing
-   and the depth mode (exact Z, decals) are the M1 GPU's biggest costs. MoltenVK's knobs (`MVK_CONFIG_*`: Metal argument
-   buffers, synchronous queue submits off) are worth a try once the bound is known.
-4. **Fragment shader interlock.** The PC renderer's depth rule uses it (MoltenVK maps it to Metal's raster order
-   groups): measure its cost on Apple GPUs against the depth modes without it.
-5. **VU1's fast paths on arm64 (small).** With native draw on (the default) the scene renderer draws the 3D itself,
-   its vertex maths in its shaders, and VU1 (the CPU's HLEs) only does the draws still sent as packets: a 2,500-frame
-   walk at the player's settings, 299,279 of 334,881 draws native, spent 0.44 s in VU1. (An earlier test at
-   `--frame-rate 240` with a fresh data folder drew none natively and spent 10 s there: not a player's run.) `VU_DAZ`
-   is 0 on arm64, so the HLEs and `port/render/vu1_record.cpp` run their exact paths; FPSR's sticky flags (IOC, OFC,
-   UFC, IDC) could stand in for MXCSR's in their fast ones. Worth it only if measuring finds the CPU the bound.
-
-That walk also left out 839 of its 869 pictures between (not ready by their time) at 60 a second: the first thing
-to look at when measuring (item 2).
+1. **The scene's GPU cost** (about 11-14 ms a picture on the M1; 60 needs 7-8). Pixel work is now the most of it
+   (about 8 ms), over about 18 Metal render passes a picture: each pass on a tile-based GPU loads and stores its
+   targets. Fewer passes, and a GPU frame capture in Xcode for which draws and passes cost most.
+2. **Cheaper pictures between on slow GPUs**: drawn from the last picture (moved by the camera) rather than the whole
+   scene again; the way to 60 and above on an M1 or a phone.
+3. **A pipeline seed for macOS's shaders.** `port/gs/pc/pipeline_seed.bin` is of the committed SPIR-V; macOS's
+   (PCR_MOLTENVK) differ, so its first start makes pipelines in play (80-180 ms hitches, and 5-7 ms stalls seen
+   still). Make a seed on a Mac (`tools/pipeline_seed.py`) and carry it for macOS builds, or move `trace()`'s
+   workaround into the committed shaders so one seed serves all.
+4. **`--frame-rate unlocked` on macOS**: the screen's refresh clock never starts there ("no vblanks of the screen
+   known"), so unlocked aimed at 7,672 pictures a second and left nearly all out. It needs the refreshes
+   (CAMetalDisplayLink or CVDisplayLink) to time the pictures by.
+5. **VU1's fast paths on arm64 (small).** VU1 spent 0.44 s of a 2,500-frame walk at the player's settings: worth it
+   only if the CPU becomes the bound. `VU_DAZ` is 0 on arm64; FPSR's sticky flags could stand in for MXCSR's.
