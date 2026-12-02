@@ -3,7 +3,7 @@
 file(STRINGS ${EXPECTED_FILE} expected REGEX "^[0-9a-f]+$")
 if(NOT expected STREQUAL ACTUAL)
     message(FATAL_ERROR "The game's interface for mods changed: ${expected} -> ${ACTUAL}.\n"
-        "A game header (a patch), modding/hookable.txt or RmlUi's version is not what it was, so mods built for "
+        "A game header or a game function's prototype (a patch), or RmlUi's version is not what it was, so mods built for "
         "${expected} may no longer work and players will be warned about them. If that is meant, write ${ACTUAL} "
         "in modding/game_interface.txt (and say so in the release notes for mod makers).")
 endif()
