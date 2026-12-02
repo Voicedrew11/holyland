@@ -285,6 +285,7 @@ private:
 
     Vulkan::Device &device_;
     pcr::GpuTimes &times_;
+    const Vulkan::BufferDomain scene_domain_; // the buffers made each scene (scn_draw.cpp, scene_buffer_domain)
     bool dynamic_ds_ = false, dynamic_blend_ = false, first_draw_ok_ = false, exact_z_ = false;
     // (PORT_SCENE_DEPTH_NEARER: the decals other than 0x280's settled by own_depth_after, not settle_run)
     bool settle_decals_ = false, settle_nearer_ = false;
