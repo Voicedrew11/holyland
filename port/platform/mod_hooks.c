@@ -3,13 +3,13 @@
    The game's code is compiled with -fpatchable-function-entry=16 (CMakeLists.txt): every function of it starts with
    16 bytes of no-ops. A hook writes over them a jump to the mod's replacement (jmp [rip+0] and the 8-byte address:
    14 bytes); what calls the function as it was is the code just after them. A second mod's hook on the same function
-   jumps to its own replacement, whose "original" is the first mod's. A function the compiler inlined into its
-   callers, or one that is not the game's (no pad), cannot be hooked: the pad is checked against port_mod_pad_probe's,
+   jumps to its own replacement, whose "original" is the first mod's. A function that is not the game's (no pad)
+   cannot be hooked: the pad is checked against port_mod_pad_probe's,
    a function compiled the same way (game/mod_events.c). x86-64 only.
 
-   Only the functions in modding/hookable.txt are hooked: those are built never to be inlined or copied
-   (cmake/mod_hookable.cmake), so the hook catches every call. Another game function could be inlined into some of
-   its callers and not others, and a hook on it would quietly miss those calls.
+   Any of the game's functions can be hooked: its code is built never to inline one or call a copy of it, and its
+   static functions are made exported (CMakeLists.txt KF4_HOOK_EVERY_CALL_FLAGS, cmake/mod_hookable.cmake), so the
+   hook catches every call. Holyland's own code has no pad.
 
    Two mods may hook one function: they chain, the later mod's replacement first, its original the earlier mod's.
    Both work when each calls its original; a mod that does not cuts out the mods hooked before it. That is often
@@ -39,18 +39,6 @@
 #define PAD 16
 
 void port_mod_pad_probe(void); /* game/mod_events.c */
-extern const char *const port_mod_hookable_names[]; /* modding/hookable.txt (mod_hookable_names.c, written at configure) */
-
-static int hookable(const char *name) {
-    int i;
-
-    for (i = 0; port_mod_hookable_names[i] != NULL; i++) {
-        if (strcmp(port_mod_hookable_names[i], name) == 0) {
-            return 1;
-        }
-    }
-    return 0;
-}
 
 typedef struct {
     unsigned char *pad;
@@ -170,11 +158,6 @@ int port_mod_hook(const char *mod_id, const char *name, void *replacement, void 
     if (replacement == NULL || original == NULL || name == NULL) {
         return 0;
     }
-    if (!hookable(name)) {
-        fprintf(stderr, "[mods] %s: hook %s: not in modding/hookable.txt, the game functions a hook catches every call "
-                        "to; ask for it to be added\n", mod_id, name);
-        return 0;
-    }
     function = port_mod_symbol(name);
     if (function == NULL) {
         fprintf(stderr, "[mods] %s: hook %s: no such function (or not exported)\n", mod_id, name);
@@ -191,7 +174,7 @@ int port_mod_hook(const char *mod_id, const char *name, void *replacement, void 
     }
     if (hooked_count == (int)(sizeof(hooked) / sizeof(hooked[0])) ||
         memcmp(pad, pad_of((void *)port_mod_pad_probe), PAD) != 0) {
-        fprintf(stderr, "[mods] %s: hook %s: not a game function that can be hooked\n", mod_id, name);
+        fprintf(stderr, "[mods] %s: hook %s: not one of the game's functions\n", mod_id, name);
     } else if (!jump(pad, replacement)) {
         fprintf(stderr, "[mods] %s: hook %s: its code could not be written\n", mod_id, name);
     } else {

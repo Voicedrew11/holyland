@@ -1,4 +1,4 @@
-/* Mods' hooks (port/platform/mod_hooks.c): only listed functions, every call caught, two mods chained, the same mod
+/* Mods' hooks (port/platform/mod_hooks.c): the game's functions only (padded), every call caught, two mods chained, the same mod
    twice refused, and the shares the Mods page shows. Built with the game's hook pad (-fpatchable-function-entry=16)
    and the program's exports, as kf4 is. */
 #include <stdio.h>
@@ -15,17 +15,17 @@ static void check(const char *what, int ok) {
     }
 }
 
-/* what the game's code would have: the probe the pad is compared with, the list, and functions to hook */
+/* what the game's code would have: the probe the pad is compared with, and functions to hook; and one of Holyland's,
+   built without the pad */
 __attribute__((noinline)) void port_mod_pad_probe(void) {
     __asm__ volatile("");
 }
-const char *const port_mod_hookable_names[] = {"Test_Listed", 0};
 
 static volatile int base;
-__attribute__((noinline)) int Test_Listed(int x) {
+__attribute__((noinline)) int Test_Game(int x) {
     return x + base;
 }
-__attribute__((noinline)) int Test_Unlisted(int x) {
+__attribute__((noinline, patchable_function_entry(0))) int Test_Unpadded(int x) {
     return x * 2 + base;
 }
 
@@ -43,29 +43,29 @@ static int skipping_c(int x) {
 }
 
 int main(void) {
-    int (*volatile call)(int) = Test_Listed; /* (through a pointer: as a caller in another file would) */
+    int (*volatile call)(int) = Test_Game; /* (through a pointer: as a caller in another file would) */
     void *original_c = NULL;
     PortModHookShare shares[4];
 
-    check("unlisted refused", !port_mod_hook("a", "Test_Unlisted", (void *)replaced_a, (void **)&original_a));
+    check("no pad refused", !port_mod_hook("a", "Test_Unpadded", (void *)replaced_a, (void **)&original_a));
     check("unknown refused", !port_mod_hook("a", "Not_There", (void *)replaced_a, (void **)&original_a));
-    check("the game's own before", call(1) == 1 && Test_Listed(1) == 1);
+    check("the game's own before", call(1) == 1 && Test_Game(1) == 1);
 
-    check("a hooks", port_mod_hook("a", "Test_Listed", (void *)replaced_a, (void **)&original_a));
-    check("a's runs, direct and through a pointer", call(1) == 11 && Test_Listed(1) == 11);
+    check("a hooks", port_mod_hook("a", "Test_Game", (void *)replaced_a, (void **)&original_a));
+    check("a's runs, direct and through a pointer", call(1) == 11 && Test_Game(1) == 11);
     check("not shared yet", port_mod_hooks_shared("a", shares, 4) == 0);
 
-    check("b hooks over a", port_mod_hook("b", "Test_Listed", (void *)replaced_b, (void **)&original_b));
+    check("b hooks over a", port_mod_hook("b", "Test_Game", (void *)replaced_b, (void **)&original_b));
     check("b then a then the game's", call(1) == 111);
-    check("a twice refused", !port_mod_hook("a", "Test_Listed", (void *)replaced_a, (void **)&original_a));
+    check("a twice refused", !port_mod_hook("a", "Test_Game", (void *)replaced_a, (void **)&original_a));
     check("still chained after the refusal", call(1) == 111);
 
     check("a's shares: one", port_mod_hooks_shared("a", shares, 4) == 1);
-    check("a shares Test_Listed with b", !strcmp(shares[0].function, "Test_Listed") && !strcmp(shares[0].others, "b"));
+    check("a shares Test_Game with b", !strcmp(shares[0].function, "Test_Game") && !strcmp(shares[0].others, "b"));
     check("b shares with a", port_mod_hooks_shared("b", shares, 4) == 1 && !strcmp(shares[0].others, "a"));
     check("a mod with no hooks shares none", port_mod_hooks_shared("z", shares, 4) == 0);
 
-    check("c hooks and skips the original", port_mod_hook("c", "Test_Listed", (void *)skipping_c, &original_c));
+    check("c hooks and skips the original", port_mod_hook("c", "Test_Game", (void *)skipping_c, &original_c));
     check("c's alone runs", call(1) == 1001);
     check("c's original is b's", original_c == (void *)replaced_b);
     check("c shares with a and b", port_mod_hooks_shared("c", shares, 4) == 1 && !strcmp(shares[0].others, "a\nb"));
