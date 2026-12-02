@@ -57,7 +57,30 @@ pcr::GpuWork work_of(const Draw &d) {
 
 } // namespace
 
-Drawer::Drawer(Device &device, pcr::GpuTimes &times) : device_(device), times_(times) {
+// Where the buffers made for each scene go (vertices, CLUTs, records, placing jobs): the CPU writes them once and the
+// GPU reads them in that scene. With Resizable BAR (or one heap for all), VRAM the CPU writes into. Without it that
+// VRAM is a small heap of its own, and LinkedDeviceHostPreferDevice would give plain VRAM filled by a copy job of its
+// own a buffer (4 GPU jobs a scene): system memory the GPU reads instead (issue 293; as fast here, measured
+// 2026-12-02 with the small heap left out, and no copy jobs).
+static BufferDomain scene_buffer_domain(const Device &device) {
+    const VkPhysicalDeviceMemoryProperties &m = device.get_memory_properties();
+    VkDeviceSize largest_vram = 0;
+    for (uint32_t i = 0; i < m.memoryHeapCount; i++) {
+        if ((m.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0) {
+            largest_vram = std::max(largest_vram, m.memoryHeaps[i].size);
+        }
+    }
+    const VkMemoryPropertyFlags bar = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
+    for (uint32_t i = 0; i < m.memoryTypeCount; i++) {
+        if ((m.memoryTypes[i].propertyFlags & bar) == bar && m.memoryHeaps[m.memoryTypes[i].heapIndex].size >= largest_vram) {
+            return BufferDomain::LinkedDeviceHostPreferDevice;
+        }
+    }
+    return BufferDomain::Host;
+}
+
+Drawer::Drawer(Device &device, pcr::GpuTimes &times)
+    : device_(device), times_(times), scene_domain_(scene_buffer_domain(device)) {
     // (pcr_canvas.cpp's choose_dynamic: KF4_PC_DYNAMIC as there)
     const char *v = getenv("KF4_PC_DYNAMIC");
     int want = v ? atoi(v) : 2;
@@ -357,7 +380,7 @@ void Drawer::prepare(const Scene &scene) {
     // the CLUTs, 256 colours each, in the scene's order (Scene::cluts holds each once a run of draws)
     if (!scene.cluts.empty()) {
         BufferCreateInfo info = {};
-        info.domain = BufferDomain::LinkedDeviceHostPreferDevice;
+        info.domain = scene_domain_;
         info.size = scene.cluts.size() * sizeof(scene.cluts[0]);
         info.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
         p.cluts = device_.create_buffer(info, scene.cluts.data());
@@ -368,7 +391,7 @@ void Drawer::prepare(const Scene &scene) {
     // the GIF's primitives' corners, for the draws from the records (one buffer: a run's draws from it)
     if (!scene.vertices.empty()) {
         BufferCreateInfo info = {};
-        info.domain = BufferDomain::LinkedDeviceHostPreferDevice;
+        info.domain = scene_domain_;
         info.size = scene.vertices.size() * sizeof(scene.vertices[0]);
         info.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
         p.vertices = device_.create_buffer(info, scene.vertices.data());
@@ -447,7 +470,7 @@ void Drawer::prepare(const Scene &scene) {
         return;
     }
     BufferCreateInfo info = {};
-    info.domain = BufferDomain::LinkedDeviceHostPreferDevice;
+    info.domain = scene_domain_;
     info.size = records.size() * sizeof(pcr::PrimPush);
     info.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     p.records = device_.create_buffer(info, records.data());
@@ -801,7 +824,7 @@ void Drawer::prepare_placing(const Scene &scene) {
         vertices += e.key.count;
     }
     BufferCreateInfo info = {};
-    info.domain = BufferDomain::LinkedDeviceHostPreferDevice;
+    info.domain = scene_domain_;
     info.size = jobs.size() * sizeof(uint32_t);
     info.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     p.jobs = device_.create_buffer(info, jobs.data());
