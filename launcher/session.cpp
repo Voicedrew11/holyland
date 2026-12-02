@@ -13,6 +13,7 @@
 #include <optional>
 #include <system_error>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "build_key.h"
@@ -210,7 +211,11 @@ private:
     int play();
     // an update to `tag` begun (self_update.h); a build going is stopped
     void start_update(std::string tag);
-    void show_game_stopped(int code, const std::vector<std::string> &argv); // (the game's, for a crash report)
+    // "The game stopped"; the tag of the release the player chose to update to there, or ""
+    std::string show_game_stopped(int code, const std::vector<std::string> &argv); // (the game's, for a crash report)
+    // A page's Update button, for a player whose game cannot get to its own offer: shown while a newer release is
+    // known. Its tag when the player pressed it, else "".
+    std::string update_button(Window &window);
 
     // a frame of each screen; returns the next screen
     Screen draw(Screen screen, Window &window);
@@ -235,6 +240,7 @@ private:
     std::string update_tag_;
     std::unique_ptr<UpdateRun> update_;
     std::string update_why_; // update_failed: why
+    std::string stopped_update_; // the release chosen on "The game stopped", for run()
     std::unique_ptr<BuildRun> build_;
     std::thread build_thread_;
 };
@@ -294,8 +300,10 @@ int Session::run() {
             code = 0;
             continue;
         }
-        // the player chose Update in the game, which then quit
+        // the player chose Update in the game, which then quit, or on "The game stopped"
         auto tag = take_update_request(paths_);
+        if (!tag && !stopped_update_.empty())
+            tag = std::exchange(stopped_update_, std::string());
         if (!tag)
             break;
         start_update(*tag);
@@ -505,7 +513,7 @@ int Session::play() {
     std::fflush(stdout);
     log.close();
     if (code != 0 && code != PORT_EXIT_RESTART)
-        show_game_stopped(code, spec.argv);
+        stopped_update_ = show_game_stopped(code, spec.argv);
     return code;
 }
 
@@ -534,11 +542,18 @@ std::string report_crash(const DataPaths &paths, const CrashFacts &facts) {
     return "Saved " + made->zip.u8string() + ". Drag it into the issue form your browser opened.";
 }
 
-void Session::show_game_stopped(int code, const std::vector<std::string> &argv) {
+std::string Session::update_button(Window &window) {
+    std::string tag = updates_.newer_tag();
+    window.set_text("update", "Update to " + tag);
+    window.set_classes("update", tag.empty() ? "button hidden" : "button main");
+    return window.take_action("update") && !tag.empty() ? tag : std::string();
+}
+
+std::string Session::show_game_stopped(int code, const std::vector<std::string> &argv) {
     std::string why;
     auto window = Window::open(kProductName, why);
     if (!window)
-        return;
+        return {};
     std::deque<std::string> tail;
     if (auto text = read_file(paths_.game_log())) {
         std::size_t at = 0;
@@ -562,10 +577,13 @@ void Session::show_game_stopped(int code, const std::vector<std::string> &argv) 
         if (window->take_action("report"))
             window->set_text("report-note", report_crash(paths_, {platform_.describe_exit(code), command_line_of(argv),
                                                                    launcher_version()}));
+        if (std::string tag = update_button(*window); !tag.empty())
+            return tag;
         if (window->take_action("close"))
             break;
         window->end_frame();
     }
+    return {};
 }
 
 Screen Session::draw(Screen screen, Window &window) {
@@ -658,6 +676,10 @@ Screen Session::draw_build_failed(Window &window) {
     if (window.take_action("close"))
         return Screen::quit;
     window.show_page("failed.rml");
+    if (std::string tag = update_button(window); !tag.empty()) {
+        start_update(tag);
+        return Screen::updating;
+    }
     window.set_text("message", view.result ? view.result->message : "");
     window.set_rml("log", log_rml(view.tail));
     window.scroll_to_end("log");
@@ -690,6 +712,10 @@ Screen Session::draw_home(Window &window) {
         write_choices(paths_.choices(), choices_);
     }
     window.show_page("home.rml");
+    if (std::string tag = update_button(window); !tag.empty()) {
+        start_update(tag);
+        return Screen::updating;
+    }
     window.set_text("disc", "Disc: " + choices_.disc);
     window.set_text("updates-check", choices_.update_check ? "Check for updates: on" : "Check for updates: off");
     window.set_text("version", version_line());

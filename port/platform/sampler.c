@@ -254,27 +254,27 @@ static Task *task_of(int tid) {
     return NULL;
 }
 
+/* the thread's name into name, left unchanged when it can't be read: a thread that has just ended keeps its name */
 static void read_name(int tid, char *name) {
-    char path[64];
+    char path[64], read_back[SAMPLER_THREAD_NAME];
     int fd;
     ssize_t n;
 
     snprintf(path, sizeof(path), "/proc/self/task/%d/comm", tid);
-    name[0] = '\0';
     fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) {
         return;
     }
-    n = read(fd, name, SAMPLER_THREAD_NAME - 1);
+    n = read(fd, read_back, SAMPLER_THREAD_NAME - 1);
     close(fd);
     if (n <= 0) {
-        name[0] = '\0';
         return;
     }
-    name[n] = '\0';
-    if (name[n - 1] == '\n') {
-        name[n - 1] = '\0';
+    read_back[n] = '\0';
+    if (read_back[n - 1] == '\n') {
+        read_back[n - 1] = '\0';
     }
+    memcpy(name, read_back, (size_t)n + 1);
 }
 
 /* the threads seen again: new ones added, gone ones marked, CPU times and names brought up to date (lock held); the
@@ -292,6 +292,7 @@ static int look_at_tasks(int self_tid) {
     }
     while ((e = readdir(dir)) != NULL) {
         int tid = atoi(e->d_name);
+        uint64_t cpu_ns;
         Task *t;
 
         if (tid <= 0 || tid == self_tid) {
@@ -316,7 +317,11 @@ static int look_at_tasks(int self_tid) {
             continue;
         }
         t->gone = 0;
-        t->cpu_ns = thread_cpu_ns(tid) - t->cpu_start_ns;
+        /* (a thread ending between the listing and these reads keeps its last CPU time and name) */
+        cpu_ns = thread_cpu_ns(tid);
+        if (cpu_ns >= t->cpu_start_ns && cpu_ns != 0) {
+            t->cpu_ns = cpu_ns - t->cpu_start_ns;
+        }
         read_name(tid, t->name);
     }
     closedir(dir);
