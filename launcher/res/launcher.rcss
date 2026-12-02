@@ -94,6 +94,15 @@ p {
 	margin-top: 20dp;
 }
 
+/* (Update, on its own row under the buttons while a newer release is known; no gap while there is none) */
+.update-row {
+	text-align: center;
+}
+
+#update {
+	margin-top: 12dp;
+}
+
 .link {
 	display: inline-block;
 	color: #8790a0;

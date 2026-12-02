@@ -44,7 +44,13 @@ void UpdateCheck::start(const Platform &platform, const DataPaths &paths, const 
         running_version_ = std::move(running_version);
     }
     // every start asks once, however recently the last one did
-    if (mode == UPDATE_CHECK_OFF || update_left_to_recomplauncher(std::getenv("RECOMPLAUNCHER"))) {
+    if (update_left_to_recomplauncher(std::getenv("RECOMPLAUNCHER"))) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        offered_ = false;
+        done_ = true;
+        return;
+    }
+    if (mode == UPDATE_CHECK_OFF) {
         done_ = true;
         return;
     }
@@ -65,6 +71,14 @@ void UpdateCheck::run(const Platform &platform, std::string cache_path) {
     }
     // no answer: the cached one stands, and the next start asks again
     done_ = true;
+}
+
+std::string UpdateCheck::newer_tag() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    // (the player's Skip is for the game's pop-up; here they came looking)
+    if (!offered_ || !update_version_is_newer(release_.tag, running_version_.c_str()))
+        return {};
+    return release_.tag;
 }
 
 void UpdateCheck::finish_within(int ms) {

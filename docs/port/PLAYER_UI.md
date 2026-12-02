@@ -219,8 +219,9 @@ picture.
 - Pictures without anyone at the screen: `KF4_OVERLAY_SHOT=ui-<tab>[:keys]@vblank,...` opens the menu on a tab,
   presses the keys once (`up down left right confirm back next previous clear`, separated by `.`; `xbox`,
   `playstation`, `nintendo` or `keyboard` show the prompts as if that was used last; `ui-setup-<page>[:keys]` shows the
-  setup on that page (`welcome controls picture play hands ready`); the sections are `display graphics controls keys gameplay interface general cheats`, `cheats` only with `"overlay": {"cheats_shown": true}` in the data folder's settings.json), and writes
-  `overlay_ui-<tab>[:keys].png` into `--dump-dir`. Use a scratch `KF4_DATA_DIR`, since the keys change settings and
+  setup on that page (`welcome controls picture play hands ready`); the sections are `display graphics controls keys gameplay interface general mods cheats`, `cheats` only with `"overlay": {"cheats_shown": true}` in the data folder's settings.json), and writes
+  `overlay_ui-<tab>[:keys].png` into `--dump-dir`. `shown@vblank` pictures the window as it is, opening and closing
+  nothing (a page the game opened itself, such as a mods site link's). Use a scratch `KF4_DATA_DIR`, since the keys change settings and
   the run writes them:
 
   ```sh

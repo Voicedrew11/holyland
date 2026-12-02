@@ -193,6 +193,10 @@ typedef struct {
     /* how much faster an enemy's attack turns at you before it strikes (port_attack_tracking_scale()): in hundredths,
        100 the PS2's, or PORT_ATTACK_TRACKING_AUTO; settings.json's mods.attack_tracking, 100 by default */
     int attack_tracking;
+    /* the percent of the PS2's room to sidestep an enemy's attack that its turning leaves while it winds up, 0 to
+       100 (game/attack_tracking.h, port/sidestep_room.h); settings.json's mods.sidestep_room, 100 (the PS2's) by
+       default */
+    int sidestep_room;
     /* The frame-rate counter in the picture's top right corner (port_video_counter_draw): off by
        default, turned on by --show-fps or settings.json, F3 or the player menu's Display tab */
     int show_fps;
@@ -226,6 +230,7 @@ typedef struct {
     const char *dump_frames; /* --dump-frames: the vblanks whose picture is written, "N,N,..." */
     const char *dump_dir;    /* --dump-dir: where they go (default: the current directory) */
     const char *saves;       /* --saves: the save folder (port/include/port/save_files.h), or "none" */
+    const char *mods;        /* --mods: the mods folder (port/include/port/mods.h), or "none" */
     const char *record_input; /* --record-input: write the live pad as a pad script */
     int clock_fixed;         /* --clock: the disc drive's clock is fixed (clock_fields), not the host's */
     const char *audio_dump;  /* --audio-dump: write the sound as a WAV file */
@@ -707,6 +712,10 @@ int port_disc_find_member(const char *name, uint32_t *lsn, uint32_t *size);
 int port_disc_read(uint32_t lsn, uint32_t sectors, void *buffer);
 /* The name of the file a sector belongs to, for the log (NULL: none). */
 const char *port_disc_name_at(uint32_t lsn, uint32_t *first_lsn);
+/* Replaces a member of KF4.DAT ("font.txc", "param/item_nam.prm") with new contents, kept in memory and read
+   at sectors past the disc's end; KF4.DAT's table, read by the game, is changed to point there. The data is
+   copied. 1, or 0 when there is no such member. A second call for the same member replaces the first. */
+int port_disc_replace_member(const char *name, const void *data, uint32_t size);
 
 /* ---- The log --------------------------------------------------------------------------------
    port_log writes one line to the state log (--log), port_event the same with the vblank count,

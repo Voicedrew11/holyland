@@ -61,7 +61,8 @@ as x86's: "integer division by zero at ...: the PS2 stops at this division too".
 ### The program's image
 
 - EE addresses for the program's globals come from its Mach-O segments (`port/platform/ee_address.c`), as from
-  Linux's PT_LOADs; none of the port's address model depends on where the image is.
+  Linux's PT_LOADs; none of the port's address model depends on where the image is. A mod's plugin's segments too
+  (`port_address_add_module`: its image found with `dladdr`).
 - Mach-O wants `segment,section`: the decomp's few `__attribute__((section(".bss")))` (kept from its matching) are
   given Mach-O names in the staging copy at configure (CMakeLists.txt, Apple only): `.bss` and `.data` in `__DATA`,
   `.rodata` in `__DATA_CONST,__const` (its tables hold pointers, which a position-independent program relocates).
@@ -136,6 +137,12 @@ update itself (no `.app` is packaged). It builds, and its tests pass; its build 
   to Metal then) and kept in the data folder after.
 - Packaging (an `.app`, MoltenVK beside the game, signing and notarizing) and a release's macOS tools for the
   launcher.
+- Mods: plugins load (`dlopen`), but hooks are x86-64 only (`port/platform/mod_hooks.c` writes an x86 jump over the
+  `-fpatchable-function-entry` pad, which only x86-64 builds get): on arm64 a hook is refused. An AArch64 jump
+  (`ldr x16, #8; br x16` and the address: 16 bytes, the pad's size) would do, with `pthread_jit_write_protect_np` or
+  the program's text made writable, as macOS's hardened code allows.
+- Update notices and mods site links use `https_linux.cpp`, which loads `libcurl.so.4`: macOS's is
+  `/usr/lib/libcurl.4.dylib`, so they fail quietly there.
 
 ## Next: speed on the Mac
 

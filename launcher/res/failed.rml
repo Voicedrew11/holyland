@@ -14,6 +14,7 @@
 			<span class="button" data-action="open-folder">Open the log's folder</span>
 			<span class="button" data-action="close">Close</span>
 		</div>
+		<div class="update-row"><span id="update" class="button hidden" data-action="update"></span></div>
 	</div>
 </body>
 </rml>

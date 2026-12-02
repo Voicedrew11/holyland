@@ -894,18 +894,19 @@ index a865b608d3deba4297c0ebe4440d53c66f45be2f..45d537fddca1082bf211ca65d5a1e550
  /* the 0x20 bytes in front of a strip's points as the four words PoolPartFile_Expand copies them as */
  typedef union {
 diff --git a/src/game/core/game_loop.c b/src/game/core/game_loop.c
-index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78bef37d2df 100644
+index 4e157dccb6c9fafec8f4f098024e3983189adf2e..a0c07ffb0c5cf73bc89693296d89989a3d98184e 100644
 --- a/src/game/core/game_loop.c
 +++ b/src/game/core/game_loop.c
-@@ -9,6 +9,7 @@
+@@ -9,6 +9,8 @@
  #include "ui/splash.h"
  #include "effect/effect.h"
  #include "core/game.h"
 +#include "port/cinematic.h" /* PC: the cinematic camera */
++#include "port/twin_stick.h" /* PC: twin-stick controls */
  #include "input/pad.h"
  #include "entity/entity_world.h"
  #include "ui/hud.h"
-@@ -20,6 +21,12 @@
+@@ -20,6 +22,12 @@
  #include "player/magic_ladder.h"
  #include "ui/menu_screens.h"
  #include "gfx/packet.h"
@@ -918,7 +919,7 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
  
  void Game_ResetProgress(void);
  void Player_ResetForNewGame(void);
-@@ -63,9 +70,11 @@ void Sound_Update(void);
+@@ -63,9 +71,11 @@ void Sound_Update(void);
  void Game_StepFade(void);
  void GameLoop_UpdateCamera(void);
  void GameLoop_SetCameraMatrices(int, int);
@@ -931,7 +932,7 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
  void MapItem_UpdatePickup(void);
  void Map_RunFreeCamera(void);
  void GameLoop_OpenRequestedMenu(void);
-@@ -74,7 +83,6 @@ void GameLoop_UpdatePause(void);
+@@ -74,7 +84,6 @@ void GameLoop_UpdatePause(void);
  void Input_StopRumble(void);
  void Sound_SetBgmVolume(int);
  void Sound_SetBankVolumes(int);
@@ -939,7 +940,7 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
  int Sound_BgmLoadCanYield(void);
  void File_CloseAll(void);
  void Wobble_AdvanceSines(void);
-@@ -102,33 +110,21 @@ void Game_BlendScreenOffsetDown(void);
+@@ -102,33 +111,21 @@ void Game_BlendScreenOffsetDown(void);
  void Game_BlendScreenOffsetUpDown(void);
  void Game_BlendPreviousFrame(int);
  void Game_ShiftScreenByViewTurn(void);
@@ -976,7 +977,7 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
  int Sound_LoadBgm(int, int);
  void MapLoad_RequestHold(void);
  int MapLoad_IsHeld(void);
-@@ -145,7 +141,6 @@ void MapViewer_Run(void);
+@@ -145,7 +142,6 @@ void MapViewer_Run(void);
  void File_Lock(void);
  void MapLoad_Release(void);
  void GameLoop_ClearBothBuffers(void);
@@ -984,7 +985,7 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
  void Packet_BeginGsRegisters(void);
  void Packet_AddGsRegister(int, s64);
  void Packet_EndGsRegisters(void);
-@@ -153,20 +148,41 @@ void GsDraw_QueueTexturedSprite(void *);
+@@ -153,20 +149,43 @@ void GsDraw_QueueTexturedSprite(void *);
  void PlayTime_Update(void);
  void Input_PauseRumble(void);
  void Input_ResumeRumble(void);
@@ -999,6 +1000,8 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
 +void FrameInterp_BeginArm(void); /* PC: */
 +void Hands_DrawCross(void); /* PC: the hands mod's cross (game/hands_cross.c) */
 +void StatsBar_Draw(void); /* PC: the extended stats' enemy health bar (game/stats_bar.c) */
++void ModEvents_Frame(void); /* PC: the mods' plugins' events (game/mod_events.c) */
++void ModEvents_Draw(void);
 +int NativeDraw_Brightness(int); /* PC: --native-draw passes (game/native_draw/nd_passes.c) */
 +int NativeDraw_TintScreen(int, int, int); /* PC: */
 +int NativeDraw_FillScreen(int, int, int, int, s64); /* PC: */
@@ -1030,7 +1033,32 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
  extern MapDrawStateOverlays map_draw_state;
  extern int message_dim_alpha;
  extern int current_map_slot;
-@@ -237,6 +253,7 @@ void GameLoop_Run(int arg) {
+@@ -185,8 +204,24 @@ extern PlayerItemDef weapon_defs[];
+ extern int context1_buffer_half;
+ extern int context2_buffer_half;
+ extern u16 pause_button;
++extern u16 attack_button, magic_button, action_button, menu_button, shortcut_button;
+ extern PlayTime current_play_time;
+ 
++/* PC: twin-stick controls: the sticks walk, turn and look, and never press a button bound to an action
++   (port/include/port/twin_stick.h, issue #267). After each Input_Update in play. */
++static void GameLoop_DropStickActions(void) {
++    PadReport *report;
++    u16 actions;
++
++    if (!port_twin_stick_on() || Pad_GetMode(0, 0) != PAD_MODE_ANALOG) {
++        return;
++    }
++    report = Pad_GetReport(0, 0);
++    actions = attack_button | magic_button | action_button | menu_button | shortcut_button | pause_button;
++    pad_state[0] = twin_stick_without_actions(pad_state[0], report->held, actions);
++    pad_state[1] = twin_stick_without_actions(pad_state[1], report->pressed, actions);
++}
++
+ /* Resets every game system for a new session; a loaded save is then applied on top. */
+ void GameLoop_ResetSystems(int arg) {
+     Game_ResetProgress();
+@@ -237,6 +272,7 @@ void GameLoop_Run(int arg) {
          save_loaded = 0;
          PlayTime_Resume(save_play_time[0]);
          Game_StartFadeIn(0, 0, 0, 0x1E);
@@ -1038,7 +1066,7 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
      }
      map_load_state.flags.raw |= 1;
      Packet_SwapBuffers();
-@@ -250,6 +267,9 @@ void GameLoop_Run(int arg) {
+@@ -250,11 +286,16 @@ void GameLoop_Run(int arg) {
          Timer_Restart();
          if (!(game_status.bit12 && game_status.bit13)) {
              Packet_SendChain();
@@ -1048,7 +1076,14 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
              Timer_GetTicks();
              Packet_SwapBuffers();
              DrawList_Clear();
-@@ -290,6 +310,7 @@ void GameLoop_Run(int arg) {
+             Wobble_StepOscillators();
+             Input_Update();
++            GameLoop_DropStickActions(); /* PC */
++            ModEvents_Frame(); /* PC: the mods' plugins (game/mod_events.c) */
+         }
+         if (game_status.bit12 && !game_status.bit13) {
+             if (pad_state[1] & PAD_START) {
+@@ -290,6 +331,7 @@ void GameLoop_Run(int arg) {
          Splash_Update();
          ItemEffect_Update();
          GameLoop_UpdateCamera();
@@ -1056,7 +1091,7 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
          GameLoop_SetCameraMatrices(0, 0);
          GsDraw_QueueVu1Matrix(world_screen_matrix);
          WeaponTrail_Update();
-@@ -302,11 +323,12 @@ void GameLoop_Run(int arg) {
+@@ -302,11 +344,12 @@ void GameLoop_Run(int arg) {
          GameLoop_OpenRequestedMenu();
          MapChange_RunToEnd();
          GameLoop_UpdatePause();
@@ -1073,7 +1108,7 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
      Input_StopRumble();
      Message_CloseBox();
      Message_ClearNotices();
-@@ -332,13 +354,15 @@ void GameLoop_Run(int arg) {
+@@ -332,13 +375,15 @@ void GameLoop_Run(int arg) {
  
  /* Draws one frame of the game: the world (once, or with a second view first for the modes 1 and 2), the screen
     tints, the overlays MapDrawState asks for, the fades and the pause shade. */
@@ -1090,7 +1125,7 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
      Wobble_AdvanceSines();
      func_001095D0();
      GsDraw_ResetDrawTarget();
-@@ -457,6 +481,9 @@ int GameLoop_DrawFrame(int arg) {
+@@ -457,6 +502,9 @@ int GameLoop_DrawFrame(int arg) {
      }
      GameLoop_SetCameraMatrices(0, 0);
      GsDraw_QueueVu1Matrix(world_screen_matrix);
@@ -1100,7 +1135,7 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
      if ((s32)(player_state.status_bits >> 39) & 1) {
          GsDraw_CopyFrame(0x2BC0);
          tinted = TRUE;
-@@ -473,24 +500,36 @@ int GameLoop_DrawFrame(int arg) {
+@@ -473,24 +521,36 @@ int GameLoop_DrawFrame(int arg) {
      }
      Player_DrawScreenFade();
      if (map_draw_state.bit44) {
@@ -1143,7 +1178,7 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
          Game_ShiftScreenByViewTurn();
      }
      GsDraw_ClearDepth();
-@@ -498,20 +537,31 @@ int GameLoop_DrawFrame(int arg) {
+@@ -498,20 +558,32 @@ int GameLoop_DrawFrame(int arg) {
          Effect_UploadTextures();
      }
      DrawList_Draw(3, 0);
@@ -1167,6 +1202,7 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
      Hud_Draw();
 +    StatsBar_Draw();   /* PC: the extended stats mod (before the cross, whose pictures go over gage.tx2) */
 +    Hands_DrawCross(); /* PC: the hands mod */
++    ModEvents_Draw(); /* PC: the mods' plugins: drawn over everything (game/mod_events.c) */
      if (map_draw_state.screen_fill_alpha > 0) {
 -        // match: the last argument is passed as the 64-bit word
 -        ((void (*)(int, int, int, int, s64))GsDraw_FillScreen)(map_draw_state.screen_fill_red, map_draw_state.screen_fill_green, map_draw_state.screen_fill_blue,
@@ -1180,7 +1216,7 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
      }
      Game_DrawFade();
      Splash_Draw();
-@@ -529,14 +579,22 @@ int GameLoop_DrawFrame(int arg) {
+@@ -529,14 +601,22 @@ int GameLoop_DrawFrame(int arg) {
          }
      }
      if (message_dim_alpha != 0) {
@@ -1206,7 +1242,7 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
      func_001095D8();
  }
  
-@@ -656,14 +714,24 @@ void GameLoop_SetCameraMatrices(int projection, int mode) {
+@@ -656,14 +736,24 @@ void GameLoop_SetCameraMatrices(int projection, int mode) {
      f32 other[16];
      f32 translation[4];
      f32 angle;
@@ -1234,7 +1270,7 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
          break;
      }
      translation[0] = -camera_state.position[0];
-@@ -703,6 +771,7 @@ void GameLoop_SetCameraMatrices(int projection, int mode) {
+@@ -703,6 +793,7 @@ void GameLoop_SetCameraMatrices(int projection, int mode) {
          sceVu0MulMatrix(world_screen_matrix, view_screen_matrix, local);
          break;
      }
@@ -1242,7 +1278,7 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
  }
  
  /* Runs the queued sound loads, one at a time. */
-@@ -729,7 +798,7 @@ void GameLoop_RunSoundLoads(void) {
+@@ -729,7 +820,7 @@ void GameLoop_RunSoundLoads(void) {
      }
      switch (sound_load_queue.step) {
      case 1:
@@ -1251,6 +1287,14 @@ index 4e157dccb6c9fafec8f4f098024e3983189adf2e..163b180fc60b3ffb167cf31764f5e78b
          if (sound_load_queue.map_bank_load_pending == 0) {
              sound_load_queue.pending_map_slot = NULL;
              sound_load_queue.step = 0;
+@@ -1043,6 +1134,7 @@ void GameLoop_UpdatePause(void) {
+             while (sceGsSyncV(0) != 1) {
+             }
+             Input_Update();
++            GameLoop_DropStickActions(); /* PC */
+         } while (!(pad_state[1] & pause_button));
+         Input_ResumeRumble();
+         game_status.paused = FALSE;
 diff --git a/src/game/core/game_state.c b/src/game/core/game_state.c
 index 407b2126da923cd66fbbe6defac43ca9fcfe89d1..0091216ce5212fe97525241e9e46cf9e5d37d122 100644
 --- a/src/game/core/game_state.c

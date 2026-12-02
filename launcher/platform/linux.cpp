@@ -1,7 +1,6 @@
 // The launcher on Linux (platform.h). Processes with fork and exec, each build step in a process group of
-// its own so that a cancel stops its compilers too; HTTPS through the system's libcurl, loaded when asked
-// for (every desktop distribution has it); the disc chooser through kdialog or zenity.
-#include <dlfcn.h>
+// its own so that a cancel stops its compilers too; HTTPS through port/platform/https_linux.cpp; the disc chooser
+// through kdialog or zenity.
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <signal.h>
@@ -17,9 +16,11 @@
 #include <system_error>
 
 #include "../build_strategy.h"
+#include "../launcher_files.h"
 #include "../platform.h"
 #include "../update_delta.h"
 #include "../product.h"
+#include "port/https.hpp"
 
 extern char **environ;
 
@@ -124,86 +125,6 @@ private:
     bool waited_ = false;
     int code_ = -1;
 };
-
-// libcurl's numbers for what is used here (curl/curl.h; part of its ABI, never changed)
-constexpr int kOptWriteData = 10001, kOptUrl = 10002, kOptUserAgent = 10018, kOptHttpHeader = 10023;
-constexpr int kOptFailOnError = 45, kOptFollowLocation = 52, kOptNoSignal = 99, kOptTimeoutMs = 155;
-constexpr int kOptWriteFunction = 20011, kOptConnectTimeoutMs = 156, kOptLowSpeedLimit = 19, kOptLowSpeedTime = 20;
-constexpr int kInfoContentLengthDownloadT = 0x600000 + 15; // CURLINFO_OFF_T + 15
-constexpr std::size_t kMaxAnswer = 1 << 20;
-
-struct Curl {
-    void *(*easy_init)();
-    int (*easy_setopt)(void *, int, ...);
-    int (*easy_perform)(void *);
-    void (*easy_cleanup)(void *);
-    int (*easy_getinfo)(void *, int, ...);
-    const char *(*easy_strerror)(int);
-    void *(*slist_append)(void *, const char *);
-    void (*slist_free_all)(void *);
-};
-
-const Curl *load_curl() {
-    static Curl curl;
-    static bool loaded = [] {
-        void *lib = dlopen("libcurl.so.4", RTLD_NOW | RTLD_LOCAL);
-        if (lib == nullptr)
-            lib = dlopen("libcurl-gnutls.so.4", RTLD_NOW | RTLD_LOCAL);
-        if (lib == nullptr)
-            return false;
-        curl.easy_init = reinterpret_cast<void *(*)()>(dlsym(lib, "curl_easy_init"));
-        curl.easy_setopt = reinterpret_cast<int (*)(void *, int, ...)>(dlsym(lib, "curl_easy_setopt"));
-        curl.easy_perform = reinterpret_cast<int (*)(void *)>(dlsym(lib, "curl_easy_perform"));
-        curl.easy_cleanup = reinterpret_cast<void (*)(void *)>(dlsym(lib, "curl_easy_cleanup"));
-        curl.easy_getinfo = reinterpret_cast<int (*)(void *, int, ...)>(dlsym(lib, "curl_easy_getinfo"));
-        curl.easy_strerror = reinterpret_cast<const char *(*)(int)>(dlsym(lib, "curl_easy_strerror"));
-        curl.slist_append = reinterpret_cast<void *(*)(void *, const char *)>(dlsym(lib, "curl_slist_append"));
-        curl.slist_free_all = reinterpret_cast<void (*)(void *)>(dlsym(lib, "curl_slist_free_all"));
-        return curl.easy_init && curl.easy_setopt && curl.easy_perform && curl.easy_cleanup && curl.easy_getinfo &&
-               curl.easy_strerror && curl.slist_append && curl.slist_free_all;
-    }();
-    return loaded ? &curl : nullptr;
-}
-
-std::size_t keep_answer(char *data, std::size_t size, std::size_t count, void *context) {
-    auto *answer = static_cast<std::string *>(context);
-    std::size_t bytes = size * count;
-    if (answer->size() + bytes > kMaxAnswer)
-        return 0; // stops the transfer
-    answer->append(data, bytes);
-    return bytes;
-}
-
-// A download's file, written as curl hands the bytes over
-struct DownloadTo {
-    const Curl *curl;
-    void *handle;
-    std::FILE *file;
-    std::uint64_t done = 0, max_bytes;
-    const DownloadProgress *progress;
-    bool too_big = false, stopped = false;
-};
-
-std::size_t keep_download(char *data, std::size_t size, std::size_t count, void *context) {
-    auto *to = static_cast<DownloadTo *>(context);
-    std::size_t bytes = size * count;
-    if (to->done + bytes > to->max_bytes) {
-        to->too_big = true;
-        return 0;
-    }
-    if (std::fwrite(data, 1, bytes, to->file) != bytes)
-        return 0;
-    to->done += bytes;
-    if (*to->progress) {
-        std::int64_t total = -1;
-        to->curl->easy_getinfo(to->handle, kInfoContentLengthDownloadT, &total);
-        if (!(*to->progress)(to->done, total > 0 ? (std::uint64_t)total : 0)) {
-            to->stopped = true;
-            return 0;
-        }
-    }
-    return bytes;
-}
 
 // An AppImage (packaging/linux/build-appimage.sh): one file, $APPIMAGE, that the new release's AppImage replaces.
 // A running AppImage can be renamed over: its mount keeps the old file's data until it exits.
@@ -417,72 +338,66 @@ public:
 
     std::optional<std::string> http_get(std::string_view url, std::string_view user_agent,
                                         int timeout_ms) const override {
-        const Curl *curl = load_curl();
-        if (curl == nullptr)
-            return std::nullopt;
-        void *handle = curl->easy_init();
-        if (handle == nullptr)
-            return std::nullopt;
-        std::string url_text(url), agent(user_agent), answer;
-        void *headers = curl->slist_append(nullptr, "Accept: application/vnd.github+json");
-        curl->easy_setopt(handle, kOptUrl, url_text.c_str());
-        curl->easy_setopt(handle, kOptUserAgent, agent.c_str());
-        curl->easy_setopt(handle, kOptHttpHeader, headers);
-        curl->easy_setopt(handle, kOptFailOnError, 1L);
-        curl->easy_setopt(handle, kOptFollowLocation, 1L);
-        curl->easy_setopt(handle, kOptNoSignal, 1L);
-        curl->easy_setopt(handle, kOptTimeoutMs, (long)timeout_ms);
-        curl->easy_setopt(handle, kOptWriteFunction, &keep_answer);
-        curl->easy_setopt(handle, kOptWriteData, &answer);
-        int result = curl->easy_perform(handle);
-        curl->easy_cleanup(handle);
-        curl->slist_free_all(headers);
-        if (result != 0)
-            return std::nullopt;
-        return answer;
+        return port::https_get(url, user_agent, timeout_ms, "application/vnd.github+json");
     }
 
     std::string http_download(std::string_view url, const fs::path &to, std::uint64_t max_bytes,
                               std::string_view user_agent, const DownloadProgress &progress) const override {
-        const Curl *curl = load_curl();
-        if (curl == nullptr)
-            return "libcurl is not installed";
-        std::FILE *file = std::fopen(to.c_str(), "wb");
-        if (file == nullptr)
-            return "cannot write " + to.string() + ": " + std::strerror(errno);
-        void *handle = curl->easy_init();
-        if (handle == nullptr) {
-            std::fclose(file);
-            std::remove(to.c_str());
-            return "libcurl did not start";
+        return port::https_download(url, to, max_bytes, user_agent, progress);
+    }
+
+    // A desktop entry of its own (the main one's %f stays a disc's): holyland-link.desktop in the user's
+    // applications folder, made the link's handler with xdg-mime
+    void register_mod_links() const override {
+        std::string program = env_or_empty("APPIMAGE"); // (the AppImage's own mount moves at each start)
+        if (program.empty()) {
+            std::error_code error;
+            program = fs::read_symlink("/proc/self/exe", error).string();
+            if (error)
+                return;
         }
-        std::string url_text(url), agent(user_agent);
-        DownloadTo download{curl, handle, file, 0, max_bytes, &progress};
-        curl->easy_setopt(handle, kOptUrl, url_text.c_str());
-        curl->easy_setopt(handle, kOptUserAgent, agent.c_str());
-        curl->easy_setopt(handle, kOptFailOnError, 1L);
-        curl->easy_setopt(handle, kOptFollowLocation, 1L);
-        curl->easy_setopt(handle, kOptNoSignal, 1L);
-        curl->easy_setopt(handle, kOptConnectTimeoutMs, 20000L);
-        // a stalled download ends: under 1 KB/s for 30 s
-        curl->easy_setopt(handle, kOptLowSpeedLimit, 1024L);
-        curl->easy_setopt(handle, kOptLowSpeedTime, 30L);
-        curl->easy_setopt(handle, kOptWriteFunction, &keep_download);
-        curl->easy_setopt(handle, kOptWriteData, &download);
-        int result = curl->easy_perform(handle);
-        std::string why;
-        if (download.stopped)
-            why = "stopped";
-        else if (download.too_big)
-            why = "the file is larger than expected";
-        else if (result != 0)
-            why = curl->easy_strerror(result);
-        curl->easy_cleanup(handle);
-        if (std::fclose(file) != 0 && why.empty())
-            why = "cannot write " + to.string() + ": " + std::strerror(errno);
-        if (!why.empty())
-            std::remove(to.c_str());
-        return why;
+        // (a path the desktop entry would have to escape is left out rather than half escaped)
+        if (program.find_first_of("\"`$%\\\n\r") != std::string::npos) {
+            std::fprintf(stderr, "[%s] install links not registered: %s needs quoting\n", kProductId, program.c_str());
+            return;
+        }
+        std::string data = env_or_empty("XDG_DATA_HOME");
+        if (data.empty() || data[0] != '/') {
+            std::string home = env_or_empty("HOME");
+            if (home.empty())
+                return;
+            data = home + "/.local/share";
+        }
+        fs::path applications = fs::path(data) / "applications";
+        fs::path entry = applications / kModLinkEntry;
+        std::string text = std::string("[Desktop Entry]\n"
+                                       "Type=Application\n"
+                                       "Name=Holyland (mod install links)\n"
+                                       "Comment=Installs a mod from its page on verdite.org\n"
+                                       "Icon=holyland\n"
+                                       "NoDisplay=true\n"
+                                       "Terminal=false\n"
+                                       "MimeType=x-scheme-handler/holyland;\n"
+                                       "Exec=\"") + program + "\" %u\n";
+        if (read_file(entry) == text)
+            return;
+        std::error_code error;
+        fs::create_directories(applications, error);
+        if (!write_file_atomically(entry, text)) {
+            std::fprintf(stderr, "[%s] install links not registered: cannot write %s\n", kProductId, entry.c_str());
+            return;
+        }
+        run_quietly({"xdg-mime", "default", kModLinkEntry, "x-scheme-handler/holyland"});
+        run_quietly({"update-desktop-database", applications.string()});
+        // (xdg-mime can fail and still end with 0: without the entry, the next start tries again)
+        std::string handler = first_line_of({"xdg-mime", "query", "default", "x-scheme-handler/holyland"});
+        if (handler != kModLinkEntry) {
+            fs::remove(entry, error);
+            std::fprintf(stderr, "[%s] install links not registered: xdg-mime names \"%s\" for them\n", kProductId,
+                         handler.c_str());
+            return;
+        }
+        std::fprintf(stderr, "[%s] install links registered: %s\n", kProductId, entry.c_str());
     }
 
     std::unique_ptr<Installation> installation(std::string &why) const override {
@@ -502,6 +417,53 @@ public:
     }
 
 private:
+    static constexpr const char *kModLinkEntry = "holyland-link.desktop";
+
+    // a desktop tool on PATH run to its end, if it is there (its output goes to the launcher's)
+    void run_quietly(std::vector<std::string> argv) const {
+        auto program = on_path(argv[0]);
+        if (!program)
+            return;
+        argv[0] = program->string();
+        ProcessSpec spec;
+        spec.argv = std::move(argv);
+        spec.working_dir = "/"; // (any: the tools are given absolute paths)
+        std::string why;
+        auto child = start(spec, why);
+        if (!child) {
+            std::fprintf(stderr, "[%s] cannot start %s: %s\n", kProductId, spec.argv[0].c_str(), why.c_str());
+            return;
+        }
+        int code = child->wait();
+        if (code != 0)
+            std::fprintf(stderr, "[%s] %s ended with %d\n", kProductId, spec.argv[0].c_str(), code);
+    }
+
+    // the first line a desktop tool on PATH prints, or "" (not there, or nothing printed)
+    std::string first_line_of(std::vector<std::string> argv) const {
+        auto program = on_path(argv[0]);
+        if (!program)
+            return {};
+        argv[0] = program->string();
+        ProcessSpec spec;
+        spec.argv = std::move(argv);
+        spec.working_dir = "/";
+        spec.capture_output = true;
+        std::string why;
+        auto child = start(spec, why);
+        if (!child)
+            return {};
+        std::string first;
+        bool got = false;
+        while (auto line = child->read_line()) {
+            if (!got)
+                first = *line;
+            got = true;
+        }
+        child->wait();
+        return first;
+    }
+
     static std::string read_id(const fs::path &file) {
         FILE *f = std::fopen(file.c_str(), "rb");
         if (f == nullptr)

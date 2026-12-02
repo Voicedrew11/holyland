@@ -3,7 +3,8 @@
    Below EE_RAM_SIZE an EE address is an offset into game RAM, as on the PS2. The game's own globals
    (its data, its read-only data and its code) live in the program's image, not in game RAM, so they
    get EE addresses too: each section of the program is given a window above EE_STATIC_BASE, in the
-   order the host lists them. A pointer anywhere else (the stack, the C heap) has no EE address. */
+   order the host lists them; so do a mod's plugin's, when it is loaded (port_address_add_module: its buffers are the
+   game's as the program's are). A pointer anywhere else (the stack, the C heap) has no EE address. */
 #ifndef _WIN32
 #define _GNU_SOURCE /* dl_iterate_phdr */
 #endif
@@ -13,6 +14,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #elif defined(__APPLE__)
+#include <dlfcn.h>
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
 #else
@@ -23,7 +25,7 @@
 #include "port/platform.h"
 
 #define EE_STATIC_BASE 0x40000000u
-#define MAX_REGIONS 16
+#define MAX_REGIONS 96
 
 typedef struct {
     uintptr_t start;
@@ -65,15 +67,22 @@ static void find_sections(void) {
     }
 }
 #elif defined(__APPLE__)
-/* macOS: the program's own segments, from its Mach-O header (the slide is ASLR's), as Linux lists its PT_LOADs;
-   not __PAGEZERO (4 GiB of nothing) nor __LINKEDIT (the loader's tables) */
-static void find_sections(void) {
-    extern const struct mach_header_64 _mh_execute_header;
-    const struct mach_header_64 *mh = &_mh_execute_header;
-    const intptr_t slide = _dyld_get_image_vmaddr_slide(0);
+/* macOS: an image's segments, from its Mach-O header, as Linux lists its PT_LOADs; not __PAGEZERO (4 GiB of
+   nothing) nor __LINKEDIT (the loader's tables). The header is the start of __TEXT, so the slide (ASLR's) is where
+   the header is less where __TEXT asked to be. */
+static void add_image_segments(const struct mach_header_64 *mh) {
     const struct load_command *lc = (const struct load_command *)(mh + 1);
+    intptr_t slide = 0;
     uint32_t i;
 
+    for (i = 0; i < mh->ncmds; i++, lc = (const struct load_command *)((const char *)lc + lc->cmdsize)) {
+        const struct segment_command_64 *seg = (const struct segment_command_64 *)lc;
+
+        if (lc->cmd == LC_SEGMENT_64 && strcmp(seg->segname, "__TEXT") == 0) {
+            slide = (intptr_t)((uintptr_t)mh - (uintptr_t)seg->vmaddr);
+        }
+    }
+    lc = (const struct load_command *)(mh + 1);
     for (i = 0; i < mh->ncmds; i++, lc = (const struct load_command *)((const char *)lc + lc->cmdsize)) {
         const struct segment_command_64 *seg = (const struct segment_command_64 *)lc;
 
@@ -83,6 +92,12 @@ static void find_sections(void) {
         }
         add_region((uintptr_t)(seg->vmaddr + slide), (uintptr_t)(seg->vmaddr + slide + seg->vmsize));
     }
+}
+
+static void find_sections(void) {
+    extern const struct mach_header_64 _mh_execute_header;
+
+    add_image_segments(&_mh_execute_header);
 }
 #else
 static int add_program_segments(struct dl_phdr_info *info, size_t size, void *data) {
@@ -105,6 +120,70 @@ static int add_program_segments(struct dl_phdr_info *info, size_t size, void *da
 
 static void find_sections(void) {
     dl_iterate_phdr(add_program_segments, NULL);
+}
+#endif
+
+/* ---- A plugin's sections (port/platform/mod_api.c) ---- */
+#ifdef _WIN32
+void port_address_add_module(const void *inside) {
+    HMODULE module = NULL;
+    unsigned char *image;
+    IMAGE_NT_HEADERS *nt;
+    IMAGE_SECTION_HEADER *section;
+    int i;
+
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            (LPCWSTR)inside, &module)) {
+        return;
+    }
+    image = (unsigned char *)module;
+    nt = (IMAGE_NT_HEADERS *)(image + ((IMAGE_DOS_HEADER *)image)->e_lfanew);
+    section = IMAGE_FIRST_SECTION(nt);
+    for (i = 0; i < nt->FileHeader.NumberOfSections; i++, section++) {
+        uintptr_t start = (uintptr_t)image + section->VirtualAddress;
+
+        add_region(start, start + section->Misc.VirtualSize);
+    }
+}
+#elif defined(__APPLE__)
+void port_address_add_module(const void *inside) {
+    Dl_info info;
+
+    if (dladdr(inside, &info) && info.dli_fbase != NULL) {
+        add_image_segments((const struct mach_header_64 *)info.dli_fbase);
+    }
+}
+#else
+static int add_module_segments(struct dl_phdr_info *info, size_t size, void *data) {
+    uintptr_t inside = (uintptr_t)data;
+    int i, mine = 0;
+
+    (void)size;
+    for (i = 0; i < info->dlpi_phnum; i++) { /* (the object that holds the address) */
+        const ElfW(Phdr) *ph = &info->dlpi_phdr[i];
+        uintptr_t start = info->dlpi_addr + ph->p_vaddr;
+
+        if (ph->p_type == PT_LOAD && inside >= start && inside < start + ph->p_memsz) {
+            mine = 1;
+        }
+    }
+    if (!mine) {
+        return 0;
+    }
+    for (i = 0; i < info->dlpi_phnum; i++) {
+        const ElfW(Phdr) *ph = &info->dlpi_phdr[i];
+
+        if (ph->p_type == PT_LOAD) {
+            uintptr_t start = info->dlpi_addr + ph->p_vaddr;
+
+            add_region(start, start + ph->p_memsz);
+        }
+    }
+    return 1;
+}
+
+void port_address_add_module(const void *inside) {
+    dl_iterate_phdr(add_module_segments, (void *)inside);
 }
 #endif
 
@@ -149,8 +228,8 @@ EEWord ee_word_of(const void *ptr, const char *file, int line) {
     port_fatal(file, line, "pointer %p is neither in game RAM nor in the program, so it has no EE address", ptr);
 }
 
-void *ee_static_ptr_of(EEWord word) {
-    static int last;
+void *ee_static_ptr_try(EEWord word) {
+    static int last; /* (the game's thread; another thread's guess is only a slower look-up) */
     int i;
 
     /* the scratchpad keeps its PS2 address, so DMA tags and registers can name it as on the PS2 */
@@ -168,5 +247,14 @@ void *ee_static_ptr_of(EEWord word) {
             return (void *)(regions[i].start + (word - regions[i].ee_base));
         }
     }
-    PORT_FATAL("EE address 0x%08X is not one the PC handed out", word);
+    return NULL;
+}
+
+void *ee_static_ptr_of(EEWord word) {
+    void *pointer = ee_static_ptr_try(word);
+
+    if (pointer == NULL) {
+        PORT_FATAL("EE address 0x%08X is not one the PC handed out", word);
+    }
+    return pointer;
 }

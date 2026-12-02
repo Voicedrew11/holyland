@@ -12,6 +12,7 @@
 		<span class="button" data-action="rebuild">Rebuild</span>
 		<span class="button" data-action="open-folder">Open data folder</span>
 	</div>
+	<div class="update-row"><span id="update" class="button hidden" data-action="update"></span></div>
 	<span id="updates-check" class="link" data-action="toggle-updates"></span>
 	<div id="foot"><span id="version"></span></div>
 </body>

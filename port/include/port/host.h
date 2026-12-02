@@ -37,6 +37,8 @@ typedef uint32_t EEWord;
 #define EE_RAM_AT(T, ee_address) ((T)(ee_ram + (uint32_t)(ee_address)))
 
 void *ee_static_ptr_of(EEWord word);
+/* The same, NULL for an address the PC never handed out (one from outside, as a mod's) */
+void *ee_static_ptr_try(EEWord word);
 static inline void *ee_ptr_of(EEWord word) {
     if (word == 0) {
         return (void *)0;
@@ -159,6 +161,12 @@ int port_whole_frame(void);
    down (pcr.cpp's drawing_scale). */
 int port_whole_fields(void);
 
+/* port_field_screen_begins(): (the game's thread, after sceGsSyncPath) what the game draws from here on is a screen
+   drawn as fields, though the display shows field mode only from the game's next display settings: the PC renderer
+   draws it at the field screens' scale from now (pcr_field_screen_begins). The menu's backdrop
+   (Menu_CopyFrameToTexture), the last frame of play squeezed into a field, keeps the frame's detail. */
+void port_field_screen_begins(void);
+
 /* port_flicker_filter(): 1 while the game draws its flicker filter (port_options.flicker_filter; off by
    default, on with --flicker-filter, --ps2-scanout or the player menu's Graphics tab). Every frame of play
    Game_BlendScreenOffsetDown blends the picture over itself one row lower at half strength, so that a
@@ -205,8 +213,8 @@ int port_detailed_notices(void);
 int port_instant_smith(void);
 /* port_attack_tracking_scale(): how many times faster an enemy's attack turns at the player before it strikes, 1 (the
    PS2's) to 4. The setting (settings.json's mods.attack_tracking, the Gameplay page's Difficulty) is a multiplier, or
-   Auto: PORT_ATTACK_TRACKING_MOUSE while the mouse is turning the view (port_mouse_turning), else 1. Read by the
-   patched entity/entity_ai.c (EntityAi_TurnToHeading); game/attack_tracking.c. */
+   Auto: PORT_ATTACK_TRACKING_MOUSE while the mouse is turning the view (port_mouse_turning), else 1. Read by
+   game/attack_tracking.c (game/attack_tracking.h). */
 float port_attack_tracking_scale(void);
 #define PORT_ATTACK_TRACKING_AUTO 0    /* port_options.attack_tracking: Auto; otherwise the multiplier in hundredths */
 #define PORT_ATTACK_TRACKING_MOUSE 3.0f /* Auto's multiplier while the mouse turns the view */
