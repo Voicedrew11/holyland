@@ -14,20 +14,23 @@ Holyland is a native PC port of King's Field: The Ancient City (*King's Field IV
 
 ## Features
 
-- Widescreen support (16:9, 16:10, 21:9, 32:9, or the shape of your screen)
-- Internal resolution up to 8x
-- Anti-aliasing (FXAA, SMAA, SMAA T2x)
-- Anisotropic filtering
-- 60+ fps, up to unlocked
-- Adjustable field of view and draw distance
-- Sharp font
-- Quick save and quick load anywhere
-- Automap and minimap
-- Extended stats (durability, ailment timers, hit log, enemy health bars)
-- Hands and hotkeys for weapons, spells and items
-- Keyboard and mouse support
-- Modern Twin-stick FPS controls
-- Adjustable game speed
+- Rendering and Graphics
+  - Widescreen support (16:9, 16:10, 21:9, 32:9, or the shape of your screen)
+  - Internal resolution up to 8x
+  - Anti-aliasing (FXAA, SMAA, SMAA T2x)
+  - Anisotropic filtering
+  - 60+ fps, up to unlocked
+  - Adjustable field of view and draw distance
+  - Sharp font
+- Convenience
+  - Quick save and quick load anywhere
+  - Automap and minimap
+  - Extended stats (durability, ailment timers, hit log, enemy health bars)
+  - Hands and hotkeys for weapons, spells and items
+  - Adjustable game speed
+- Controls
+  - Keyboard and mouse support
+  - Modern Twin-stick FPS controls
 - Launcher with update notices
 - Dozens of other little features
 
@@ -39,4 +42,4 @@ There are known issues with z-fighting. The reason we haven't addressed it is be
 
 ## Requirements
 
-A dump of the North American PlayStation 2 release (`SLUS-20318`) in `.iso` or `.chd` format.
+A dump of the North American PlayStation 2 release (`SLUS-20318`) in `.iso` or `.chd` format.  The Undub patch (by "C&P-kyun") version of the game has been reported to work fine without issue.
