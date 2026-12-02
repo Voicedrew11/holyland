@@ -16,3 +16,22 @@ void EntityEvent_OnDeath(Entity *entity)
 # items dropped (the Journal mod; item/map_item.c)
 s32 MapItem_DropFromEnemy(Entity *entity)
 s32 MapItem_Drop(s32 map, s32 item, s32 priority, f32 *position, f32 floor_y, f32 *offset, f32 *rotation, f32 *scale, u32 order)
+
+# item pickups (item/map_item.c: each frame, the step of the pickup in progress, whether from the ground, a chest or
+# bones, or a script) and the ending (core/system.c, once the game is finished): an Archipelago randomizer's locations
+# and goal
+void MapItem_UpdatePickup(void)
+void Movie_PlayEnding(void)
+
+# what the player carries: items given by scripts (NPCs' gifts and taking, script/script_world.c), added and taken one at
+# a time (player/player_items.c), used (player/player_items.c) and arrows shot (player/player_update.c)
+void ScriptCmd_AddItem(ScriptPairCommand *command)
+void Player_AddItem(int index)
+void Player_RemoveOneItem(u32 index)
+void Player_UseItem(void)
+void Player_DrawBow(u16 held, u16 pressed)
+
+# the trader's and the smith's screens (ui/trade.c), each run from the game loop until it is left (core/game_loop.c): the
+# steps inside are static, so a mod sees a visit whole, what was carried and in stock before and after it
+void Trade_Run(s32 value)
+void Smith_Run(void)
