@@ -102,8 +102,9 @@ jobs:
           key: ccache-macos-${{ github.sha }}
       - name: VU1 self-test
         run: out/macos-clang/vu1_test
+      # gsn_vram runs paraLLEl-GS on the GPU: the runner's (a VM's "Apple Paravirtual device") crashes it, an M1 passes
       - name: Unit tests
-        run: ctest --test-dir out/macos-clang --output-on-failure
+        run: ctest --test-dir out/macos-clang --output-on-failure -E '^gsn_vram$'
 
   windows:
     runs-on: windows-latest
