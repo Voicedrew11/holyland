@@ -34,7 +34,8 @@ is not borrowed.
   has no help column (2026-12-03): the help is the intro under the title (`SettingTab::intro`, `body.no-help`), with a
   line under it for the focused row's own help (Reset to Defaults) or "Changed from the default.", and the rows take
   the width. The controller's slot is narrower than the key slots (one button's picture); a key slot fits the widest
-  key's picture (Space, 3 U); an action's name keeps at least 170dp and ends in "..." if it ever runs out.
+  key's picture (Space, 3 U); the action names are a column as wide as the longest (360dp, down to 170dp and "..." if the rows are ever too
+  narrow) with the slots right after it, and the rows and the intro end with the slots (at most 648dp).
 - **Keyboard**: Up / Down (or W / S) move; Left / Right (A / D) change the value in place; Enter (or Space) opens a
   choice's list, turns a toggle over, or does an action; Esc (Backspace) closes the list, then the menu; Q / E (Page
   Up / Down, Tab / Shift+Tab) change the section; Delete empties a binding's slot; F1 closes. F11 still switches full screen.
