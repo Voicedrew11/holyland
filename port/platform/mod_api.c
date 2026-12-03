@@ -334,7 +334,7 @@ static void *library_symbol(void *library, const char *name) {
 #endif
 }
 
-/* A plugin built for another game interface (the game's headers, the hookable functions, RmlUi: modding/
+/* A plugin built for another game interface (the game's headers and functions' prototypes, RmlUi: modding/
    game_interface.txt) may misread the game or miss its hooks. One built without holyland_add_mod has no ID. */
 static void warn_game_interface(const char *mod_id, const char *built_for) {
     if (built_for == NULL || strcmp(built_for, KF4_GAME_INTERFACE) == 0) {

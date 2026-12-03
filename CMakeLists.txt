@@ -673,20 +673,16 @@ if(APPLE)
         endif()
     endforeach()
 endif()
-# mods: the functions they may hook made hookable everywhere, and the game's interface for them as one ID
+# mods: every game function made exported, so a mod can hook it by name, and the game's interface for them as one ID
 # (cmake/mod_hookable.cmake, docs/port/MODDING.md "Hooks" and "Stability")
 include(cmake/mod_hookable.cmake)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/modding/hookable.txt)
-kf4_mods_mark_hookable(${KF4_STAGE}/src/game ${CMAKE_SOURCE_DIR}/modding/hookable.txt
-    ${CMAKE_BINARY_DIR}/mod_hookable_names.c)
-kf4_mods_game_interface(${KF4_STAGE}/src/game ${CMAKE_SOURCE_DIR}/modding/hookable.txt
-    ${CMAKE_SOURCE_DIR}/cmake/rmlui.cmake KF4_GAME_INTERFACE)
+kf4_mods_unstatic(${KF4_STAGE}/src/game)
+kf4_mods_game_interface(${KF4_STAGE}/src/game ${CMAKE_SOURCE_DIR}/cmake/rmlui.cmake KF4_GAME_INTERFACE)
 file(STRINGS ${CMAKE_SOURCE_DIR}/modding/game_interface.txt KF4_GAME_INTERFACE_ACCEPTED REGEX "^[0-9a-f]+$")
 if(NOT KF4_GAME_INTERFACE STREQUAL KF4_GAME_INTERFACE_ACCEPTED)
     message(WARNING "The game's interface for mods is ${KF4_GAME_INTERFACE}, not ${KF4_GAME_INTERFACE_ACCEPTED} "
         "(modding/game_interface.txt): see the mods_game_interface test")
 endif()
-target_sources(kf4_port PRIVATE ${CMAKE_BINARY_DIR}/mod_hookable_names.c)
 set_property(SOURCE port/platform/mod_api.c APPEND PROPERTY COMPILE_DEFINITIONS
     "KF4_GAME_INTERFACE=\"${KF4_GAME_INTERFACE}\"")
 
@@ -771,15 +767,37 @@ target_sources(kf4_port PRIVATE port/platform/hands.c port/platform/hands_rules.
 set_source_files_properties(${KF4_SRC}/src/game/main.c PROPERTIES
     COMPILE_DEFINITIONS "main=kf4_game_main")
 
-# Mods can hook the game's functions (port/platform/mod_hooks.c): each starts with 16 bytes of no-ops a hook writes
-# a jump over. x86-64 with clang or gcc.
+# Mods can hook any of the game's functions (port/platform/mod_hooks.c): each starts with 16 bytes of no-ops a hook
+# writes a jump over (KF4_HOOK_FLAGS). x86-64 with clang or gcc. So that a hook catches every call, none is inlined
+# into its callers, nor (gcc) sent to a specialised or merged copy, split, or assumed to leave registers or memory
+# as the game's own does (KF4_HOOK_EVERY_CALL_FLAGS: what the noipa attribute does, for a whole file). Only what is
+# declared `inline` is still inlined: the port's helpers in headers (port/include/port/vu_float.h, the game's
+# math/vu0.h), which the game's maths needs inlined (-fno-inline made the game's thread ~70% slower), and the
+# patches' `static inline` helpers; none of them is a game function a mod finds by name (cmake/mod_hookable.cmake).
+# The game's own folders only: Holyland's game-side features (game/, in game_data and game_host) have no pad and
+# can't be hooked, but for the pad's probe (game/mod_events.c). The float results are the same (no contraction:
+# KF4_GAME_FLAGS), and the pictures and state byte for byte (tools/build_compare.py).
 set(KF4_HOOK_FLAGS)
+set(KF4_HOOK_EVERY_CALL_FLAGS)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
     set(KF4_HOOK_FLAGS -fpatchable-function-entry=16)
+    if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+        set(KF4_HOOK_EVERY_CALL_FLAGS -fno-inline-functions -fno-inline-small-functions -fno-inline-functions-called-once
+            -fno-partial-inlining -fno-ipa-cp -fno-ipa-cp-clone -fno-ipa-sra
+            -fno-ipa-icf -fno-ipa-ra -fno-ipa-pure-const -fno-ipa-modref -fno-ipa-reference -fno-ipa-vrp
+            -fno-ipa-bit-cp -fno-ipa-stack-alignment)
+    else()
+        set(KF4_HOOK_EVERY_CALL_FLAGS -finline-hint-functions) # (clang's -fno-inline-functions inlines none at all)
+    endif()
 endif()
+foreach(target ${KF4_GAME_TARGETS})
+    if(NOT target STREQUAL "game_data")
+        target_compile_options(${target} PRIVATE ${KF4_HOOK_FLAGS} ${KF4_HOOK_EVERY_CALL_FLAGS})
+    endif()
+endforeach()
+set_source_files_properties(game/mod_events.c PROPERTIES COMPILE_OPTIONS "${KF4_HOOK_FLAGS}")
 # Every game file calls the PS2's math library, not the host's (port/include/port/libm_ps2.h)
 foreach(target ${KF4_GAME_TARGETS} game_host)
-    target_compile_options(${target} PRIVATE ${KF4_HOOK_FLAGS})
     target_include_directories(${target} PRIVATE ${KF4_SRC}/src/game port/include modding/include)
     target_compile_options(${target} PRIVATE ${KF4_GAME_FLAGS} ${KF4_EE_FLOAT_FLAGS} ${KF4_GAME_ERRORS}
         -include ${CMAKE_SOURCE_DIR}/port/include/port/libm_ps2.h)
@@ -1011,7 +1029,8 @@ if(NOT WIN32)
 endif()
 if(KF4_TESTS)
     add_test(NAME mods COMMAND mods_test ${CMAKE_CURRENT_BINARY_DIR}/mods_test_tmp)
-    # mods' hooks: listed functions only, chained, shares (port/platform/mod_hooks.c); x86-64 Linux (the code writes)
+    # mods' hooks: the game's functions only (padded), chained, shares (port/platform/mod_hooks.c); x86-64 Linux
+    # (the code writes)
     if(KF4_HOOK_FLAGS AND NOT WIN32)
         add_test(NAME mod_hooks COMMAND mod_hooks_test)
     endif()

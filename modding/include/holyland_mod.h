@@ -127,9 +127,9 @@ typedef struct HlApi {
     /* a function or variable of the game or of Holyland by name ("Model_SetUpSkinned", "game_status"), NULL none */
     void *(*symbol)(const char *name);
     /* Replaces the game function `name` with `replacement` (the same signature); *original receives what to call for
-       the function as it was (the game's own, or an earlier mod's replacement). Every call to it is caught. Returns
-       1, or 0 when the function is not in modding/hookable.txt (the game functions built to be hooked; ask for one
-       to be added). Only in hl_mod_init or HL_EVENT_START. */
+       the function as it was (the game's own, or an earlier mod's replacement). Any of the game's functions, static
+       ones too (they are exported by name); every call to it is caught. Returns 1, or 0 when `name` is not one of
+       the game's functions (Holyland's own can't be hooked). Only in hl_mod_init or HL_EVENT_START. */
     int (*hook)(HlMod *mod, const char *name, void *replacement, void **original);
 
     /* -- The menus (HL_THREAD_UI) -- */

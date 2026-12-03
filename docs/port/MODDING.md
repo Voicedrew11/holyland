@@ -66,11 +66,13 @@ The game's code is compiled with `-fpatchable-function-entry=16`: each of its fu
 no-ops. A hook writes a jump to the mod's function over them, and the original is the code after them
 (`port/platform/mod_hooks.c`). Hooks are made in `hl_mod_init` or at `HL_EVENT_START`.
 
-The functions that can be hooked are listed in [`modding/hookable.txt`](../../modding/hookable.txt), one C prototype
-a line. The compiler may copy a function's body into some of its callers (inlining) and not others, and a hook on it
-would then catch only some of its calls, with nothing to say so. So each listed function is built never to be inlined
-or copied (`cmake/mod_hookable.cmake` marks it `noinline`, and `noipa` on gcc, at configure), and a hook on it catches
-every call. `hook` refuses a function that is not listed (it returns 0 and says so in the log).
+Any of the game's functions can be hooked, by its name in the decompilation, static ones too. The compiler may copy a
+function's body into some of its callers (inlining) and not others, and a hook on it would then catch only some of its
+calls, with nothing to say so. So the game's code is built never to inline a function or call a copy of it
+(`KF4_HOOK_EVERY_CALL_FLAGS` in `CMakeLists.txt`: `-fno-inline`, and on gcc what the `noipa` attribute stops), and its
+static functions are made exported in the patched copy (`cmake/mod_hookable.cmake`), so a hook on any of them catches
+every call. Holyland's own code (`game/`, `port/`) has no pad: `hook` refuses it, and a name that is not a function,
+and returns 0 and says so in the log.
 
 Two mods may hook the same function. They chain: the later mod's replacement runs first, and its original is the
 earlier mod's. Both work when each calls its original; a mod that doesn't cuts out the ones hooked before it. That can
@@ -121,12 +123,12 @@ sandbox it. What Holyland does instead:
 - **The game's own functions and structures** (`symbol`, hooks, the game's headers) are the decompilation's. Holyland
   keeps the decompilation at one version, so they change only when Holyland's own patches change them, not with each
   release.
-- **The game interface ID** says which game a plugin was built against: a hash of the game's headers as patched, the
-  hookable list and RmlUi's version (`cmake/mod_hookable.cmake`). `holyland_add_mod` builds it into the plugin
+- **The game interface ID** says which game a plugin was built against: a hash of the game's headers as patched, every
+  game function's prototype and RmlUi's version (`cmake/mod_hookable.cmake`). `holyland_add_mod` builds it into the plugin
   (`hl_mod_game_interface`), and Holyland warns in the log when a plugin's is not its own. A plugin built for an
   older Holyland with the same ID needs nothing done.
 - **For Holyland's developers**: `modding/game_interface.txt` holds the ID last accepted, and the `mods_game_interface`
-  test fails when the build's differs: a patch to a game header, a change to the hookable list or an RmlUi update.
+  test fails when the build's differs: a patch to a game header or a game function's prototype, or an RmlUi update.
   When that is meant, write the new ID there and tell mod makers in the release notes that plugins need rebuilding.
 
 ## Not done yet
@@ -138,7 +140,6 @@ sandbox it. What Holyland does instead:
   with the save.
 - **A crash in a plugin** ends the game like any crash. The crash report does not name the mod, and a plugin that
   crashes is not turned off for the next start.
-- **The hookable list** starts with the example's `Input_Update` and the Journal's five; it grows as mods ask.
 - **Scripting** (Lua) is not part of API 1; it could be added on top of the same API (see the pull request that added
   this).
 
@@ -151,8 +152,7 @@ sandbox it. What Holyland does instead:
 | `port/platform/mods.c` | the mod list (`mod.json`), on and off, settings; files and text (MODS.md) |
 | `port/platform/mod_api.c` | loading plugins, the API, events, game memory |
 | `port/platform/mod_hooks.c` | hooks |
-| `modding/hookable.txt` | the game functions that can be hooked |
-| `cmake/mod_hookable.cmake` | marks them at configure; the game interface ID |
+| `cmake/mod_hookable.cmake` | the game's static functions made exported at configure; the game interface ID |
 | `modding/game_interface.txt` | the ID last accepted (the `mods_game_interface` test) |
 | `game/mod_events.c` | the game's side of the events (`core.patch` calls it each frame) |
 | `port/platform/mods_install.cpp` | `.hlmod` packages: installing, updating and removing at the next start (MODS.md) |
