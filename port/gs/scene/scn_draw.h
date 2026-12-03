@@ -252,6 +252,7 @@ private:
     void bind_own(const Scene &scene, const Pass &pass, const Draw &d, const Material &m, Vulkan::CommandBuffer &c);
     void push_record(Vulkan::CommandBuffer &c, uint32_t record);
     void full_barrier(Vulkan::CommandBuffer &c);
+    void slow_gpu(Vulkan::CommandBuffer &c); // (developers', KF4_DIAG_GPU_COPIES)
     void pass_to_pass_barrier(Vulkan::CommandBuffer &c);
     void make_programs();
     // (a picture between's, record's picture) an image's stand-in, or itself; the picture's buffer at set 0's binding;
@@ -312,6 +313,7 @@ private:
     // (settle_run's viewport: the depth of the largest Z of the 16-bit Z buffers, the settled decals', Z * 2^-24)
     static constexpr float own_depth_most_ = 65535.0f / 16777216.0f; // (slice 3d: pcr_nd280.vert and pcr_prim_early.frag with SCN_FUSE_280)
     Vulkan::ImageHandle dummy_uint_, dummy_float_;
+    Vulkan::ImageHandle slow_gpu_images_[2]; // (KF4_DIAG_GPU_COPIES: slow_gpu)
     Vulkan::BufferHandle zeros_, no_clut_, no_trace_;
     Vulkan::BindlessDescriptorPoolHandle table_pool_;
     Vulkan::BindlessDescriptorSet table_{};
