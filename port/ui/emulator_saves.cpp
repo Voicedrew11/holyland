@@ -64,6 +64,14 @@ std::vector<Place> card_places() {
         places.push_back({home / "Emulation/saves/pcsx2/saves", "PCSX2", 0}); // (EmuDeck)
         retroarch.push_back(home / ".var/app/org.libretro.RetroArch/config/retroarch");
     }
+#ifdef __APPLE__
+    // macOS's PCSX2 and RetroArch keep theirs in Application Support
+    if (!home.empty()) {
+        fs::path support = home / "Library" / "Application Support";
+        places.push_back({support / "PCSX2" / "memcards", "PCSX2", 0});
+        retroarch.push_back(support / "RetroArch");
+    }
+#endif
 #endif
     // RetroArch's PS2 cores: system/pcsx2/memcards (older), saves/pcsx2/Slot 1, saves/lrps2 (newer)
     for (const fs::path &base : retroarch) {

@@ -67,6 +67,44 @@ jobs:
           cat census.txt
           grep -q '^0 error(s) in' census.txt
 
+  # Apple Silicon (docs/port/MACOS.md): the developers' build with Homebrew's tools, and the unit tests. The players'
+  # build from a release's zip is release.yml's macos job.
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Check out what paraLLEl-GS needs
+        run: |
+          git -C third_party/parallel-gs submodule update --init Granite
+          git -C third_party/parallel-gs/Granite submodule update --init third_party/volk third_party/khronos/vulkan-headers
+      - name: Install tools
+        run: brew install ninja glslang sdl3 molten-vk ccache
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ccache-macos-${{ github.sha }}
+          restore-keys: ccache-macos-
+      - name: Configure
+        run: cmake --preset macos-clang -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - name: Build
+        run: |
+          ccache -z
+          cmake --build out/macos-clang
+          ccache -s
+      - name: Save ccache
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: ccache-macos-${{ github.sha }}
+      - name: VU1 self-test
+        run: out/macos-clang/vu1_test
+      - name: Unit tests
+        run: ctest --test-dir out/macos-clang --output-on-failure
+
   windows:
     runs-on: windows-latest
     strategy:
