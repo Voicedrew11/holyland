@@ -382,6 +382,14 @@ int port_video_scaling(void) {
 #endif
 }
 
+int port_video_screen_shader(void) {
+#ifdef KF4_HAVE_SDL
+    return port_options.screen_shader >= 0 ? port_options.screen_shader : port_settings.screen_shader;
+#else
+    return port_options.screen_shader >= 0 ? port_options.screen_shader : 0;
+#endif
+}
+
 float port_video_sharpen(void) {
 #ifdef KF4_HAVE_SDL
     return port_options.present_sharpen >= 0 ? port_options.present_sharpen : port_settings.sharpen;

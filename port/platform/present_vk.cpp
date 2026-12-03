@@ -7,7 +7,8 @@
 // - or paraLLEl-GS's (--renderer gs): its pixels, copied into a buffer
 //   and from there into an image of the presenter's own;
 // blitted into the swapchain's image, scaled and placed as port_video_fit says (4:3 or the widescreen
-// 16:9, with black bars, or stretched), filtered as "Smooth scaling" says. Dear ImGui's draw lists
+// 16:9, with black bars, or stretched), filtered as "Smooth scaling" says; or, with a screen shader (a CRT's look,
+// port/include/port/screen_shader.h), drawn by it from the picture at its own size (present_vk_screen.cpp). Dear ImGui's draw lists
 // (the settings overlay, port/overlay/overlay.cpp) go over it in a render
 // pass, with ImGui's own Vulkan backend (third_party/imgui/backends/imgui_impl_vulkan.cpp), and the player menu's
 // triangles (port/include/port/player_ui.h) with its own pipeline (present_vk_ui.cpp), under ImGui's.
@@ -38,6 +39,7 @@
 #include "imgui.h"
 #include "flash_ring.h"
 #include "port/zone_scope.hpp"
+#include "present_vk_screen.hpp"
 #ifdef KF4_HAVE_PLAYER_UI
 #include "present_vk_ui.hpp"
 #endif
@@ -1438,6 +1440,7 @@ void close_all() {
         }
         gsr_present_sharpens(0);
         free_sharpen();
+        screen_vk_close();
         fold_check_print();
         for (Frame &f : pr.frames) {
             free_buffer(&f.check_a, &f.check_a_memory);
@@ -1686,6 +1689,8 @@ extern "C" int port_vk_open(void *sdl_window) {
         std::fprintf(stderr, "[present] no pipeline for the sharpening: the PC renderer sharpens the pictures\n");
         free_sharpen();
     }
+    ScreenVkSetup screen_setup = {pr.get_instance_proc_addr, pr.instance, pr.gpu, pr.device, pr.pass, FRAMES};
+    screen_vk_open(screen_setup); // (logged: without it the picture is copied as before)
 #ifdef KF4_HAVE_PLAYER_UI
     UiVkSetup ui_setup = {pr.get_instance_proc_addr, pr.instance, pr.gpu, pr.device, pr.pass, FRAMES};
     if (!ui_vk_open(ui_setup)) { // (logged)
@@ -1864,11 +1869,15 @@ extern "C" int port_vk_present(const uint32_t *pixels, uint32_t width, uint32_t 
     // sharpening), this one when it was made at this size
     int x, y, w, h;
     port_video_fit(int(pr.extent.width), int(pr.extent.height), &x, &y, &w, &h);
+    // (a screen shader draws from the picture at its own size: the PC renderer need not scale it)
+    const int screen_shader = screen_vk_up() ? port_video_screen_shader() : PORT_SCREEN_OFF;
     {
         int scaling = port_video_scaling();
         float sharpen = port_video_sharpen();
 
-        if (scaling == PORT_SCALING_BEST || sharpen > 0) {
+        if (screen_shader != PORT_SCREEN_OFF) {
+            gsr_set_present_scale(0, 0, 0);
+        } else if (scaling == PORT_SCALING_BEST || sharpen > 0) {
             gsr_set_present_scale(w, h, sharpen);
         } else {
             gsr_set_present_scale(0, 0, 0);
@@ -1959,6 +1968,32 @@ extern "C" int port_vk_present(const uint32_t *pixels, uint32_t width, uint32_t 
     // place of the copy (one full window's write and read fewer than the PC renderer sharpening it into its own image)
     const bool sharpen_here = pictured && source == VkImage(scanout.scaled) && scanout.sharpen > 0 &&
                               scanout.scaled_view != 0 && pr.sharpen.pipeline != VK_NULL_HANDLE;
+    // The picture drawn by a screen shader (present_vk_screen.hpp) from the picture at its own size: not a picture
+    // the PC renderer scaled before the shader was chosen (that one is copied, as before)
+    ScreenVkDraw screen = {};
+    bool screen_here = pictured && screen_shader != PORT_SCREEN_OFF && have_scanout && !scaled &&
+                       source == VkImage(scanout.image) && scanout.image != scanout.scaled && scanout.image_view != 0;
+    if (screen_here) {
+        screen.shader = screen_shader;
+        screen.picture = VkImageView(scanout.image_view);
+        screen.grid = port_screen_grid(int(scanout.width), int(scanout.height), port_gs_native_scale_x(),
+                                       port_gs_native_scale(), h);
+        screen.x = x;
+        screen.y = y;
+        screen.w = w;
+        screen.h = h;
+        screen.mask = port_settings.crt_mask;
+        screen.curvature = port_settings.crt_curvature != 0;
+        screen.scanlines = float(port_settings.crt_scanlines) / 100.0f;
+        screen.brightness = float(port_settings.crt_brightness) / 100.0f;
+        // (the PC renderer's picture written before, read by the fragment shaders)
+        VkMemoryBarrier read = {VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+        read.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+        read.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        vk.vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 1, &read,
+                                0, nullptr, 0, nullptr);
+        screen_here = screen_vk_prepare(cmd, pr.frame, screen); // (false, logged once: copied instead)
+    }
     const bool inside = x >= 0 && y >= 0 && x + w <= int(pr.extent.width) && y + h <= int(pr.extent.height);
     bool pass_open = false;
     auto begin_pass = [&] {
@@ -1969,7 +2004,7 @@ extern "C" int port_vk_present(const uint32_t *pixels, uint32_t width, uint32_t 
         vk.vkCmdBeginRenderPass(cmd, &pass, VK_SUBPASS_CONTENTS_INLINE);
         pass_open = true;
     };
-    if (sharpen_here) {
+    if (screen_here || sharpen_here) {
         image_barrier(cmd, target.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                       VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
                       VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
@@ -1980,9 +2015,13 @@ extern "C" int port_vk_present(const uint32_t *pixels, uint32_t width, uint32_t 
         vk.vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 1, &read,
                                 0, nullptr, 0, nullptr);
         begin_pass();
-        draw_sharpened(cmd, pr.frame, VkImageView(scanout.scaled_view), x, y, w, h, scanout.sharpen);
+        if (screen_here) {
+            screen_vk_draw(cmd, pr.frame, screen, pr.extent.width, pr.extent.height);
+        } else {
+            draw_sharpened(cmd, pr.frame, VkImageView(scanout.scaled_view), x, y, w, h, scanout.sharpen);
+        }
         const bool readable = inside && pr.can_read;
-        const bool check = readable && fold_check_now(f, scanout, w, h);
+        const bool check = !screen_here && readable && fold_check_now(f, scanout, w, h);
         if ((fresh && readable) || check) {
             // (the flash recorder's ring: the picture as it is shown, sharpened, from the swapchain's image)
             vk.vkCmdEndRenderPass(cmd);
@@ -2013,7 +2052,7 @@ extern "C" int port_vk_present(const uint32_t *pixels, uint32_t width, uint32_t 
                           VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
                           VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
         } else if (fresh) {
-            flash_take(cmd, f, source, 0, 0, source_w, source_h, w, h); // (not sharpened: no other way)
+            flash_take(cmd, f, source, 0, 0, source_w, source_h, w, h); // (not sharpened or shaded: no other way)
         }
         own_timer_mark(cmd, f, 1);
     } else {

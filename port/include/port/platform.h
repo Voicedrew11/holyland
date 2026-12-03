@@ -156,6 +156,9 @@ typedef struct {
        WxH: dumps write the picture as a window of that size shows it */
     int present_scaling;
     float present_sharpen;
+    /* --screen-shader: the CRT shader this run draws with (port_video_screen_shader), whatever settings.json says
+       (-1: the settings') */
+    int screen_shader;
     int dump_present_width, dump_present_height;
     int frame_rate_forced;   /* --frame-rate: this run's, whatever settings.json says */
     /* --draw-distance (port_draw_distance(), port/include/port/host.h): how much further the game
@@ -626,6 +629,9 @@ int port_video_scaling(void);
    the best scaling (0 x 0: none) */
 void port_gs_present_scale(int width, int height, float sharpen);
 float port_video_sharpen(void);
+/* The screen shader the picture is drawn with: PORT_SCREEN_, port/include/port/screen_shader.h (the settings', or
+   --screen-shader) */
+int port_video_screen_shader(void);
 /* the refresh rate of the window's screen (Hz), 0 when not known (no window) */
 int port_video_refresh_rate(void);
 /* (the game's thread) the game's SDL_Window, NULL with none (headless, or before port_video_init) */

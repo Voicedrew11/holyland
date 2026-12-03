@@ -130,6 +130,9 @@
                          smaller, on linear light; present_scale.frag)
        --present-sharpen X
                          contrast-adaptive sharpening after the scaling, 0 (off) to 1
+       --screen-shader off|scanlines|crt|crt_curved|crt_hyllian
+                         the picture drawn like a CRT shows it (the Vulkan presenter's,
+                         port/platform/present_vk_screen.cpp), whatever settings.json says
        --dump-present WxH
                          --dump-frames writes the picture as a WxH window shows it with the best
                          scaling (and --present-sharpen)
@@ -228,6 +231,7 @@
 #include <string.h>
 
 #include "port/antialias.h"
+#include "port/screen_shader.h"
 #include "port/automap.h"
 #include "port/cinematic.h"
 #include "port/data_dir.h"
@@ -337,6 +341,7 @@ static void usage(const char *program) {
             "          [--teleport [VBLANK:]MAP[:PLACE]] [--renderer scene|pc|gs]\n"
             "          [--presenter vulkan|sdl] [--native-scale auto|1-4] [--native-widescreen] [--no-native-widescreen]\n"
             "          [--antialias off|fxaa|smaa|smaa_t2x] [--flicker-filter]\n"
+            "          [--screen-shader off|scanlines|crt|crt_curved|crt_hyllian]\n"
             "          [--native-lod scale|ps2|full] [--native-aniso 1|2|4|8|16]\n"
             "          [--native-2d smooth|ps2] [--font sharp|ps2]\n"
             "          [--glyphs auto|original|playstation|xbox|keyboard] [--scene-depth high|medium|low|unsettled]\n"
@@ -416,6 +421,7 @@ static void parse_options(int argc, char **argv) {
     port_options.flash_seconds = 2; /* the flash recorder (F8): on */
     port_options.flash_height = 540;
     port_options.present_scaling = -1;
+    port_options.screen_shader = -1;
     port_options.present_sharpen = -1;
     port_options.antialias = PORT_AA_OFF;
     port_options.native_lod = 1; /* GSN_LOD_SCALE */
@@ -621,6 +627,12 @@ static void parse_options(int argc, char **argv) {
                                                                           : -2;
             if (port_options.present_scaling == -2) {
                 fprintf(stderr, "--present-scaling wants sharp, smooth or best, not %s\n", value);
+                exit(2);
+            }
+        } else if (strcmp(option, "--screen-shader") == 0) {
+            port_options.screen_shader = port_screen_shader_from_name(value);
+            if (port_options.screen_shader < 0) {
+                fprintf(stderr, "--screen-shader wants off, scanlines, crt, crt_curved or crt_hyllian, not %s\n", value);
                 exit(2);
             }
         } else if (strcmp(option, "--present-sharpen") == 0) {
