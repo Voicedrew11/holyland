@@ -2,6 +2,7 @@
 // says what it is). Before it, the including shader declares `pic` (a picture between's Picture), `mesh` (the arena:
 // four qwords a vertex) and the record's struct (ripple_draw.h). The places in VU0's arithmetic (as ripple.cpp's), S and
 // T in the game's floats (its threads round toward zero, as the EE's FPU; to nearest with --fpu-round nearest).
+#include "vu_exact.h"
 Draw d;
 
 // FTOI: toward zero, kept within what an int holds
@@ -16,16 +17,16 @@ float toward_zero(float r) {
 
 // a * b, rounded toward zero: the GPU's product, less a unit where it is past the exact one
 float vu_mul(float a, float b) {
-    precise float r = a * b;
-    precise float e = fma(a, b, -r);
+    VU_PRECISE float r = VU_HIDE(a * b);
+    VU_PRECISE float e = VU_HIDE(fma(a, b, -r));
     return e != 0.0 && (e < 0.0) != (r < 0.0) ? toward_zero(r) : r;
 }
 
 // a + b, rounded toward zero (the sum's error by Knuth's two-sum)
 float vu_add(float a, float b) {
-    precise float s = a + b;
-    precise float bb = s - a;
-    precise float e = (a - (s - bb)) + (b - bb);
+    VU_PRECISE float s = VU_HIDE(a + b);
+    VU_PRECISE float bb = VU_HIDE(s - a);
+    VU_PRECISE float e = VU_HIDE(VU_HIDE(a - VU_HIDE(s - bb)) + VU_HIDE(b - bb));
     return e != 0.0 && (e < 0.0) != (s < 0.0) ? toward_zero(s) : s;
 }
 
@@ -52,8 +53,8 @@ float vu_recip(float w) {
         return uintBitsToFloat((floatBitsToUint(w) & 0x80000000u) | 0x7FFFFFFFu);
     }
     float aw = abs(w);
-    precise float r = 1.0 / aw;
-    precise float e = fma(-aw, r, 1.0);
+    VU_PRECISE float r = VU_HIDE(1.0 / aw);
+    VU_PRECISE float e = VU_HIDE(fma(-aw, r, 1.0));
     r = fma(r, e, r);
     for (int i = 0; i < 2; i++) {
         float up = uintBitsToFloat(floatBitsToUint(r) + 1u);
@@ -99,10 +100,10 @@ float game_float(int n) {
 // n / b, y the float nearest 1 / b: the nearest quotient (Markstein: the residual by a fused multiply-add, then one
 // step), then toward zero where it went past (its residual's sign)
 float game_div(float n, float b, float y) {
-    precise float q = n * y;
-    precise float r = fma(-q, b, n);
-    precise float s = fma(r, y, q);
-    precise float e = fma(-s, b, n);
+    VU_PRECISE float q = VU_HIDE(n * y);
+    VU_PRECISE float r = VU_HIDE(fma(-q, b, n));
+    VU_PRECISE float s = VU_HIDE(fma(r, y, q));
+    VU_PRECISE float e = VU_HIDE(fma(-s, b, n));
     return !nearest() && e != 0.0 && (e < 0.0) != (s < 0.0) ? toward_zero(s) : s;
 }
 
@@ -124,18 +125,18 @@ float sine(int x, int z) {
 // The place the vertex's S and T are made from: (x, y + sine * 5, z) (the game's floats: the product rounded, then the
 // sum)
 Place lifted_place(ivec4 P) {
-    precise float lift_n = sine(P.x, P.z) * 5.0;
+    VU_PRECISE float lift_n = VU_HIDE(sine(P.x, P.z) * 5.0);
     float lift = nearest() ? lift_n : vu_mul(sine(P.x, P.z), 5.0);
-    precise float y_n = float(P.y) + lift;
+    VU_PRECISE float y_n = VU_HIDE(float(P.y) + lift);
     float y = nearest() ? y_n : vu_add(float(P.y), lift);
     return vu_place(vec4(float(P.x), y, float(P.z), 1.0));
 }
 
 // n / (dh + dl), the float nearest it: the GPU's quotient, less its remainder's share
 float div_nearest(float n, float dh, float dl) {
-    precise float r = n / dh;
+    VU_PRECISE float r = VU_HIDE(n / dh);
     for (int i = 0; i < 2; i++) {
-        precise float e = fma(-r, dh, n) - r * dl;
+        VU_PRECISE float e = VU_HIDE(VU_HIDE(fma(-r, dh, n)) - VU_HIDE(r * dl));
         r = r + e / dh;
     }
     return r;
@@ -143,8 +144,8 @@ float div_nearest(float n, float dh, float dl) {
 
 // (X - cx) / (q sx): a place in the view across, from the screen's
 float view_place(float n, float q, float s) {
-    precise float dh = q * s;
-    precise float dl = fma(q, s, -dh);
+    VU_PRECISE float dh = VU_HIDE(q * s);
+    VU_PRECISE float dl = VU_HIDE(fma(q, s, -dh));
     return div_nearest(n, dh, dl);
 }
 

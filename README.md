@@ -40,3 +40,13 @@ There are known issues with z-fighting. The reason we haven't addressed it is be
 ## Requirements
 
 A dump of the North American PlayStation 2 release (`SLUS-20318`) in `.iso` or `.chd` format.
+
+Windows (x64), Linux (x86-64, glibc 2.35 or newer) or macOS 13 or newer on Apple Silicon. A Vulkan GPU.
+
+## macOS
+
+Download `Holyland-<version>-macos-arm64.zip` from the [releases](https://github.com/Voicedrew11/holyland/releases/latest), unzip it and move `Holyland.app` into Applications.
+
+- The app is not notarized by Apple, so the first time you open it macOS refuses. Open **System Settings > Privacy & Security**, scroll down and click **Open Anyway** next to Holyland. You only do this once.
+- The first start builds the game on your Mac (a few minutes, once per version) and needs Apple's Command Line Tools. If they are missing, Holyland asks macOS to install them: accept, wait for the install to finish, then press Try again.
+- Saves and settings are in `~/Library/Application Support/Holyland`.

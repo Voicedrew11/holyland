@@ -13,6 +13,10 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#elif defined(__APPLE__)
+#include <dlfcn.h>
+#include <mach-o/dyld.h>
+#include <mach-o/loader.h>
 #else
 #include <link.h>
 #endif
@@ -62,6 +66,39 @@ static void find_sections(void) {
         add_region(start, start + size);
     }
 }
+#elif defined(__APPLE__)
+/* macOS: an image's segments, from its Mach-O header, as Linux lists its PT_LOADs; not __PAGEZERO (4 GiB of
+   nothing) nor __LINKEDIT (the loader's tables). The header is the start of __TEXT, so the slide (ASLR's) is where
+   the header is less where __TEXT asked to be. */
+static void add_image_segments(const struct mach_header_64 *mh) {
+    const struct load_command *lc = (const struct load_command *)(mh + 1);
+    intptr_t slide = 0;
+    uint32_t i;
+
+    for (i = 0; i < mh->ncmds; i++, lc = (const struct load_command *)((const char *)lc + lc->cmdsize)) {
+        const struct segment_command_64 *seg = (const struct segment_command_64 *)lc;
+
+        if (lc->cmd == LC_SEGMENT_64 && strcmp(seg->segname, "__TEXT") == 0) {
+            slide = (intptr_t)((uintptr_t)mh - (uintptr_t)seg->vmaddr);
+        }
+    }
+    lc = (const struct load_command *)(mh + 1);
+    for (i = 0; i < mh->ncmds; i++, lc = (const struct load_command *)((const char *)lc + lc->cmdsize)) {
+        const struct segment_command_64 *seg = (const struct segment_command_64 *)lc;
+
+        if (lc->cmd != LC_SEGMENT_64 || seg->vmsize == 0 || strcmp(seg->segname, "__PAGEZERO") == 0 ||
+            strcmp(seg->segname, "__LINKEDIT") == 0) {
+            continue;
+        }
+        add_region((uintptr_t)(seg->vmaddr + slide), (uintptr_t)(seg->vmaddr + slide + seg->vmsize));
+    }
+}
+
+static void find_sections(void) {
+    extern const struct mach_header_64 _mh_execute_header;
+
+    add_image_segments(&_mh_execute_header);
+}
 #else
 static int add_program_segments(struct dl_phdr_info *info, size_t size, void *data) {
     int i;
@@ -106,6 +143,14 @@ void port_address_add_module(const void *inside) {
         uintptr_t start = (uintptr_t)image + section->VirtualAddress;
 
         add_region(start, start + section->Misc.VirtualSize);
+    }
+}
+#elif defined(__APPLE__)
+void port_address_add_module(const void *inside) {
+    Dl_info info;
+
+    if (dladdr(inside, &info) && info.dli_fbase != NULL) {
+        add_image_segments((const struct mach_header_64 *)info.dli_fbase);
     }
 }
 #else

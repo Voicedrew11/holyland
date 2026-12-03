@@ -84,6 +84,7 @@ static Picture queue[PICTURES];
 static int queue_first, queue_count;
 static uint64_t newest_in;    /* 1 + the newest vblank a picture was handed over for (0: none yet) */
 static int last_fresh;        /* the window's last present at a vblank had a new picture */
+static uint64_t last_fresh_vblank; /* the vblank whose present last had a new picture */
 static uint64_t presented_vblank; /* the last vblank port_video_present ran at */
 static int presenter = PORT_PRESENTER_SDL;
 
@@ -1071,6 +1072,19 @@ static int between_on(void);
 static int thread_shows(void);
 #endif
 
+#ifdef KF4_HAVE_SDL
+static int wait_two(void) {
+    static int on = -1;
+
+    if (on < 0) {
+        const char *v = getenv("KF4_PRESENT_WAIT_TWO");
+
+        on = v == NULL || atoi(v) != 0;
+    }
+    return on;
+}
+#endif
+
 void port_video_present(void) {
 #ifdef KF4_HAVE_SDL
     int fresh, due, image = 0;
@@ -1115,7 +1129,12 @@ void port_video_present(void) {
     UNLOCK();
     due = port_options.fast || !times_set || port_interp_vblank_due(tag);
     tag = 0;
-    if (!port_options.fast && last_fresh && times_set && due) {
+    /* Pictures are coming where one came at either of the last two vblanks: at 30 game frames a second every other
+       vblank has none, and its present (the last one alone) left the next vblank's picture, coming a few milliseconds
+       after it began, to the vblank after: the frames shown 1 and 3 vblanks apart, every other one a vblank late (an
+       M1, 2026-12-02: 217 of 467). Developers' KF4_PRESENT_WAIT_TWO=0: the last present alone, as before. */
+    if (!port_options.fast && times_set && due &&
+        (last_fresh || (wait_two() && last_fresh_vblank > 0 && times_newest - last_fresh_vblank <= 2))) {
         double until = port_wall_seconds() + 0.5 * port_vblank_wall_seconds();
 
         while (__atomic_load_n(&newest_in, __ATOMIC_ACQUIRE) <= times_newest && port_wall_seconds() < until) {
@@ -1129,6 +1148,9 @@ void port_video_present(void) {
            vblank after each such one did not wait for its picture, and while the pictures came just after their
            vblanks began, a second in every ten or so at 1.5x, each was left out for the next: 45 a second, 2026-11-23) */
         last_fresh = fresh;
+        if (fresh) {
+            last_fresh_vblank = times_newest;
+        }
     }
     LOCK();
     presented_vblank = times_newest;
@@ -1150,7 +1172,29 @@ void port_video_present(void) {
         PRESENT_UNLOCK();
         return;
     }
-    draw_window(fresh, image, tag, 1);
+    {
+        /* (developers', KF4_PRESENT_TIME_LOG=FILE) each vblank's present on the game's thread: its wall time, the vblank,
+           whether it had a new picture, and how long the window's draw and present took (the swapchain's image
+           acquired, the queue's submit and vkQueuePresentKHR): where the screen's own vsync holds the game's thread */
+        static FILE *time_log;
+        static int time_log_read;
+        double t0 = 0;
+
+        if (!time_log_read) {
+            const char *path = getenv("KF4_PRESENT_TIME_LOG");
+
+            time_log_read = 1;
+            time_log = path != NULL && *path ? fopen(path, "w") : NULL;
+        }
+        if (time_log != NULL) {
+            t0 = port_wall_seconds();
+        }
+        draw_window(fresh, image, tag, 1);
+        if (time_log != NULL) {
+            fprintf(time_log, "%.6f %llu %d %.3f\n", t0, (unsigned long long)presented_vblank, fresh,
+                    (port_wall_seconds() - t0) * 1e3);
+        }
+    }
     PRESENT_UNLOCK();
 #endif
 }

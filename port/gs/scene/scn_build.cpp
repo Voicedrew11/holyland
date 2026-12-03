@@ -36,6 +36,7 @@
 #include "scn_vram_diag.h"
 
 extern "C" {
+double port_wall_seconds(void); // (port/include/port/platform.h: log_scene's times)
 #include "gsn.h"
 #include "gsn_vram.h"
 #include "port/render.h"
@@ -2147,6 +2148,7 @@ private:
             device_.flush_frame();
         }
         counts_.scenes++;
+        log_scene();
         if (keeping_stretches() || hold) {
             // (the stretch: the scenes closed since the last vblank, a frame's when frame_interp.c takes it)
             auto closed = std::make_shared<Scene>(std::move(scene_));
@@ -2163,6 +2165,37 @@ private:
             scene_.clear();
         }
         clut_at_ = no_clut;
+    }
+
+    // (developers', KF4_SCN_SCENE_LOG=FILE) A line a scene closed: its wall time (port_wall_seconds, as the budget's log,
+    // KF4_SCN_BUDGET_LOG, times its GPU work), its vblank, passes, draws and ops, and what the scene did since the last:
+    // primitives, draw calls, placed vertices, textures decoded, uploads into targets, the texture store's uploads (and
+    // bytes), decodes and CLUT loads. To find what a scene that costs the GPU more than its neighbours has more of.
+    void log_scene() {
+        static FILE *log = [] {
+            const char *path = getenv("KF4_SCN_SCENE_LOG");
+            FILE *f = path && *path ? fopen(path, "w") : nullptr;
+            if (f) {
+                fprintf(f, "# wall vblank passes draws ops primitives draw_calls placed_vertices textures_decoded "
+                           "uploads_into_targets store_uploads store_upload_bytes store_decodes clut_loads\n");
+            }
+            return f;
+        }();
+        if (!log) {
+            return;
+        }
+        const Drawer::Counts &d = drawer_.counts();
+        const TextureStoreCounts t = store_.counts();
+        const uint64_t now[9] = {counts_.primitives, d.draw_calls, d.placed_vertices, counts_.textures_uploaded,
+                                 counts_.uploads_into_targets, t.uploads, t.upload_bytes, t.decodes, t.clut_loads};
+        static uint64_t last[9] = {};
+        fprintf(log, "%.6f %llu %zu %zu %zu", port_wall_seconds(), (unsigned long long)vblank_, scene_.passes.size(),
+                scene_.draws.size(), scene_.ops.size());
+        for (int i = 0; i < 9; i++) {
+            fprintf(log, " %llu", (unsigned long long)(now[i] - last[i]));
+            last[i] = now[i];
+        }
+        fputc('\n', log);
     }
 
     // (developers', KF4_SCN_DUMP_AT=VBLANK) The scene closed at or after VBLANK, and the two after it, step by step on

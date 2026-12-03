@@ -300,6 +300,34 @@ void spike_recovers() {
     }
 }
 
+// Once a vblank's own picture between is left out, the scene after the one closed alone there (scene_left) is timed
+// whole, with no picture between before it that the GPU began it alongside (an M1's poison pond: 6 ms after a picture
+// between, 11 after a scene). Its time is not added to the scene's: the room a picture between leaves for it
+// (deadline_s) stays what it was, so that the pictures between are predicted on time again as before.
+void scenes_apart() {
+    const double v = 1001.0 / 60000.0;
+    PictureBudget b;
+    for (int i = 0; i < 40; i++) {
+        b.made(PictureKind::between_own, 0.001, 0.008);
+        b.made(PictureKind::scene, 0, 0.006);
+        b.made(PictureKind::frame, 0.0005, 0.002);
+    }
+    const double before = b.deadline_s(10.0, 0, v, true);
+    for (int i = 0; i < 40; i++) {
+        b.made(PictureKind::scene_left, 0, 0.0006);
+        b.made(PictureKind::scene, 0, 0.011); // (after scene_left: timed whole, not added)
+        b.made(PictureKind::frame, 0.0005, 0.002);
+    }
+    CHECK(near(b.deadline_s(10.0, 0, v, true), before));
+    CHECK(near(b.gpu_s(PictureKind::scene), 0.006 * PictureBudget::MARGIN));
+    // (after a picture between again: added)
+    b.made(PictureKind::between_own, 0.001, 0.008);
+    for (int i = 0; i < 40; i++) {
+        b.made(PictureKind::scene, 0, 0.007);
+    }
+    CHECK(near(b.gpu_s(PictureKind::scene), 0.007 * PictureBudget::MARGIN));
+}
+
 } // namespace
 
 int main() {
@@ -310,6 +338,7 @@ int main() {
     spike_recovers();
     own_recovery_limits();
     packet_delay_recovers();
+    scenes_apart();
     if (failures) {
         std::printf("%d failures\n", failures);
         return 1;

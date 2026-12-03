@@ -10,6 +10,7 @@
    - Windows: the kernel's (D3DKMTWaitForVerticalBlankEvent, waited for by a thread of its own), on the screen whose
      current mode is the window's screen's (its size and rate, else its rate alone); else the desktop compositor's
      (DwmGetCompositionTimingInfo), which keeps to the main screen's and goes stale in exclusive fullscreen;
+   - macOS: the display's own (a CoreVideo display link on the screen showing the window, its refresh's host time);
    - elsewhere, or without libdrm: none.
 
    port/platform/screen_vblank.c. Any thread. */

@@ -1,9 +1,11 @@
 # Previews and the packages' checks (docs/port/LAUNCHER.md). A release (vMAJOR.MINOR.PATCH) is no longer made here:
 # tools/release_local.sh builds it on the owner's computer and opens the draft, so pushing a v tag starts nothing.
-# A preview (tools/prerelease.sh, "Previews") builds the Linux AppImage, the Windows zip and installer into the rolling,
-# password-protected `preview` prerelease. Each job also builds the game from the package exactly as a player's launcher
-# does (--build-only: the shipped tools, the read-only source, no git), so a release that cannot build is
-# never made.
+# The macOS app's zip is the exception: only a Mac makes it, so tools/release_local.sh asks this workflow for it (the
+# `version` input: the macOS job alone, as that release) and puts it with the rest before SHA256SUMS is signed.
+# A preview (tools/prerelease.sh, "Previews") builds the Linux AppImage, the Windows zip and installer, and the macOS
+# app's zip into the rolling, password-protected `preview` prerelease. Each job also builds the game from the package
+# exactly as a player's launcher does (--build-only: the shipped tools, the read-only source, no git), so a release
+# that cannot build is never made.
 #
 # Its caches (the Linux tools, the Windows downloads) are saved only on main: a cache saved by a tag's run is seen by
 # that tag alone, and every preview is a new tag, so none was ever used. A push to main that changes what the tools
@@ -25,6 +27,10 @@ on:
       - packaging/windows/toolchain.sh
   workflow_dispatch:
     inputs:
+      version:
+        description: 'The macOS zip alone, as release X.Y.Z (tools/release_local.sh); empty for every package'
+        type: string
+        default: ''
       preview:
         description: 'Publish the build as the rolling "preview" prerelease (tools/prerelease.sh)'
         type: boolean
@@ -37,6 +43,7 @@ jobs:
   linux:
     # the oldest Linux a release supports: SDL3 is built here (packaging/linux/build-sdl3.sh)
     runs-on: ubuntu-22.04
+    if: inputs.version == ''
     env:
       APPIMAGE_EXTRACT_AND_RUN: 1 # (appimagetool and the AppImage itself, without FUSE)
     steps:
@@ -90,6 +97,7 @@ jobs:
 
   windows:
     runs-on: windows-latest
+    if: inputs.version == ''
     defaults:
       run:
         shell: bash
@@ -135,6 +143,44 @@ jobs:
             dist/*.zip
             dist/*-setup.exe
 
+  # Apple Silicon's app (packaging/macos/build-macos.sh, docs/port/MACOS.md): its tools are downloaded and SDL3 built
+  # each time (a few minutes; no cache), and a player's build made from the zip as the app's launcher makes it.
+  macos:
+    runs-on: macos-15
+    env:
+      HOLYLAND_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Check out the submodules and what paraLLEl-GS needs
+        run: |
+          git submodule update --init --depth 1
+          git -C third_party/parallel-gs submodule update --init Granite
+          git -C third_party/parallel-gs/Granite submodule update --init third_party/volk third_party/khronos/vulkan-headers
+      - name: glslang (the macOS shaders are made here, not on the player's Mac)
+        run: brew install glslang
+      - name: The version
+        run: bash tools/version.sh
+      - name: The app's zip
+        run: packaging/macos/build-macos.sh
+      - name: A player's build from it
+        run: |
+          ditto -x -k dist/*-macos-arm64.zip "$RUNNER_TEMP/apps"
+          app="$(ls -d "$RUNNER_TEMP"/apps/*.app)"
+          codesign --verify --deep --strict "$app"
+          KF4_DATA_DIR="$RUNNER_TEMP/player" "$app/Contents/MacOS/holyland" --build-only ||
+              { tail -n 60 "$RUNNER_TEMP/player/build.log"; exit 1; }
+          kf4="$(ls "$RUNNER_TEMP"/player/builds/*/kf4)"
+          ls "$(dirname "$kf4")/libSDL3.0.dylib" "$(dirname "$kf4")/libMoltenVK.dylib"
+          # nothing from the runner's Homebrew: a player has none
+          ! otool -L "$kf4" | grep -E '/opt/homebrew|/usr/local'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*-macos-arm64.zip
+
   # A player's install and update on Windows (packaging/windows/update_test.sh): the zip unpacked, and the last
   # published release's installer updated by this one's as the launcher runs it, each install checked file by file
   # against its manifest, then built. A Windows player's update from 0.1.3 to 0.1.4 left cmake.exe missing.
@@ -171,8 +217,8 @@ jobs:
   # announces it, and `preview` is no version (tools/version.sh reads vMAJOR.MINOR.PATCH alone).
   # preview-cleanup.yml deletes it when a release is published.
   preview:
-    needs: [linux, windows]
-    if: startsWith(github.ref, 'refs/tags/preview-') || (github.event_name == 'workflow_dispatch' && inputs.preview)
+    needs: [linux, windows, macos]
+    if: startsWith(github.ref, 'refs/tags/preview-') || (github.event_name == 'workflow_dispatch' && inputs.preview && inputs.version == '')
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -192,14 +238,16 @@ jobs:
           command -v 7z >/dev/null || { sudo apt-get update && sudo apt-get install -y p7zip-full; }
           . packaging/package.env
           sha="${GITHUB_SHA::9}"
-          mkdir -p out stage/linux stage/setup stage/win
+          mkdir -p out stage/linux stage/setup stage/win stage/mac
           cp dist/*.AppImage "stage/linux/$NAME-preview-$sha-x86_64.AppImage"
           chmod +x stage/linux/*.AppImage
           cp dist/*setup.exe "stage/setup/$NAME-preview-$sha-win-x64-setup.exe"
           unzip -q dist/*-win-x64.zip -d stage/win
+          cp dist/*-macos-arm64.zip "stage/mac/$NAME-preview-$sha-macos-arm64.zip"
           # the AppImage and the installer are compressed already: stored, not squeezed again
           (cd stage/linux && 7z a -tzip -mx=0 -mem=AES256 "-p$PREVIEW_PASSWORD" "../../out/$NAME-preview-linux-x86_64.zip" . >/dev/null)
           (cd stage/setup && 7z a -tzip -mx=0 -mem=AES256 "-p$PREVIEW_PASSWORD" "../../out/$NAME-preview-win-x64-setup.zip" . >/dev/null)
+          (cd stage/mac && 7z a -tzip -mx=0 -mem=AES256 "-p$PREVIEW_PASSWORD" "../../out/$NAME-preview-macos-arm64.zip" . >/dev/null)
           (cd stage/win && 7z a -tzip -mx=5 -mmt=on -mem=AES256 "-p$PREVIEW_PASSWORD" "../../out/$NAME-preview-win-x64.zip" . >/dev/null)
           for f in out/*.zip; do 7z t "-p$PREVIEW_PASSWORD" "$f" >/dev/null; done
           ls -la out
@@ -209,7 +257,9 @@ jobs:
           cat > notes.md <<'NOTES'
           **Preview builds are password protected.** Join the [Verdite Project Discord](https://discord.gg/R4EKCs8RWH) for access.
 
-          **Always back up your saves before installing a preview build!** They are in `%APPDATA%\holyland\saves` on Windows and `~/.local/share/holyland/saves` on Linux (quick saves beside them, in `quicksaves`).
+          **Always back up your saves before installing a preview build!** They are in `%APPDATA%\holyland\saves` on Windows, `~/.local/share/holyland/saves` on Linux and `~/Library/Application Support/Holyland/saves` on macOS (quick saves beside them, in `quicksaves`).
+
+          On macOS (Apple Silicon) the app is not notarized: the first time, open it, then allow it in System Settings > Privacy & Security > Open Anyway.
 
           The first start asks for your King's Field IV disc (the USA release, SLUS-20318) and builds the game on your computer, which takes a few minutes and happens once.
           NOTES

@@ -1,6 +1,7 @@
 // VU1's program 0x280 on the GPU, shared (vu1_280_draw.h): its arithmetic and maths. Before it, the including shader
 // declares `pic` (a picture between's Picture), `mesh` (the arena: eight qwords a vertex) and the record's struct.
 // The steps are VU1's: port/platform/vu1_hle_280.c is the specification.
+#include "vu_exact.h"
 #ifndef ND_D_DIRECT // (scn_place_*.comp: d the record in its buffer, read where used, not a copy)
 Draw d;
 #endif
@@ -17,15 +18,15 @@ float toward_zero(float r) {
 }
 
 float vu_mul(float a, float b) {
-    precise float r = a * b;
-    precise float e = fma(a, b, -r);
+    VU_PRECISE float r = VU_HIDE(a * b);
+    VU_PRECISE float e = VU_HIDE(fma(a, b, -r));
     return e != 0.0 && (e < 0.0) != (r < 0.0) ? toward_zero(r) : r;
 }
 
 float vu_add(float a, float b) {
-    precise float s = a + b;
-    precise float bb = s - a;
-    precise float e = (a - (s - bb)) + (b - bb);
+    VU_PRECISE float s = VU_HIDE(a + b);
+    VU_PRECISE float bb = VU_HIDE(s - a);
+    VU_PRECISE float e = VU_HIDE(VU_HIDE(a - VU_HIDE(s - bb)) + VU_HIDE(b - bb));
     return e != 0.0 && (e < 0.0) != (s < 0.0) ? toward_zero(s) : s;
 }
 
@@ -56,8 +57,8 @@ float vu_recip(float w) {
         return uintBitsToFloat((floatBitsToUint(w) & 0x80000000u) | 0x7FFFFFFFu);
     }
     float aw = abs(w);
-    precise float r = 1.0 / aw;
-    precise float e = fma(-aw, r, 1.0);
+    VU_PRECISE float r = VU_HIDE(1.0 / aw);
+    VU_PRECISE float e = VU_HIDE(fma(-aw, r, 1.0));
     r = fma(r, e, r);
     for (int i = 0; i < 2; i++) {
         float up = uintBitsToFloat(floatBitsToUint(r) + 1u);
@@ -78,9 +79,9 @@ vec4 qf(uint slot, uint i) {
 // ---- Pictures between (moved, for a vertex of set s) ----
 // n / (dh + dl), the float nearest it
 float div_nearest(float n, float dh, float dl) {
-    precise float r = n / dh;
+    VU_PRECISE float r = VU_HIDE(n / dh);
     for (int i = 0; i < 2; i++) {
-        precise float e = fma(-r, dh, n) - r * dl;
+        VU_PRECISE float e = VU_HIDE(VU_HIDE(fma(-r, dh, n)) - VU_HIDE(r * dl));
         r = r + e / dh;
     }
     return r;
@@ -88,8 +89,8 @@ float div_nearest(float n, float dh, float dl) {
 
 // (X - cx) / (q sx): a place in the view across, from the screen's
 float view_place(float n, float q, float s) {
-    precise float dh = q * s;
-    precise float dl = fma(q, s, -dh);
+    VU_PRECISE float dh = VU_HIDE(q * s);
+    VU_PRECISE float dl = VU_HIDE(fma(q, s, -dh));
     return div_nearest(n, dh, dl);
 }
 

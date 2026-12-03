@@ -137,6 +137,17 @@ layout(location = 4) flat in uint v_record_at;
 uint pcr_record_at = 0u;
 void pcr_take_record() {}
 #define pc u_records.r[pcr_record_at]
+#ifdef PCR_MOLTENVK
+// (macOS: each pixel its own record, no loop. Apple's GPUs load a field a pixel as cheaply, and the loop round the
+// whole shader cost its registers: Metal's compiler kept 180 values in copies across it, the shader ran a sixth of the
+// simdgroups it could at once, and the scene's world was the GPU's largest cost, 2026-12-02. The texture table's index
+// is then nonuniformEXT: pcr_prim.h's PCR_TABLE_AT.)
+#define PCR_EACH_RECORD(body) \
+    { \
+        pcr_record_at = v_record_at; \
+        body; \
+    }
+#else
 #define PCR_EACH_RECORD(body) \
     { \
         uint pcr_mine_ = v_record_at; \
@@ -149,6 +160,7 @@ void pcr_take_record() {}
             } \
         } \
     }
+#endif
 #else
 layout(location = 4) flat in uvec4 v_record[6];
 PcrRecord pcr_record;
