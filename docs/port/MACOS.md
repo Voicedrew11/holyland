@@ -133,17 +133,17 @@ update itself (no `.app` is packaged). It builds, and its tests pass; its build 
   FIFO): the sound and the pictures right, the setup, the settings and the hands saved, 30 to 60 pictures a second
   and never under 30, with a few hitches of 80-180 ms as the first start made its pipelines.
 - Speed: measured on an M1 ("Speed on the Mac"); the next steps under "Next: speed on the Mac".
-- The first start makes its pipelines without a seed: `port/gs/pc/pipeline_seed.bin` is of the committed shaders,
-  and macOS's differ (PCR_MOLTENVK), so they are made before and during play the first time (MoltenVK compiles them
-  to Metal then) and kept in the data folder after.
+- The first start compiles every pipeline for Metal before play ("Building shaders": about 50 s on the M1 the first
+  time, 2-10 s on later starts from the cache in the data folder and the system's Metal cache). A pipeline seed would
+  not shorten it: `port/gs/pc/pipeline_seed.bin` lists the PC renderer's pipelines, the scene renderer lists its own
+  (7,710), and the time is Metal compiling them. Shipping compiled Metal archives (tied to the GPU and the macOS
+  version) is the only way to shorten it, and not worth it yet.
 - Packaging (an `.app`, MoltenVK beside the game, signing and notarizing) and a release's macOS tools for the
   launcher.
 - Mods: plugins load (`dlopen`), but hooks are x86-64 only (`port/platform/mod_hooks.c` writes an x86 jump over the
   `-fpatchable-function-entry` pad, which only x86-64 builds get): on arm64 a hook is refused. An AArch64 jump
   (`ldr x16, #8; br x16` and the address: 16 bytes, the pad's size) would do, with `pthread_jit_write_protect_np` or
   the program's text made writable, as macOS's hardened code allows.
-- Update notices and mods site links use `https_linux.cpp`, which loads `libcurl.so.4`: macOS's is
-  `/usr/lib/libcurl.4.dylib`, so they fail quietly there.
 
 ## Speed on the Mac (an M1, 2026-12-02)
 
@@ -184,21 +184,16 @@ pass there (MoltenVK's timestamps on Apple GPUs are taken at pass boundaries onl
 
 ## Next: speed on the Mac
 
-1. **The scene's GPU cost** (about 8 ms on the M1 since `VU_HIDE` and the records without the loop; heavy places
-   12-15 before them, so still 30 in the heaviest). Pixel work is now the most of it
-   (about 8 ms), over about 18 Metal render passes a picture: each pass on a tile-based GPU loads and stores its
-   targets. Fewer passes, and a GPU frame capture in Xcode for which draws and passes cost most.
+1. **The scene's GPU cost** (about 6-8 ms on the M1 since `VU_HIDE` and the records without the loop; 11-14 in the
+   heaviest views). The main pass's pixel shader is the most of it (about 4 ms, 24% occupancy, 7,645 instructions),
+   from an Xcode GPU capture: launch `kf4` from Xcode (Debug > Debug Executable, Metal API Validation off).
 2. **Cheaper pictures between on slow GPUs**: drawn from the last picture (moved by the camera) rather than the whole
    scene again; the way to 60 and above on an M1 or a phone.
-3. **A pipeline seed for macOS's shaders.** `port/gs/pc/pipeline_seed.bin` is of the committed SPIR-V; macOS's
-   (PCR_MOLTENVK) differ, so its first start makes pipelines in play (80-180 ms hitches, and 5-7 ms stalls seen
-   still). Make a seed on a Mac (`tools/pipeline_seed.py`) and carry it for macOS builds, or move `trace()`'s
-   workaround into the committed shaders so one seed serves all.
-4. **120 Hz Macs (ProMotion)**: at the screen's rate above 60 the pictures are timed by the screen's refresh clock,
+3. **120 Hz Macs (ProMotion)**: at the screen's rate above 60 the pictures are timed by the screen's refresh clock,
    which on macOS is fed by a CoreVideo display link (`port/platform/screen_vblank.c`, since 2026-12-03: on the M1's
    60 Hz panel it locks at 60.0001 Hz). Not tried on a 120 Hz screen yet. (`--frame-rate unlocked` is not broken, as
    an earlier note here said: its "frame rate 7672" in `--stats` is the candidates it asks for, by design, of which
    the renderer draws what it can; macOS offers no mailbox present mode, so on a 60 Hz screen it shows what Monitor
    does.)
-5. **VU1's fast paths on arm64 (small).** VU1 spent 0.44 s of a 2,500-frame walk at the player's settings: worth it
+4. **VU1's fast paths on arm64 (small).** VU1 spent 0.44 s of a 2,500-frame walk at the player's settings: worth it
    only if the CPU becomes the bound. `VU_DAZ` is 0 on arm64; FPSR's sticky flags could stand in for MXCSR's.
