@@ -11,7 +11,7 @@
                     "native_scale": "auto", "native_widescreen": true, "antialias": "off", "native_lod": "scale",
                     "native_aniso": 1, "native_2d": "smooth", "font": "ps2", "glyphs": "auto",
                     "native_layer_z": "tolerant", "native_draw": "on", "native_sky": "ps2",
-                    "reflection_clip": true,
+                    "reflection_clip": true, "arachnophobia": false,
                     "presenter": "vulkan", "scene_depth": "high"},
        "audio":    {"volume": 100, "mute": false},
        "controls": {"mouse_sensitivity": 1.0, "invert_y": false,
@@ -529,6 +529,7 @@ void port_settings_load(void) {
         }
     }
     s->reflection_clip = read_bool(display, "reflection_clip", s->reflection_clip);
+    s->arachnophobia = read_bool(display, "arachnophobia", s->arachnophobia);
     {
         const char *presenter = read_string(display, "presenter");
 
@@ -677,6 +678,9 @@ void port_settings_load(void) {
     }
     if (!port_options.reflection_clip_forced) {
         port_options.reflection_clip = s->reflection_clip;
+    }
+    if (!port_options.arachnophobia_forced) {
+        port_options.arachnophobia = s->arachnophobia;
     }
     if (!port_options.presenter_forced) {
         port_options.presenter = s->presenter;
@@ -829,6 +833,7 @@ void port_settings_save(void) {
     put(display, "native_draw", cJSON_CreateString(s->native_draw ? "on" : "off"));
     put(display, "native_sky", cJSON_CreateString(s->native_sky == PORT_SKY_PS2 ? "ps2" : "modern"));
     put(display, "reflection_clip", cJSON_CreateBool(s->reflection_clip));
+    put(display, "arachnophobia", cJSON_CreateBool(s->arachnophobia));
     put(display, "presenter", cJSON_CreateString(s->presenter == PORT_PRESENTER_VULKAN ? "vulkan" : "sdl"));
     put(display, "scene_depth", cJSON_CreateString(port_scene_depth(s->scene_depth) ? port_scene_depth(s->scene_depth)->name : "high"));
     audio = section("audio");

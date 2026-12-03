@@ -102,6 +102,11 @@ static double set_native_2d(double smooth) {
     return port_settings.native_2d;
 }
 
+static double set_arachnophobia(double on) {
+    port_settings.arachnophobia = port_options.arachnophobia = on != 0;
+    return port_options.arachnophobia;
+}
+
 typedef struct {
     const char *name;
     double (*set)(double value); /* the value that took effect, after any clamp */
@@ -120,6 +125,7 @@ static const LiveSetting live_settings[PORT_LIVE_COUNT] = {
     [PORT_LIVE_FONT] = {"font", set_font},
     [PORT_LIVE_GLYPHS] = {"glyphs", set_glyphs},
     [PORT_LIVE_GAME_SPEED] = {"game_speed", set_game_speed},
+    [PORT_LIVE_ARACHNOPHOBIA] = {"arachnophobia", set_arachnophobia},
 };
 
 double port_live_set(PortLiveSetting setting, double value) {
