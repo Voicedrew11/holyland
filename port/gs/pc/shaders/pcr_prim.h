@@ -85,8 +85,9 @@ layout(set = 0, binding = 15, std430) readonly buffer WalkCluts {
 // (PCR_RECORDS: a merged run's draw, pcr_canvas.cpp's Runs, is several batches' triangles, each with its own texture
 // and sampler: the index differs within the draw, so it is nonuniformEXT there. Without it the pixels of two batches
 // that share a quad at an edge read one or the other's texture, found on RADV 2026-11-14)
-// (PCR_DRAWS_APART, the scene renderer's records: each record a draw of its own, its index the same across the draw)
-#if defined(PCR_RECORDS) && !defined(PCR_DRAWS_APART)
+// (PCR_DRAWS_APART, the scene renderer's records: each record a draw of its own, its index the same across the draw;
+// on macOS read by each pixel from its own record, without PCR_EACH_RECORD's loop: nonuniformEXT there)
+#if defined(PCR_RECORDS) && (!defined(PCR_DRAWS_APART) || defined(PCR_MOLTENVK))
 #define PCR_TABLE_AT nonuniformEXT(pc.table & 0xFFFFu)
 #define PCR_SAMPLER_AT nonuniformEXT((pc.table >> 16) & 15u)
 #else
