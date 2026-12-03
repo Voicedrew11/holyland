@@ -511,8 +511,16 @@ if(KF4_USE_PARALLEL_GS AND EXISTS ${CMAKE_SOURCE_DIR}/third_party/parallel-gs/Gr
     target_include_directories(kf4_scene PRIVATE port/include PUBLIC port/gs/scene)
     # macOS (docs/port/MACOS.md): the renderers' shaders made again with PCR_MOLTENVK (port/gs/pc/shaders/pcr_prim.h:
     # around a bug in MoltenVK's SPIR-V to Metal), by tools/build_shaders.py into the build folder at build time, and
-    # taken instead of the committed pcr_shaders.h and scn_shaders.h (KF4_MACOS_SHADERS). Needs glslangValidator.
-    if(APPLE)
+    # taken instead of the committed pcr_shaders.h and scn_shaders.h (KF4_MACOS_SHADERS). Needs glslangValidator. A
+    # release's source has them made already, in macos_shaders/ (packaging/macos/build-macos.sh), so that a player's
+    # Mac needs neither glslang nor Python.
+    if(APPLE AND EXISTS ${CMAKE_SOURCE_DIR}/macos_shaders/pcr_shaders.h AND
+       EXISTS ${CMAKE_SOURCE_DIR}/macos_shaders/scn_shaders.h)
+        foreach(target kf4_pc kf4_scene)
+            target_compile_definitions(${target} PRIVATE KF4_MACOS_SHADERS)
+            target_include_directories(${target} PRIVATE ${CMAKE_SOURCE_DIR})
+        endforeach()
+    elseif(APPLE)
         find_program(KF4_MACOS_GLSLANG glslangValidator)
         if(NOT KF4_MACOS_GLSLANG)
             message(FATAL_ERROR "macOS builds make the renderers' shaders (PCR_MOLTENVK): install glslangValidator "

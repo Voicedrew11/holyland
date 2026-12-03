@@ -1,9 +1,18 @@
 // The launcher on macOS (platform.h, docs/port/MACOS.md). As Linux's (platform/linux.cpp, which this follows):
 // processes with fork and exec, each build step in a process group of its own; HTTPS through the system's libcurl
 // (macOS has /usr/lib/libcurl.4.dylib); the disc chooser is the system's own (osascript's choose file).
-// No release ships macOS tools yet: the build uses Xcode's command line tools (clang) and Homebrew's cmake, ninja,
-// glslang, sdl3 and molten-vk. Nor does it update itself yet (no .app is packaged).
+// A release is <NAME>.app (packaging/macos/build-macos.sh): its tools (CMake, Ninja, SDL3, MoltenVK) in
+// Contents/Resources/content/toolchain, the compiler Apple's Command Line Tools on the player's Mac, which the launcher
+// asks for when they are missing. A developer's launcher (no shipped tools, or KF4_TOOLCHAIN=system) uses Xcode's or
+// the Command Line Tools' clang and Homebrew's cmake, ninja, glslang, sdl3 and molten-vk.
+//
+// Downloaded with a browser, every file of the app carries com.apple.quarantine. Once the player has opened the app
+// (System Settings > Privacy & Security > Open Anyway: it is signed ad hoc), macOS still kills each quarantined tool
+// the build runs, with the same dialog for each (seen 2026-12-03: Ninja ended by SIGKILL). The launcher takes the
+// mark off its own tools before a build; an app macOS runs from a read-only copy (App Translocation: opened where it
+// was downloaded) cannot, and is asked to be moved to Applications first. It updates itself by swapping the .app.
 #include <mach-o/dyld.h>
+#include <sys/xattr.h>
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -60,6 +69,168 @@ std::optional<fs::path> on_path(std::string_view name) {
     }
     return std::nullopt;
 }
+
+// the .app this launcher runs from (its Contents/MacOS/<launcher>); empty when it is not in one
+fs::path app_bundle() {
+    fs::path dir = program_dir();
+    if (dir.filename() != "MacOS" || dir.parent_path().filename() != "Contents")
+        return {};
+    fs::path app = dir.parent_path().parent_path();
+    return app.extension() == ".app" ? app : fs::path();
+}
+
+// whether macOS runs this app from a read-only copy of where it was downloaded (App Translocation)
+bool translocated() {
+    return program_dir().string().find("/AppTranslocation/") != std::string::npos;
+}
+
+// com.apple.quarantine taken off `root` and everything under it (a browser's download mark: macOS kills a marked tool
+// the build runs). Errors are left: what cannot be cleared shows when it runs.
+void clear_quarantine(const fs::path &root) {
+    std::error_code error;
+    removexattr(root.c_str(), "com.apple.quarantine", XATTR_NOFOLLOW);
+    for (auto it = fs::recursive_directory_iterator(root, error); !error && it != fs::recursive_directory_iterator();
+         it.increment(error)) {
+        removexattr(it->path().c_str(), "com.apple.quarantine", XATTR_NOFOLLOW);
+    }
+}
+
+// runs `argv` and waits; its exit code, or -1 when it could not be started. Its output goes where the launcher's
+// does. (Before the platform's start(): for the few system tools the platform itself runs.)
+int run_and_wait(const std::vector<std::string> &argv_text, std::string *output = nullptr) {
+    std::vector<std::string> args = argv_text;
+    std::vector<char *> argv;
+    for (std::string &arg : args)
+        argv.push_back(arg.data());
+    argv.push_back(nullptr);
+    int fds[2] = {-1, -1};
+    if (output != nullptr && pipe(fds) != 0)
+        return -1;
+    pid_t pid = fork();
+    if (pid < 0)
+        return -1;
+    if (pid == 0) {
+        if (output != nullptr) {
+            dup2(fds[1], 1);
+            close(fds[0]);
+            close(fds[1]);
+        }
+        execv(argv[0], argv.data());
+        _exit(127);
+    }
+    if (output != nullptr) {
+        close(fds[1]);
+        char buffer[4096];
+        ssize_t got;
+        while ((got = read(fds[0], buffer, sizeof(buffer))) > 0 || (got < 0 && errno == EINTR))
+            if (got > 0)
+                output->append(buffer, (std::size_t)got);
+        close(fds[0]);
+    }
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+    }
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+// a tool of the active developer folder (Xcode's or the Command Line Tools'), as xcrun finds it; nullopt when there
+// is none (xcode-select -p fails: no Command Line Tools, where /usr/bin/clang only offers to install them)
+std::optional<fs::path> developer_tool(const char *name) {
+    std::string where;
+    if (run_and_wait({"/usr/bin/xcode-select", "-p"}, &where) != 0)
+        return std::nullopt;
+    std::string found;
+    if (run_and_wait({"/usr/bin/xcrun", "--find", name}, &found) != 0)
+        return std::nullopt;
+    while (!found.empty() && (found.back() == '\n' || found.back() == '\r'))
+        found.pop_back();
+    if (found.empty() || access(found.c_str(), X_OK) != 0)
+        return std::nullopt;
+    return fs::path(found);
+}
+
+// The .app, replaced by the release's zip (<NAME>-<version>-macos-arm64.zip, holding <NAME>.app): unpacked with
+// ditto beside it, the old app renamed to <app>.old, the new one put in its place and started; the next start
+// removes the old one. On the same volume, so the renames are atomic; rolled back if the second fails.
+class AppInstallation final : public Installation {
+public:
+    explicit AppInstallation(fs::path app) : app_(std::move(app)) {}
+
+    std::string_view asset_suffix() const override { return "-macos-arm64.zip"; }
+
+    fs::path download_path() const override { return sibling(".update.zip"); }
+
+    std::string replace_and_start(const fs::path &downloaded, const std::vector<std::string> &args) const override {
+        std::error_code error;
+        fs::path unpacked = sibling(".update");
+        fs::remove_all(unpacked, error);
+        fs::create_directories(unpacked, error);
+        if (error)
+            return "cannot make " + unpacked.string() + ": " + error.message();
+        if (run_and_wait({"/usr/bin/ditto", "-x", "-k", downloaded.string(), unpacked.string()}) != 0) {
+            fs::remove_all(unpacked, error);
+            return "cannot unpack the new release (" + downloaded.string() + ")";
+        }
+        fs::remove(downloaded, error);
+        fs::path fresh;
+        for (const auto &entry : fs::directory_iterator(unpacked, error))
+            if (entry.path().extension() == ".app")
+                fresh = entry.path();
+        if (fresh.empty() || access((fresh / "Contents/MacOS" / kProductId).c_str(), X_OK) != 0) {
+            fs::remove_all(unpacked, error);
+            return "the new release holds no " + std::string(kProductId) + " app";
+        }
+        clear_quarantine(fresh);
+        fs::path old = sibling(".old");
+        fs::remove_all(old, error);
+        if (std::rename(app_.c_str(), old.c_str()) != 0) {
+            std::string why = std::strerror(errno);
+            fs::remove_all(unpacked, error);
+            return "cannot move " + app_.string() + " aside: " + why;
+        }
+        if (std::rename(fresh.c_str(), app_.c_str()) != 0) {
+            std::string why = std::strerror(errno);
+            std::rename(old.c_str(), app_.c_str());
+            fs::remove_all(unpacked, error);
+            return "cannot put the new release in place of " + app_.string() + ": " + why;
+        }
+        fs::remove_all(unpacked, error);
+        // the new launcher in a session of its own, so that this one's ending does not end it
+        std::vector<std::string> argv_text = {(app_ / "Contents/MacOS" / kProductId).string()};
+        argv_text.insert(argv_text.end(), args.begin(), args.end());
+        std::vector<char *> argv;
+        for (std::string &arg : argv_text)
+            argv.push_back(arg.data());
+        argv.push_back(nullptr);
+        pid_t pid = fork();
+        if (pid < 0)
+            return std::string("the new release is in place, but could not be started (open it again): ") +
+                   std::strerror(errno);
+        if (pid == 0) {
+            setsid();
+            execv(argv[0], argv.data());
+            _exit(127);
+        }
+        return {};
+    }
+
+    void remove_leftovers() const override {
+        std::error_code error;
+        fs::remove_all(sibling(".old"), error);
+        fs::remove_all(sibling(".update"), error);
+        fs::remove(download_path(), error);
+    }
+
+private:
+    // <app><suffix>, beside the app ("Holyland.app.old")
+    fs::path sibling(const char *suffix) const {
+        fs::path path = app_;
+        path += suffix;
+        return path;
+    }
+
+    fs::path app_;
+};
 
 class MacProcess final : public ChildProcess {
 public:
@@ -231,10 +402,59 @@ public:
         return dir / "content";
     }
 
-    // no shipped tools on macOS yet: Xcode's and Homebrew's, whatever KF4_TOOLCHAIN says
+    std::string build_blocker(const fs::path &content) const override {
+        if (env_or_empty("KF4_TOOLCHAIN") == "system" || !fs::exists(content / "toolchain/ID"))
+            return {};
+        if (translocated())
+            return "macOS is running Holyland from a read-only copy of where it was downloaded, where it cannot "
+                   "prepare its tools. Move Holyland to your Applications folder (drag it there in Finder), then "
+                   "open it from there.";
+        if (!developer_tool("clang")) {
+            // Apple's installer, once a run: a window of its own asks the player to install them
+            static bool asked = false;
+            if (!asked) {
+                asked = true;
+                run_and_wait({"/usr/bin/xcode-select", "--install"});
+            }
+            return "Holyland builds the game with Apple's Command Line Tools, which are not installed. macOS's "
+                   "installer has been opened: choose Install, wait for it to finish, then press Try again. (If "
+                   "it did not open: run xcode-select --install in Terminal.)";
+        }
+        return {};
+    }
+
+    // the shipped tools (CMake, Ninja, SDL3, MoltenVK) and Apple's clang; a developer's (KF4_TOOLCHAIN=system, or
+    // a launcher with no shipped tools): Xcode's and Homebrew's
     std::optional<Toolchain> toolchain(const fs::path &content, std::string &why) const override {
-        (void)content;
-        return system_tools(why);
+        fs::path root = content / "toolchain";
+        if (env_or_empty("KF4_TOOLCHAIN") == "system" || !fs::exists(root / "ID"))
+            return system_tools(why);
+        clear_quarantine(root);
+        Toolchain tools;
+        tools.cmake = root / "cmake/bin/cmake";
+        tools.ninja = root / "ninja/ninja";
+        for (const fs::path &tool : {tools.cmake, tools.ninja}) {
+            if (access(tool.c_str(), X_OK) != 0) {
+                why = tool.string() + " is missing";
+                return std::nullopt;
+            }
+        }
+        auto cc = developer_tool("clang"), cxx = developer_tool("clang++");
+        if (!cc || !cxx) {
+            why = "Apple's Command Line Tools are not installed (xcode-select --install)";
+            return std::nullopt;
+        }
+        tools.c_compiler = *cc;
+        tools.cxx_compiler = *cxx;
+        // SDL3 from the release (beside kf4 after the build: its run path), and nothing of Homebrew's, so that every
+        // player's build is the same
+        tools.cmake_options = {"-DSDL3_DIR=" + (root / "SDL3/lib/cmake/SDL3").generic_string(),
+                               "-DCMAKE_BUILD_RPATH=@loader_path", "-DCMAKE_OSX_ARCHITECTURES=arm64",
+                               "-DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew;/usr/local"};
+        tools.runtime_files = {root / "SDL3/lib/libSDL3.0.dylib", root / "MoltenVK/libMoltenVK.dylib"};
+        tools.env = {{"PATH", "/usr/bin:/bin:/usr/sbin:/sbin"}};
+        tools.id = "macos:" + read_id(root / "ID");
+        return tools;
     }
 
     std::string_view game_program() const override { return "kf4"; }
@@ -406,11 +626,37 @@ public:
     }
 
     std::unique_ptr<Installation> installation(std::string &why) const override {
-        why = "the launcher does not update itself on macOS yet (no .app is packaged)";
-        return nullptr;
+        fs::path app = app_bundle();
+        if (app.empty() || !fs::exists(app / "Contents/Resources/content/toolchain/ID")) {
+            why = "this launcher is not a release's app (a developer's build)";
+            return nullptr;
+        }
+        if (translocated()) {
+            why = "macOS runs Holyland from a read-only copy of where it was downloaded: move it to Applications";
+            return nullptr;
+        }
+        if (access(app.parent_path().c_str(), W_OK) != 0) {
+            why = "the folder holding Holyland (" + app.parent_path().string() + ") cannot be written";
+            return nullptr;
+        }
+        return std::make_unique<AppInstallation>(app);
     }
 
 private:
+    static std::string read_id(const fs::path &file) {
+        std::FILE *f = std::fopen(file.c_str(), "r");
+        if (f == nullptr)
+            return "?";
+        char line[256] = {};
+        if (std::fgets(line, sizeof(line), f) == nullptr)
+            line[0] = 0;
+        std::fclose(f);
+        std::string id = line;
+        while (!id.empty() && (id.back() == '\n' || id.back() == '\r'))
+            id.pop_back();
+        return id;
+    }
+
     // Xcode's command line tools (clang) and Homebrew's cmake, ninja and glslang (the renderers' shaders for
     // MoltenVK); SDL3 and MoltenVK from Homebrew too, found through its prefix
     static std::optional<Toolchain> system_tools(std::string &why) {

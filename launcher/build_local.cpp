@@ -75,6 +75,8 @@ std::string path_option(const char *name, const fs::path &path) {
 
 BuildResult LocalCMakeBuild::build(const Platform &platform, const BuildRequest &request,
                                    BuildProgress &progress) const {
+    if (std::string blocker = platform.build_blocker(request.content); !blocker.empty())
+        return {false, blocker};
     std::string why;
     auto tools = platform.toolchain(request.content, why);
     if (!tools)

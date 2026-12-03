@@ -104,6 +104,13 @@ public:
     // run); nullopt, with the reason in `why`, when they are not there
     virtual std::optional<Toolchain> toolchain(const fs::path &content, std::string &why) const = 0;
 
+    // what the player must do before a build can run, in words for the build's failed page (macOS: install Apple's
+    // Command Line Tools, move the app out of a read-only place); "" when nothing. Asked before toolchain().
+    virtual std::string build_blocker(const fs::path &content) const {
+        (void)content;
+        return {};
+    }
+
     // the game's program name in a build folder: "kf4", "kf4.exe"
     virtual std::string_view game_program() const = 0;
 

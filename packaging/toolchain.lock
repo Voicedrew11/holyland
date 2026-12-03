@@ -28,3 +28,10 @@ llvm-mingw                 b9b68a4d276e16fa25802aaba458e4638f64b3884c290aaccdc2d
 cmake-windows              d163cd3ab4959b0a53fa8988f2ddbd2e6c501658201e6a154386bad9dbe4f836  https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-windows-x86_64.zip
 ninja-windows              f550fec705b6d6ff58f2db3c374c2277a37691678d6aba463adcbb129108467a  https://github.com/ninja-build/ninja/releases/download/v1.12.1/ninja-win.zip
 sdl3-mingw                 5d321d3d2d499cfabad3023921e4b56bbec03558060f4e195ce626d200126442  https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-devel-3.4.20-mingw.zip
+#
+# macOS (Apple Silicon): CMake, Ninja and MoltenVK's releases, and SDL3 built from source (sdl3-source above) by
+# packaging/macos/toolchain.sh. The compiler is Apple's Command Line Tools on the player's Mac (Apple's SDK may not
+# be shipped): the launcher asks for them (xcode-select --install) when they are missing.
+cmake-macos                330b9514f5112e5ed4fb08b8b05803b776fd9b539a6ae12927d14dcc0ee2ba8d  https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-macos-universal.tar.gz
+ninja-macos                89a287444b5b3e98f88a945afa50ce937b8ffd1dcc59c555ad9b1baf855298c9  https://github.com/ninja-build/ninja/releases/download/v1.12.1/ninja-mac.zip
+moltenvk-macos             f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e  https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-macos.tar

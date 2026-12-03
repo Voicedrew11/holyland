@@ -53,3 +53,4 @@ dist/
 
 # --- macOS Finder ---
 .DS_Store
+/macos_shaders/
