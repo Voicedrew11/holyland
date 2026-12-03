@@ -160,14 +160,31 @@ pass there (MoltenVK's timestamps on Apple GPUs are taken at pass boundaries onl
   had one, so at 30 every other frame (coming 3-4 ms after its vblank) was shown a vblank late, the frames 1 and 3
   vblanks apart. It now waits where a picture came at either of the last two vblanks (`video.c`,
   `KF4_PRESENT_WAIT_TWO`): every frame shown at its own vblank, 2 apart, the game's speed unchanged.
-- **The pictures between do not fit at 60**: one draws the whole scene again (14.6 ms of the M1's GPU, median), and the
+- **`precise` was a function call on the GPU**: SPIRV-Cross makes each `precise` operation of VU1's exact arithmetic
+  (`port/render/shaders/vu1_*_maths.h`, `ripple_maths.h`) a call to a helper it marks never to be inlined
+  (`spvFMul`, `spvFAdd`, `spvFSub`), found in an Xcode GPU capture's compiler remarks. On macOS each step is now kept
+  exact by `VU_HIDE` instead (`vu_exact.h`: its bits XORed with a zero only the dispatch or draw knows, so that Metal's
+  fast maths cannot fuse or reorder it): the vblank's scene 14.7 to 10.4 ms, the pictures between drawn on map 0 49
+  to 1,052 in the same run; 21 pictures at seven places (water's included) byte for byte the same as with `precise`.
+  Elsewhere `VU_PRECISE` is `precise` and the SPIR-V is byte for byte as before. Metal's fast maths off instead
+  (`MVK_CONFIG_FAST_MATH_ENABLED=0`) was slower (15.1 ms a picture) and changed the fragment shaders' pictures.
+- **The pixel shader's loop over records**: the scene renderer's pixel shader (`pcr_prim.h`, its records) runs its
+  whole body once for each record in the simdgroup (`PCR_EACH_RECORD`, a loop round `subgroupBroadcastFirst`), so that
+  AMD loads each field once. In Metal the loop round 7,645 instructions cost the shader its registers (180 values kept
+  in copies across it, from the capture's compiler remarks) and the main pass ran 16% of the simdgroups it could. On
+  macOS each pixel now reads its own record, without the loop (the table's index `nonuniformEXT`): fragment occupancy
+  16 to 24%, the vblank's scene 10.4 to 8.0-8.3 ms, pictures between on map 0 1,052 to 1,250-1,330; the 21 pictures
+  byte for byte the same, the other platforms' SPIR-V too. With `VU_HIDE` the placing's compute pass went 2.85 to 0.33
+  ms.
+- **The pictures between did not fit at 60** (before the changes above): one draws the whole scene again (14.6 ms of the M1's GPU, median), and the
   budget (`pcr_budget.h`) rightly leaves it out. Also tried: Metal argument buffers, anti-aliasing off, indirect draws
   off (none moved the scene's cost by more than half a millisecond); the vertex maths in the vertex shaders instead
   (`KF4_SCN_PLACED=0`: 29.7 ms, worse).
 
 ## Next: speed on the Mac
 
-1. **The scene's GPU cost** (about 11-14 ms a picture on the M1; 60 needs 7-8). Pixel work is now the most of it
+1. **The scene's GPU cost** (about 8 ms on the M1 since `VU_HIDE` and the records without the loop; heavy places
+   12-15 before them, so still 30 in the heaviest). Pixel work is now the most of it
    (about 8 ms), over about 18 Metal render passes a picture: each pass on a tile-based GPU loads and stores its
    targets. Fewer passes, and a GPU frame capture in Xcode for which draws and passes cost most.
 2. **Cheaper pictures between on slow GPUs**: drawn from the last picture (moved by the camera) rather than the whole
