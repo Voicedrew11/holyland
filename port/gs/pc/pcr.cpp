@@ -2667,6 +2667,10 @@ public:
     };
 
     void start() {
+        // (developers' KF4_SCN_RETRY_FIRST=S: the budget's first retry wait, pcr_budget.h's RETRY_FIRST_S)
+        if (const char *v = getenv("KF4_SCN_RETRY_FIRST"); v && atof(v) > 0) {
+            budget_.set_retry_first_s(atof(v));
+        }
         thread_ = std::thread([this] { run(); });
     }
 
@@ -2724,14 +2728,16 @@ public:
                 "[stats] scene renderer pictures timed: %zu, done before their time (ms): p1 %.2f, p10 %.2f, median %.2f, "
                 "p90 %.2f; %zu done after it; the budget's last (CPU + GPU ms, the high percentile and margin): a game "
                 "frame's picture %.2f + %.2f (%zu measured), a picture between's %.2f + %.2f (%zu), shown by the "
-                "vblank's own %.2f + %.2f (%zu), the vblank's scene alone %.2f (%zu)\n",
+                "vblank's own %.2f + %.2f (%zu), the vblank's scene alone %.2f (%zu), where its picture between was "
+                "left out %.2f (%zu)\n",
                 a.size(), double(at(0.01)), double(at(0.1)), double(at(0.5)), double(at(0.9)), late,
                 budget_.cpu_s(pcr::PictureKind::frame) * 1e3, budget_.gpu_s(pcr::PictureKind::frame) * 1e3,
                 budget_.measured(pcr::PictureKind::frame), budget_.cpu_s(pcr::PictureKind::between) * 1e3,
                 budget_.gpu_s(pcr::PictureKind::between) * 1e3, budget_.measured(pcr::PictureKind::between),
                 budget_.cpu_s(pcr::PictureKind::between_own) * 1e3, budget_.gpu_s(pcr::PictureKind::between_own) * 1e3,
                 budget_.measured(pcr::PictureKind::between_own), budget_.gpu_s(pcr::PictureKind::scene) * 1e3,
-                budget_.measured(pcr::PictureKind::scene));
+                budget_.measured(pcr::PictureKind::scene), budget_.gpu_s(pcr::PictureKind::scene_left) * 1e3,
+                budget_.measured(pcr::PictureKind::scene_left));
     }
 
 private:
@@ -3470,12 +3476,19 @@ private:
             note(DOING_VBLANK, from, port_wall_seconds());
             if (budget_on_ && !timing_.on) {
                 // (slice 5) the vblank's scene, closed alone (not in a picture's midst): its GPU work timed by a fence
-                // after it, ahead of the pictures after it
+                // after it, ahead of the pictures after it. Where this vblank's own picture between was left out (not a
+                // game frame's first vblank's: the mouse's), the scene is the one between_own times when it is made:
+                // timed apart (pcr_budget.h's scene_left), and the scene after it not added to the scene's times.
+                // (developers' KF4_SCN_SCENE_LEFT=0: every scene timed and added as the scene, as before)
+                static const bool apart = !getenv("KF4_SCN_SCENE_LEFT") || atoi(getenv("KF4_SCN_SCENE_LEFT")) != 0;
+                const pcr::PictureKind kind = apart && between_left_out_ && !left_out_frame_own_
+                                                  ? pcr::PictureKind::scene_left
+                                                  : pcr::PictureKind::scene;
                 CommandBufferHandle cmd = device_->request_command_buffer();
                 Fence fence;
                 const double now = port_wall_seconds();
                 device_->submit(cmd, &fence);
-                watch_.sent({fence, pcr::PictureKind::scene, ++timed_serial_, now, now, 0});
+                watch_.sent({fence, kind, ++timed_serial_, now, now, 0});
             }
         }
         uint32_t scale = picture_scale_;

@@ -26,8 +26,16 @@ enum class PictureKind : uint8_t {
     between_own, // a picture between and the vblank's own picture that shows it (at its phase 0): the vblank's scene
                  // closed between the two, its GPU work in the picture's
     scene,       // (not a picture) the vblank's scene closed alone: its GPU work, ahead of the pictures after it
+    // (not a picture) the vblank's scene closed alone where its own picture between was left out: at 60 the game
+    // frame's second vblank's, which between_own times with its picture when that is made (a little: 0.6 ms at an
+    // M1's poison pond). Timed apart from scene, and the scene timed after it not added to scene's times (made): with no
+    // picture between before it, the scene is timed whole, where after one the GPU had begun it alongside the picture
+    // (an M1: 6 ms after a picture between, 11 after this). Added, once a picture between was left out the scene's
+    // estimate doubled, deadline_s's room for it with it, and no picture between fitted any more until a retry: 30 a
+    // second for seconds after a moment's cost.
+    scene_left,
 };
-constexpr size_t PICTURE_KINDS = 4;
+constexpr size_t PICTURE_KINDS = 5;
 
 // The last few times of one kind, and a high percentile of them: a picture costs more at times (the view, a
 // spell), and one begun on the mean would be late every other time
@@ -93,6 +101,11 @@ public:
             cpu_[k].restart();
             gpu_[k].restart();
         }
+        const PictureKind before = last_made_;
+        last_made_ = kind;
+        if (kind == PictureKind::scene && before == PictureKind::scene_left) {
+            return; // (the scene timed whole, with no picture between before it: scene_left above)
+        }
         cpu_[k].add(cpu_s);
         gpu_[k].add(gpu_s);
     }
@@ -107,7 +120,9 @@ public:
     }
     double gpu_s(PictureKind kind) const {
         if (kind == PictureKind::between_own && !measured(kind) && measured(PictureKind::between)) {
-            return gpu_s(PictureKind::between) + gpu_s(PictureKind::scene);
+            // (the scene it closes: scene_left's, where that is measured)
+            return gpu_s(PictureKind::between) +
+                   gpu_s(measured(PictureKind::scene_left) ? PictureKind::scene_left : PictureKind::scene);
         }
         return gpu_[size_t(kind)].high_s() * MARGIN;
     }
@@ -196,7 +211,7 @@ public:
                               recover_own(kind, now_s, gpu_free_s, shown_s, phase, vblank_s, next_frame);
         if (on_time || recovery) {
             left_since_s_[k] = -1;
-            retry_after_s_[k] = RETRY_FIRST_S;
+            retry_after_s_[k] = retry_first_s_;
             return true;
         }
         if (left_since_s_[k] < 0 || now_s < left_since_s_[k]) {
@@ -212,22 +227,34 @@ public:
         retried_[k] = true;
         return true;
     }
-    static constexpr double RETRY_FIRST_S = 1.0;  // a kind left out this long is retried (admit)
+    // A kind left out this long is retried (admit). A quarter of a second, not a second: a moment's cost (a view of more
+    // things) left the pictures between out for the whole wait, a second at 30 after each; at an M1's poison pond, five
+    // runs each, 14 s a minute at 30 against 24 with a second's, and fewer pictures late (254 against 476), 2026-12-02
+    static constexpr double RETRY_FIRST_S = 0.25;
+    // (developers' KF4_SCN_RETRY_FIRST=S, the renderer's: the first wait instead of RETRY_FIRST_S)
+    void set_retry_first_s(double s) {
+        retry_first_s_ = s;
+        retry_after_s_.fill(s);
+    }
     static constexpr double RETRY_MOST_S = 16.0;  // (the longest between retries)
     static constexpr double RETRY_RUN_S = 0.25;   // a retry: the kind made this long, whether it fits or not
     static constexpr double RETRY_WARM_S = 0.125; // its pictures begun this soon not measured (the GPU's clocks waking)
 
 private:
     std::array<RecentTimes, PICTURE_KINDS> cpu_{RecentTimes(START_CPU_S), RecentTimes(START_CPU_S),
-                                                RecentTimes(START_CPU_S), RecentTimes(0)};
+                                                RecentTimes(START_CPU_S), RecentTimes(0), RecentTimes(0)};
     std::array<RecentTimes, PICTURE_KINDS> gpu_{RecentTimes(START_GPU_S), RecentTimes(START_GPU_S),
-                                                RecentTimes(START_GPU_S), RecentTimes(START_SCENE_S)};
+                                                RecentTimes(START_GPU_S), RecentTimes(START_SCENE_S),
+                                                RecentTimes(START_SCENE_S)};
     // (admit) since when each kind has been left out (-1: made since), how long until it is retried, when its last
     // retry began (-1: none), and whether the next measured is a retry's
-    std::array<double, PICTURE_KINDS> left_since_s_{-1, -1, -1, -1};
-    std::array<double, PICTURE_KINDS> retry_after_s_{RETRY_FIRST_S, RETRY_FIRST_S, RETRY_FIRST_S, RETRY_FIRST_S};
-    std::array<double, PICTURE_KINDS> retry_from_s_{-1, -1, -1, -1};
+    std::array<double, PICTURE_KINDS> left_since_s_{-1, -1, -1, -1, -1};
+    std::array<double, PICTURE_KINDS> retry_after_s_{RETRY_FIRST_S, RETRY_FIRST_S, RETRY_FIRST_S, RETRY_FIRST_S,
+                                                     RETRY_FIRST_S};
+    std::array<double, PICTURE_KINDS> retry_from_s_{-1, -1, -1, -1, -1};
     std::array<bool, PICTURE_KINDS> retried_{};
+    PictureKind last_made_ = PictureKind::frame; // (made: the kind made before)
+    double retry_first_s_ = RETRY_FIRST_S;
 };
 
 // The GPU's work for the pictures submitted and not seen done, as predicted: when it will be done with all of them.
