@@ -192,7 +192,7 @@ static int item_code_effect(int item, char *text, size_t size) {
         snprintf(text, size, "Every 20 s: 70%% chance to poison you (no defence)");
         break;
     case ITEM_WEAPON_FIRST + 0x2E: /* Attack_HitMapObject */
-        snprintf(text, size, "Breaks what other weapons bounce off");
+        snprintf(text, size, "Can break magic barriers");
         break;
     case ITEM_WORN_FIRST + 1: /* Attack_HitPlayer: shields 1-2, boots 0x6A-0x6B */
     case ITEM_WORN_FIRST + 2:
@@ -221,7 +221,7 @@ static int item_code_effect(int item, char *text, size_t size) {
         snprintf(text, size, "Weapon's poison chance +70%%");
         break;
     case ITEM_WIDDAS_RING:
-        snprintf(text, size, "Most HP +20%%");
+        snprintf(text, size, "Max HP +20%%");
         break;
     case ITEM_RING_OF_FIRE:
     case ITEM_RING_OF_EARTH:
@@ -236,10 +236,10 @@ static int item_code_effect(int item, char *text, size_t size) {
         snprintf(text, size, "Weight carried x3/4");
         break;
     case ITEM_ANGELIC_CROWN:
-        snprintf(text, size, "Most MP +20%%");
+        snprintf(text, size, "Max MP +20%%");
         break;
     case ITEM_CLARITY_BRACELET:
-        snprintf(text, size, "Most MP x5 (up to 999)");
+        snprintf(text, size, "Max MP x5 (up to 999)");
         break;
     case ITEM_ICE_ARMOR: /* Player_CastMagic, Player_HoldMagic: the first school of spells (ids 1 to 15) */
         spell_name(1, school, sizeof(school));
@@ -260,8 +260,8 @@ static int item_code_effect(int item, char *text, size_t size) {
     case ITEM_WORN_FIRST + 0x9A: /* Player_UpdateBreath: the amulet 374 */
         snprintf(text, size, "Breath under water lasts twice as long");
         break;
-    case ITEM_SACRIFICIAL_MASK: /* Player_Update */
-        snprintf(text, size, "Now and then casts a magic of its own (1 in 451 a frame)");
+    case ITEM_SACRIFICIAL_MASK: /* Player_Update: 451 frames on average, plus a 30-frame cooldown */
+        snprintf(text, size, "Can cast magic on its own. ~16s");
         break;
     case ITEM_MYUS_NECKLACE: /* MapObject_DrawAll */
         snprintf(text, size, "Some objects glow");
@@ -759,9 +759,9 @@ static void crystal_text(int school, int mp_gain, char *out, size_t size) {
     if (slot < 5) {
         /* the spell of school r, slot c at level 1 is effect (r * 5 + c) * 3 + 1 (Player_CountMagicUse) */
         spell_name((school * 5 + slot) * 3 + 1, name, sizeof(name));
-        snprintf(out, size, "Teaches %s; most MP +%d", name, mp_gain);
+        snprintf(out, size, "Teaches %s. Max MP +%d permanently", name, mp_gain);
     } else {
-        snprintf(out, size, "Most MP +%d (its spells are all known)", mp_gain);
+        snprintf(out, size, "Max MP +%d permanently (all spells in this school known)", mp_gain);
     }
 }
 
@@ -803,14 +803,14 @@ static void describe_carried(PortStatsMenu *m, int item) {
             break;
         case ITEM_WISE_MANS_FRUIT: /* magic_base + 1, up to 999 */
             snprintf(text, sizeof(text), "%s",
-                     player_state.magic_base < 999 ? "Magic Power +1 for good" : "Magic Power is at its most (999)");
+                     player_state.magic_base < 999 ? "Magic Power +1 permanently" : "Magic Power is already at 999");
             break;
         case ITEM_FOOLS_FRUIT: /* power_base + 1, up to 999 */
             snprintf(text, sizeof(text), "%s",
-                     player_state.power_base < 999 ? "Physical Power +1 for good" : "Physical Power is at its most (999)");
+                     player_state.power_base < 999 ? "Physical Power +1 permanently" : "Physical Power is already at 999");
             break;
         case ITEM_MAGIC_CRYSTAL: /* mp_base + 1 */
-            snprintf(text, sizeof(text), "Most MP +1");
+            snprintf(text, sizeof(text), "Max MP +1 permanently");
             break;
         default:
             if (item >= ITEM_FIRE_CRYSTAL && item <= ITEM_DARK_CRYSTAL) { /* mp_base + 1 */
@@ -839,25 +839,59 @@ static void describe_carried(PortStatsMenu *m, int item) {
             item_line(m, "No effect when used");
         }
         return;
-    case 1:
+    case 1: /* MapObject_PlaceStoneOnMarker */
+        item_line(m, "Place in empty marker");
+        return;
     case 4:
     case 5: /* MapObject_UseItem, on the object in front of the player */
-        item_line(m, d->use_mode == 0 ? "Use it facing what it is for (used up)" : "Use it facing what it is for");
+        switch (item) {
+        case 102: /* Icon of Fire */
+            item_line(m, "Quest item");
+            break;
+        case 104: /* Release Rock (the pedestal keeps it) */
+        case 105: /* Altar Key */
+        case 106: /* Keystone */
+            item_line(m, "Consumed key");
+            break;
+        case 107: /* Binding Crown */
+            item_line(m, "Used but retrievable key");
+            break;
+        default:
+            item_line(m, d->use_mode == 0 ? "Use it facing what it is for (used up)" : "Use it facing what it is for");
+            break;
+        }
         return;
     case 2: /* MapChange_StartPassage, standing on a symbol of passage */
-        item_line(m, "Use it standing on a symbol of passage");
+        item_line(m, "Use to teleport to the corresponding Guide Stone");
+        item_line(m, "Stand on a Symbol of Passage");
         return;
-    case 6: /* MapViewer_OpenForItem */
-        item_line(m, "Shows its map");
+    case 6: /* Maps: no added description. */
         return;
     case 8: /* "Nothing happened" */
-        if (item == ITEM_EARTH_STONE) { /* Smith_UpdateListWithConfirm takes one for each upgrade */
-            item_line(m, "The smith takes one for each upgrade");
-        } else if (item == ITEM_BONE || item == ITEM_SCALE || item == ITEM_CLAW) {
-            /* the trades paid in them (Trade_UpdateTakeAmount: LevelDef.upgrade_material_kind 1 to 3) */
-            item_line(m, "Some trades are paid with these");
-        } else {
+        switch (item) {
+        case 14: /* Crystal Vial */
+            item_line(m, "Can fill with water.");
+            break;
+        case 100: /* Icon of Healing */
+        case 101: /* Icon of Ice */
+        case 114: /* Rock of Life */
+        case 125: /* Strange Egg */
+            item_line(m, "Quest item");
+            break;
+        case 120: /* Forest Dew */
+            item_line(m, "Golem food");
+            break;
+        case ITEM_BONE:
+        case ITEM_SCALE:
+        case ITEM_CLAW:
+            item_line(m, "Valuable to someone");
+            break;
+        case ITEM_EARTH_STONE:
+            item_line(m, "Upgrade material");
+            break;
+        default:
             item_line(m, "Nothing happens when used");
+            break;
         }
         return;
     }
