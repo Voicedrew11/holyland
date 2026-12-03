@@ -154,7 +154,9 @@ GsCorner other_corner(uint j, bool moved, bool fst) {
         Corner c = sprite_corner(a_kicks.x, a_kicks.y, k & PCR_K_CORNER, fst);
         return gs_corner(c.pos, c.z, c.zfrac);
     }
-    if (moved) {
+    // (a corner's kick past the picture's, as NONE: read as it is. Read from the kicks, it was far past their buffer,
+    // and the GPU's fault took the device (NVIDIA, the attack's arm in a picture between, 2026-12-03))
+    if (moved && k < pic.counts.x) {
         KickNow r = kick_now(k);
         return gs_corner(place_of(r, k), r.z, r.zfrac);
     }
