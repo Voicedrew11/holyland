@@ -265,6 +265,9 @@ extern "C" void port_overlay_init(void *sdl_window, void *sdl_renderer) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO &io = ImGui::GetIO();
+    // Controls own cursor visibility. The SDL backend would otherwise show it again every frame,
+    // even when ImGui is only drawing the minimap or stats during controller play.
+    io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
     // window places (the extended stats panel's) are kept beside settings.json; not for test pictures, which start
     // the same each time
     ini_path = std::string(port_data_dir()) + "/overlay.ini";
