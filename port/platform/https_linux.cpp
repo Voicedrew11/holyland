@@ -35,9 +35,14 @@ struct Curl {
 const Curl *load_curl() {
     static Curl curl;
     static bool loaded = [] {
+#ifdef __APPLE__
+        // (macOS: the system's own, as the launcher's platform/macos.cpp loads it)
+        void *lib = dlopen("/usr/lib/libcurl.4.dylib", RTLD_NOW | RTLD_LOCAL);
+#else
         void *lib = dlopen("libcurl.so.4", RTLD_NOW | RTLD_LOCAL);
         if (lib == nullptr)
             lib = dlopen("libcurl-gnutls.so.4", RTLD_NOW | RTLD_LOCAL);
+#endif
         if (lib == nullptr)
             return false;
         curl.easy_init = reinterpret_cast<void *(*)()>(dlsym(lib, "curl_easy_init"));
