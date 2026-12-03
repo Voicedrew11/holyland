@@ -46,6 +46,7 @@
 #include "pcr_gif.h"
 #include "pcr_late.h"
 #include "pcr_pipelines.h"
+#include "pcr_pull.h"
 #include "pcr_shell.h"
 #include "pcr_shaders.h"
 #include "pcr_sync2.h"
@@ -94,6 +95,7 @@ const ZoneId pc_inbox_waits_for_room_zone = port_zone_id("pc inbox: the sender w
 const ZoneId pc_inbox_waits_for_a_reply_zone = port_zone_id("pc inbox: the sender waits for its picture", ZONE_WAIT);
 const ZoneId pc_inbox_waits_behind_zone = port_zone_id("pc inbox: the sender waits for the renderer (2 vblanks behind)", ZONE_WAIT);
 const ZoneId pc_waits_for_a_picture_s_time_zone = port_zone_id("pc waits until a picture's time (the budget)", ZONE_WAIT);
+const ZoneId pc_waits_for_gpu_room_zone = port_zone_id("pc waits for the GPU's room (pull pacing)", ZONE_WAIT);
 const ZoneId watch_waits_for_a_picture_zone = port_zone_id("watch: waits for a picture's GPU work", ZONE_WAIT);
 
 namespace {
@@ -284,6 +286,26 @@ public:
             }
         }
         return std::nullopt;
+    }
+
+    // (kf4-pc, pull pacing: pcr_pull.h) When the next picture between queued is shown: the first behind the one kf4-pc
+    // is on, past packets and the extra pictures that show pictures between, before any vblank's own picture (a game
+    // frame's comes first); 0 when there is none
+    double next_between_shown_s() {
+        std::lock_guard<std::mutex> hold(lock_);
+        for (const Message &m : messages_) {
+            if (const InterpPicture *p = std::get_if<InterpPicture>(&m)) {
+                return p->picture.shown_s;
+            }
+            const VblankPicture *v = std::get_if<VblankPicture>(&m);
+            if (v && !(v->want & GSN_EXTRA)) {
+                return 0;
+            }
+            if (std::holds_alternative<Job>(m) || std::holds_alternative<InterpFrame>(m)) {
+                return 0;
+            }
+        }
+        return 0;
     }
 
     // (kf4-pc) A packet taken ahead done (the message kf4-pc is on is not: busy as it was)
@@ -2674,6 +2696,7 @@ public:
         std::unique_lock<std::mutex> hold(lock_);
         stopping_ = true;
         wake_.notify_all();
+        done_.notify_all();
         bool gone = idle_.wait_for(hold, std::chrono::seconds(2), [&] { return gone_; });
         hold.unlock();
         if (gone) {
@@ -2695,6 +2718,27 @@ public:
     template <class F> auto with(F f) {
         std::lock_guard<std::mutex> hold(lock_);
         return f(static_cast<const pcr::PictureBudget &>(budget_), static_cast<const pcr::GpuQueueTime &>(queue_));
+    }
+
+    // (kf4-pc, pull pacing) Whether the GPU has at most `most` of the pictures sent in flight
+    bool in_flight_at_most(uint64_t most) {
+        std::lock_guard<std::mutex> hold(lock_);
+        return queue_.in_flight() <= most;
+    }
+
+    // (kf4-pc, pull pacing) Until the GPU has at most `most` of the pictures sent in flight, or until until_s: whether it
+    // has
+    bool wait_in_flight_at_most(uint64_t most, double until_s) {
+        std::unique_lock<std::mutex> hold(lock_);
+        auto room = [&] { return stopping_ || queue_.in_flight() <= most; };
+        if (room()) {
+            return true;
+        }
+        const double left = until_s - port_wall_seconds();
+        if (left <= 0) {
+            return false;
+        }
+        return done_.wait_for(hold, std::chrono::duration<double>(left), room);
     }
 
     // (kf4-pc) Whether a picture between is made (PictureBudget::admit, under the lock)
@@ -2757,6 +2801,7 @@ private:
                          sent.begun_s);
             queue_.done(sent.serial, done);
             last_done_s_ = done;
+            done_.notify_all();
             if (sent.shown_s > 0 && ahead_ms_.size() < MOST) {
                 ahead_ms_.push_back(float((sent.shown_s - done) * 1e3));
             }
@@ -2767,7 +2812,7 @@ private:
 
     static constexpr size_t MOST = 1 << 20;
     std::mutex lock_;
-    std::condition_variable wake_, idle_;
+    std::condition_variable wake_, idle_, done_; // (done_: a picture seen done, wait_in_flight_at_most)
     std::deque<Sent> pending_;
     pcr::PictureBudget budget_;
     pcr::GpuQueueTime queue_;
@@ -3678,6 +3723,43 @@ private:
         pump_->send(made);
     }
 
+    // (kf4-pc, slice 5, KF4_SCN_PULL=0) The budget's admission: begun no sooner than its cost before its time (and,
+    // where the next vblank's own picture is a game frame's, before that one's GPU work), made when it is predicted
+    // ready by then, and retried after a while when not (PictureBudget::admit)
+    bool budget_admits_between(pcr::PictureKind kind, double shown, double phase, bool next_frame) {
+        wait_until(watch_.with([&](const pcr::PictureBudget &b, const pcr::GpuQueueTime &) {
+                       return b.between_begin_at_s(kind, shown, phase, port_vblank_wall_seconds(), next_frame);
+                   }),
+                   true);
+        return watch_.admit(kind, port_wall_seconds(), shown, phase, port_vblank_wall_seconds(), next_frame,
+                            port_frame_rate_hz() <= 60);
+    }
+
+    // (kf4-pc, pull pacing: pcr_pull.h) Begun no sooner than its cost before its time (the mouse's hand taken as late as
+    // it can be), once the GPU has room for it (the picture before it alone in flight), and made unless its moment has
+    // passed or the next moment offered is the nearer to when it would be ready
+    bool pull_between(pcr::PictureKind kind, double shown, double phase) {
+        wait_until(watch_.with([&](const pcr::PictureBudget &b, const pcr::GpuQueueTime &) {
+                       return b.between_begin_at_s(kind, shown, phase, port_vblank_wall_seconds(), false);
+                   }),
+                   true);
+        if (!watch_.in_flight_at_most(pcr::PULL_IN_FLIGHT_MOST)) {
+            const double from = port_wall_seconds();
+            ZoneScope zone(pc_waits_for_gpu_room_zone);
+            pull_room_waits_++;
+            watch_.wait_in_flight_at_most(pcr::PULL_IN_FLIGHT_MOST, shown);
+            pull_room_waited_s_ += port_wall_seconds() - from;
+            note(DOING_GPU_WAIT, from, port_wall_seconds());
+        }
+        const double now = port_wall_seconds();
+        const double ready_at = watch_.with([&](const pcr::PictureBudget &b, const pcr::GpuQueueTime &q) {
+            return b.done_s(kind, now, q.free_s()) + pcr::PictureBudget::SLACK_S;
+        });
+        const pcr::PullChoice choice = pcr::pull_choice(now, shown, ready_at, inbox_.next_between_shown_s());
+        pull_choices_[size_t(choice)]++;
+        return choice == pcr::PullChoice::make;
+    }
+
     // (kf4-pc) A picture between: walked here, or handed to the pump (with its frame first when the pump has not that
     // walk yet), and then its extra picture too
     // A picture between the pump was sent directly (Renderer::interp_picture) is only counted here; when the walk no
@@ -3708,13 +3790,10 @@ private:
             }
             const bool next_frame = frames_shown_lately_ && p.picture.t + (1.0 - phase) * 0.5 >= 0.999;
             const pcr::PictureKind kind = phase == 0 ? pcr::PictureKind::between_own : pcr::PictureKind::between;
-            wait_until(watch_.with([&](const pcr::PictureBudget &b, const pcr::GpuQueueTime &) {
-                           return b.between_begin_at_s(kind, shown, phase, port_vblank_wall_seconds(), next_frame);
-                       }),
-                       true);
+            const bool made = pull_on_ ? pull_between(kind, shown, phase)
+                                       : budget_admits_between(kind, shown, phase, next_frame);
             const double now = port_wall_seconds();
-            if (!watch_.admit(kind, now, shown, phase, port_vblank_wall_seconds(), next_frame,
-                              port_frame_rate_hz() <= 60)) {
+            if (!made) {
                 between_left_out_ = true;
                 // (the frame's own picture instead only where no picture between reaches the screen: where the others
                 // do, the frame's own shows its camera before the mouse's turn, two game frames behind the pictures
@@ -3893,6 +3972,11 @@ private:
         return drawing_maker() != nullptr && !(e && strcmp(e, "0") == 0) && !port_options.headless &&
                !port_options.fast && !port_options.dump_frames;
     }
+    // KF4_SCN_PULL=0: the pictures between admitted by the budget's prediction (slice 5) rather than by pull
+    static bool pull_wanted() {
+        const char *e = getenv("KF4_SCN_PULL");
+        return !(e && strcmp(e, "0") == 0);
+    }
     // KF4_SCN_REPEAT=0: every vblank's picture made, as before slice 5
     static bool repeat_wanted() {
         const char *e = getenv("KF4_SCN_REPEAT");
@@ -3931,6 +4015,16 @@ public:
                     (unsigned long long)budget_waits_, budget_waits_ ? budget_waited_s_ * 1e3 / double(budget_waits_) : 0.0,
                     (unsigned long long)budget_begun_late_, (unsigned long long)budget_left_out_,
                     (unsigned long long)budget_left_out_own_, (unsigned long long)budget_frame_instead_);
+            if (pull_on_) {
+                fprintf(out,
+                        "[stats] scene renderer pictures between by pull: %llu made, %llu passed (their moment gone), %llu "
+                        "for a nearer moment; %llu waits for the GPU's room (%.1f ms on average)\n",
+                        (unsigned long long)pull_choices_[size_t(pcr::PullChoice::make)],
+                        (unsigned long long)pull_choices_[size_t(pcr::PullChoice::passed)],
+                        (unsigned long long)pull_choices_[size_t(pcr::PullChoice::later_nearer)],
+                        (unsigned long long)pull_room_waits_,
+                        pull_room_waits_ ? pull_room_waited_s_ * 1e3 / double(pull_room_waits_) : 0.0);
+            }
             watch_.print(out);
             if (ahead_on_) {
                 fprintf(out,
@@ -4034,6 +4128,12 @@ private:
     bool frames_shown_lately_ = true; // (the game frames' own pictures are shown: not with the mouse turning them)
     uint64_t budget_waits_ = 0, budget_begun_late_ = 0, budget_left_out_ = 0, budget_left_out_own_ = 0,
              budget_frame_instead_ = 0;
+    // (pull pacing, pcr_pull.h; KF4_SCN_PULL=0: the budget's admission) on, and its counts: the pictures between by
+    // what was chosen (PullChoice), the waits for the GPU's room and their time
+    const bool pull_on_ = pull_wanted();
+    std::array<uint64_t, 3> pull_choices_{};
+    uint64_t pull_room_waits_ = 0;
+    double pull_room_waited_s_ = 0;
     double budget_waited_s_ = 0, budget_late_s_ = 0;
     UpperField upper_field_;     // (the DMA controller's thread: picture)
     std::unique_ptr<Pump> pump_; // (nullptr: KF4_PC_PUMP=0)
