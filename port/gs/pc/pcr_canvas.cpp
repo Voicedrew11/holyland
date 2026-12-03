@@ -3177,6 +3177,20 @@ private:
             if (!std::isfinite(lo) || !std::isfinite(hi)) {
                 return;
             }
+            // (on an axis that REPEATs, the GS reads the coordinates wrapped: a primitive whose texels lie a whole
+            // number of the texture's sizes off it, as the main menu's ailment icon at V 97-129 of 64 rows, moved by
+            // them onto it, the same texels read. Clamped where it was, its rect was the last row alone, and the
+            // cubic read that row down the whole icon)
+            float periods = std::floor((lo + hi) * 0.5f / size[a]);
+            if (bits(batch_.state.clamp, a * 2, 2) == 0 && periods != 0.0f && std::fabs(periods) < 65536.0f) {
+                float by = periods * size[a];
+                for (size_t k = 0; k < count; k++) {
+                    float &c = a ? v[k].t : v[k].s;
+                    c -= fst ? by : periods * v[k].q;
+                }
+                lo -= by;
+                hi -= by;
+            }
             // (the GS's texel coordinates have 4 bits of fraction: within a sixteenth of a whole number, on it)
             float first = std::clamp(std::floor(lo + 1.0f / 32.0f), 0.0f, size[a] - 1.0f);
             float last = std::clamp(std::ceil(hi - 1.0f / 32.0f) - 1.0f, first, size[a] - 1.0f);
@@ -3296,8 +3310,8 @@ private:
         if (bits(batch_.state.prim, 4, 1)) {
             Vertex pair[2] = {va, vb};
             texel_rect(pair, 2, fst);
-            memcpy(va.rect, pair[0].rect, sizeof(va.rect));
-            memcpy(vb.rect, pair[1].rect, sizeof(vb.rect));
+            va = pair[0]; // (its rect, and its coordinates moved onto the texture where they repeat)
+            vb = pair[1];
         }
         Vertex c = va, d = va;
         c.x = vb.x;
