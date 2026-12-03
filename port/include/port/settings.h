@@ -38,6 +38,11 @@ typedef struct {
     int seamless_scroll;   /* the scrolling textures without a seam (port_options.seamless_scroll; on) */
     int flicker_filter;    /* the game's flicker filter, as on the PS2 (port_options.flicker_filter; off) */
     int interlaced_menus;  /* the menus a field at a time, for a CRT (port_options.interlaced_menus; off) */
+    int screen_shader;     /* the picture drawn like a CRT shows it: PORT_SCREEN_, port/screen_shader.h (off) */
+    int crt_mask;          /* Hyllian's CRT's phosphors: PORT_CRT_MASK_ (aperture) */
+    int crt_curvature;     /* Hyllian's CRT on a curved tube (off) */
+    int crt_scanlines;     /* Hyllian's CRT's scanline strength, percent (72, Hyllian's) */
+    int crt_brightness;    /* Hyllian's CRT's brightness boost, percent, 100 to 200 (100) */
     int widescreen;        /* the opt-in wide picture: PORT_SHAPE_ (port_options.widescreen; "off", "16:9", ...) */
     int widescreen_hud;    /* with it, the HUD's area: PORT_HUD_ (port_options.widescreen_hud; "corner", "16:9", ...) */
     int fov;               /* the 3D view's horizontal field, degrees at 4:3 (port_options.fov; 64, the game's) */

@@ -182,6 +182,25 @@ samples, about 140 MB each), and there are three sets (kf4-pc's, the pump's, the
 holds 2.4 GB. Less needs fewer or smaller copies (only the rows of the buffer shown, or only the surfaces the walk
 draws on).
 
+## Screen shaders: the CRT look (2026-12-03)
+
+Display > CRT > Screen Shader (`display.screen_shader`, `--screen-shader`): the picture drawn into the window like a
+CRT TV shows it, in place of the Scaling Filter. Ported from Verdite1 (its `port/renderer/vulkan/shaders/screen*`):
+Scanlines, Timothy Lottes' CRT flat and curved (public domain) and Hyllian's CRT (MIT, two passes, notice kept in
+`port/platform/shaders/hyllian.glsl`), with Hyllian's phosphor mask, curvature, scanline strength and brightness as
+settings shown with it. Verdite1's Sharp bilinear and LCD were left out.
+
+- The Vulkan presenter draws it (`port/platform/present_vk_screen.cpp`), in its render pass, from the PC renderer's
+  picture at its own size (`GsnScanout::image_view`); the renderer is told not to scale while a shader is on. The SDL
+  presenter has none. Menus and the overlay draw over it untouched.
+- The grid (`port_screen_grid`, tested by `screen_shader_test`): the game's 448 lines are 448 beams where the
+  letterbox has 3 window pixels a line (1344 high or more), else 224 beams of two lines averaged, so the gaps show.
+- A shader is a table entry in `port/include/port/screen_shader.h` and one in `present_vk_screen.cpp`'s `STAGES`;
+  `tools/screen_shaders.sh` compiles them into the committed `port/platform/shaders/screen_spirv.h`.
+- Cost (RX 9070 XT, 2560 x 1440, 009:0, the presenter's own GPU time, `KF4_PRESENT_TIME=1`): off 0.054 ms a
+  picture (a copy of the renderer's scaled picture; the renderer's scaling is not counted there), Scanlines 0.067,
+  CRT and Curved CRT 0.24, Hyllian 0.12.
+
 ## Drivers without synchronization2 (2026-11-22)
 
 Granite makes no device without `VK_KHR_synchronization2` (Vulkan 1.3's core; an extension before it): "KHR_synchronization2

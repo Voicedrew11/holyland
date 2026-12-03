@@ -571,6 +571,7 @@ public:
         out.image = s.whole_valid ? uint64_t(s.image->get_image()) : out.scaled;
         out.width = s.whole_valid ? s.width : s.scaled_width;
         out.height = s.whole_valid ? s.height : s.scaled_height;
+        out.image_view = s.whole_valid ? uint64_t(s.image->get_view().get_view().view) : out.scaled_view;
         taken_ = pick;
         return true;
     }

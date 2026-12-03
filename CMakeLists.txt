@@ -190,6 +190,7 @@ add_library(kf4_port STATIC
     port/platform/adaptive_sync.c
     port/platform/field_frames.c
     port/platform/video.c
+    port/platform/screen_shader.c
     port/platform/refresh_clock.c
     port/platform/mouse_lead.c
     port/platform/screen_vblank.c
@@ -503,7 +504,7 @@ if(KF4_USE_PARALLEL_GS AND EXISTS ${CMAKE_SOURCE_DIR}/third_party/parallel-gs/Gr
         target_sources(imgui PRIVATE third_party/imgui/backends/imgui_impl_vulkan.cpp)
         target_compile_definitions(imgui PUBLIC IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
         target_link_libraries(imgui PUBLIC Vulkan::Headers)
-        target_sources(kf4_port PRIVATE port/platform/present_vk.cpp)
+        target_sources(kf4_port PRIVATE port/platform/present_vk.cpp port/platform/present_vk_screen.cpp)
         target_compile_definitions(kf4_port PRIVATE KF4_HAVE_VULKAN_PRESENTER)
         # The player menu (port/ui/, port/include/port/player_ui.h): RmlUi, drawn by the Vulkan presenter
         # (port/platform/present_vk_ui.cpp); its files (port/ui/res/) carried in the game as arrays
@@ -904,6 +905,16 @@ if(NOT WIN32)
 endif()
 if(KF4_TESTS)
     add_test(NAME file_replace COMMAND file_replace_test ${CMAKE_CURRENT_BINARY_DIR})
+endif()
+
+# The screen shaders' grid and names (port/platform/screen_shader.c, port/include/port/screen_shader.h)
+add_executable(screen_shader_test tests/screen_shader_test.c port/platform/screen_shader.c)
+target_include_directories(screen_shader_test PRIVATE port/include)
+if(NOT WIN32)
+    target_compile_options(screen_shader_test PRIVATE -Wall -Wextra -Wshadow)
+endif()
+if(KF4_TESTS)
+    add_test(NAME screen_shader COMMAND screen_shader_test)
 endif()
 
 # (port/platform/update_notice.c, data_dir.c; docs/port/LAUNCHER.md)

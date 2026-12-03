@@ -5,6 +5,8 @@
        "display":  {"window_height": 896, "window_width": 0, "fullscreen": false, "aspect": "4:3", "vsync": false, "smooth": true,
                     "deinterlace": true, "progressive": true, "anti_blur": true, "adapt_width": true,
                     "whole_frame": true, "seamless_scroll": true, "flicker_filter": false, "interlaced_menus": false,
+                    "screen_shader": "off", "crt_mask": 1, "crt_curvature": false, "crt_scanlines": 72,
+                    "crt_brightness": 100,
                     "widescreen": "off", "widescreen_hud": "corner", "fov": 64, "frame_rate": 30, "tearing": false,
                     "adaptive_sync": false,
                     "draw_distance": "1", "draw_distance_sky": "ps2",
@@ -60,6 +62,7 @@
 
 #include "cJSON.h"
 #include "port/antialias.h"
+#include "port/screen_shader.h"
 #include "port/widescreen.h"
 #include "port/audio.h"
 #include "port/automap.h"
@@ -81,6 +84,11 @@ PortSettings port_settings = {
     .smooth = 1,
     .scaling = PORT_SCALING_BEST,
     .sharpen = 0,
+    .screen_shader = PORT_SCREEN_OFF,
+    .crt_mask = PORT_CRT_MASK_APERTURE,
+    .crt_curvature = 0,
+    .crt_scanlines = 72,
+    .crt_brightness = 100,
     .deinterlace = 1,
     .progressive = 1,
     .anti_blur = 1,
@@ -385,6 +393,17 @@ void port_settings_load(void) {
     s->seamless_scroll = read_bool(display, "seamless_scroll", s->seamless_scroll);
     s->flicker_filter = read_bool(display, "flicker_filter", s->flicker_filter);
     s->interlaced_menus = read_bool(display, "interlaced_menus", s->interlaced_menus);
+    {
+        /* "screen_shader": a shader's name (port/include/port/screen_shader.h); an unknown name leaves it */
+        int shader = port_screen_shader_from_name(read_string(display, "screen_shader"));
+        if (shader >= 0) {
+            s->screen_shader = shader;
+        }
+    }
+    s->crt_mask = (int)read_number(display, "crt_mask", s->crt_mask, 0, PORT_CRT_MASK_COUNT - 1);
+    s->crt_curvature = read_bool(display, "crt_curvature", s->crt_curvature);
+    s->crt_scanlines = (int)read_number(display, "crt_scanlines", s->crt_scanlines, 0, 100);
+    s->crt_brightness = (int)read_number(display, "crt_brightness", s->crt_brightness, 100, 200);
     {
         /* a shape's name (port/include/port/widescreen.h), or from before the shapes true (16:9) or false */
         const cJSON *wide = cJSON_GetObjectItemCaseSensitive(display, "widescreen");
@@ -807,6 +826,13 @@ void port_settings_save(void) {
     put(display, "seamless_scroll", cJSON_CreateBool(s->seamless_scroll));
     put(display, "flicker_filter", cJSON_CreateBool(s->flicker_filter));
     put(display, "interlaced_menus", cJSON_CreateBool(s->interlaced_menus));
+    put(display, "screen_shader", cJSON_CreateString(port_screen_shader(s->screen_shader) != NULL
+                                                         ? port_screen_shader(s->screen_shader)->name
+                                                         : port_screen_shader(PORT_SCREEN_OFF)->name));
+    put(display, "crt_mask", cJSON_CreateNumber(s->crt_mask));
+    put(display, "crt_curvature", cJSON_CreateBool(s->crt_curvature));
+    put(display, "crt_scanlines", cJSON_CreateNumber(s->crt_scanlines));
+    put(display, "crt_brightness", cJSON_CreateNumber(s->crt_brightness));
     put(display, "widescreen", cJSON_CreateString(port_shape_choice(s->widescreen) != NULL
                                                       ? port_shape_choice(s->widescreen)->name
                                                       : port_shape_choice(PORT_SHAPE_4_3)->name));

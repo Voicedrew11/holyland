@@ -26,6 +26,7 @@ extern "C" {
 #include "port/quick_history.h"
 #include "port/quicksave.h"
 #include "port/scene_depth.h"
+#include "port/screen_shader.h"
 #include "port/settings.h"
 #include "port/stats.h"
 #include "port/teleport.h"
@@ -226,6 +227,67 @@ void run_setup() {
     port_player_ui_run_setup(); // (when the menu closes: port/ui/player_ui.cpp)
 }
 
+// (in port/screen_shader.h's order: a shader is one entry there)
+const std::array<Choice, PORT_SCREEN_COUNT> screen_shaders = [] {
+    std::array<Choice, PORT_SCREEN_COUNT> choices{};
+    for (int s = 0; s < PORT_SCREEN_COUNT; s++) {
+        choices[size_t(s)] = {port_screen_shader(s)->label, s};
+    }
+    return choices;
+}();
+int get_screen_shader() {
+    return port_video_screen_shader();
+}
+void set_screen_shader(int shader) {
+    port_settings.screen_shader = shader;
+    port_options.screen_shader = -1; // (the menu's choice over --screen-shader's from here)
+    changed();
+}
+bool screen_shader_overridden() {
+    return port_options.screen_shader >= 0 && port_options.screen_shader != port_settings.screen_shader;
+}
+bool no_screen_shader() {
+    return port_video_screen_shader() == PORT_SCREEN_OFF;
+}
+bool hyllian_shown() {
+    return port_video_screen_shader() == PORT_SCREEN_CRT_HYLLIAN;
+}
+const Choice crt_masks[] = {{"None", PORT_CRT_MASK_NONE},         {"Aperture Grille", PORT_CRT_MASK_APERTURE},
+                            {"Aperture Grille 4K", PORT_CRT_MASK_APERTURE_4K}, {"Slot Mask", PORT_CRT_MASK_SLOT},
+                            {"Slot Mask 4K", PORT_CRT_MASK_SLOT_4K}, {"Dot Mask", PORT_CRT_MASK_DOT},
+                            {"Dot Mask 4K", PORT_CRT_MASK_DOT_4K},   {"TV Shadow Mask", PORT_CRT_MASK_TV}};
+int get_crt_mask() {
+    return port_settings.crt_mask;
+}
+void set_crt_mask(int mask) {
+    port_settings.crt_mask = mask;
+    changed();
+}
+int get_crt_curvature() {
+    return port_settings.crt_curvature != 0;
+}
+void set_crt_curvature(int on) {
+    port_settings.crt_curvature = on;
+    changed();
+}
+int get_crt_scanlines() {
+    return port_settings.crt_scanlines;
+}
+void set_crt_scanlines(int percent) {
+    port_settings.crt_scanlines = percent;
+    changed();
+}
+int get_crt_brightness() {
+    return port_settings.crt_brightness;
+}
+void set_crt_brightness(int percent) {
+    port_settings.crt_brightness = percent;
+    changed();
+}
+void describe_percent(int percent, char *out, size_t size) {
+    std::snprintf(out, size, "%d%%", percent);
+}
+
 int get_interlaced_menus() {
     return port_options.interlaced_menus != 0;
 }
@@ -261,7 +323,8 @@ const SettingRow display_rows[] = {
     {"Scaling Filter",
      "How the picture is scaled to the window.\nNearest: blocky pixels.\nBilinear: smooth.\nBicubic: sharp "
      "edges, clean downscaling.",
-     RowKind::choice, scalings, {}, get_scaling, set_scaling, nullptr, nullptr, nullptr, nullptr, scaling_overridden},
+     RowKind::choice, scalings, {}, get_scaling, set_scaling, nullptr, nullptr, nullptr, no_screen_shader,
+     scaling_overridden},
     {"Frame Rate", "", RowKind::heading},
     {"Frame Rate",
      "30 FPS is the original. Higher rates add interpolated frames; game logic stays at 30 FPS.",
@@ -274,6 +337,21 @@ const SettingRow display_rows[] = {
     {"FPS Counter", "Top right corner. F3 shows and hides it in play.", RowKind::toggle, on_off, {}, get_fps,
      set_fps},
     {"CRT", "", RowKind::heading},
+    {"Screen Shader",
+     "Draws the picture the way a CRT TV shows it. Replaces the Scaling Filter.\nScanlines: dark gaps between "
+     "lines.\nCRT: scanlines and a phosphor grille.\nCurved CRT: the same on a curved screen.\nHyllian CRT: the most "
+     "detailed, with its own settings below.",
+     RowKind::choice, screen_shaders, {}, get_screen_shader, set_screen_shader, nullptr, nullptr, nullptr, nullptr,
+     screen_shader_overridden},
+    {"Phosphor Mask",
+     "The pattern of red, green and blue dots on the screen. The 4K masks are larger, for 4K screens.",
+     RowKind::choice, crt_masks, {}, get_crt_mask, set_crt_mask, nullptr, nullptr, hyllian_shown},
+    {"Curvature", "A rounded screen with dark corners.", RowKind::toggle, on_off, {}, get_crt_curvature,
+     set_crt_curvature, nullptr, nullptr, hyllian_shown},
+    {"Scanline Strength", "How dark the gaps between lines are.", RowKind::number, {}, {0, 100, 4},
+     get_crt_scanlines, set_crt_scanlines, nullptr, describe_percent, hyllian_shown},
+    {"Brightness", "Light added back for what the mask and scanlines take away.", RowKind::number, {}, {100, 200, 5},
+     get_crt_brightness, set_crt_brightness, nullptr, describe_percent, hyllian_shown},
     {"Interlaced Menus",
      "Shows the menus, title and logos as the PS2 sends them to a TV: one field at a time, each a line apart. For a "
      "CRT; on a flat screen they shimmer.",
@@ -1042,9 +1120,6 @@ int get_map_hints() {
 void set_map_hints(int on) {
     port_automap.hints = on;
     map_changed();
-}
-void describe_percent(int percent, char *out, size_t size) {
-    std::snprintf(out, size, "%d%%", percent);
 }
 
 
