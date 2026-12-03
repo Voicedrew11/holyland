@@ -19,15 +19,16 @@ typedef struct {
 } PuppyBox;
 #include "arachnophobia_puppy.inc"
 
-/* One spider: its chr.prm record */
+/* One spider: its chr.prm record and the picture's colours for it */
 typedef struct {
-    u16 record; /* EntitySpawnInfo.type_id, EntityPoolSlot.head.fields.unk2 */
+    u16 record;       /* EntitySpawnInfo.type_id, EntityPoolSlot.head.fields.unk2 */
+    uint8_t tint[3];  /* R, G, B the picture's colours are multiplied by, out of 255 */
 } Spider;
 
 static const Spider spiders[] = {
-    {6},   /* Spider, chr/c0006.chr */
-    {151}, /* Blue Spider, c0151 */
-    {7},   /* Giant Spider, c0007: the Blue Spider's model, larger */
+    {6, {255, 255, 255}},   /* Spider, chr/c0006.chr */
+    {151, {120, 160, 255}}, /* Blue Spider, c0151: a blue puppy */
+    {7, {255, 255, 255}},   /* Giant Spider, c0007: the Blue Spider's model, larger */
 };
 
 /* The picture's height for the model's reach (ModelInstance.radius: the Spider's is 100, its legs' span about 200 and
@@ -61,6 +62,7 @@ typedef struct {
     u32 mesh_gen; /* 0: not made yet */
     float mesh_half_width, mesh_half_height;
     uint8_t mesh_alpha;
+    uint8_t colours[256 * 4]; /* the picture's colours with the spider's tint */
     uint8_t bytes[TABLE_ROOM] __attribute__((aligned(16))); /* (DMA reads the chunks a quadword at a time) */
 } PuppyTable;
 static PuppyTable tables[SPIDER_COUNT];
@@ -121,12 +123,19 @@ static const Spider *spider_of_model(const ModelInstance *model) {
 
 /* the spider's table holding the picture, built from the model's the first time; NULL if it has none */
 static const PuppyTable *table_of(const Spider *spider, const ModelInstance *model) {
-    static const IndexedPicture puppy = {PUPPY_SIDE, puppy_texels, puppy_colours};
     PuppyTable *table = &tables[spider - spiders];
     const uint8_t *own = (const uint8_t *)model->texture_data;
 
     if (!table->tried) {
+        const IndexedPicture puppy = {PUPPY_SIDE, puppy_texels, table->colours};
+        int i;
+
         table->tried = 1;
+        for (i = 0; i < 256 * 4; i++) {
+            int channel = i % 4;
+            table->colours[i] = channel == 3 ? puppy_colours[i]
+                                             : (uint8_t)(puppy_colours[i] * spider->tint[channel] / 255);
+        }
         table->size = picture_build(own, picture_table_size(own, TABLE_ROOM), &puppy, table->bytes,
                                     sizeof(table->bytes), &table->place);
         if (table->size == 0) {
