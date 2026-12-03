@@ -372,10 +372,12 @@ else()
     target_link_libraries(kf4_port PUBLIC m)
 endif()
 # The screen's vblanks for the refresh clock (port/platform/screen_vblank.c): the desktop compositor's on
-# Windows, the kernel's (libdrm, where it is) on Linux
+# Windows, the kernel's (libdrm, where it is) on Linux, a CoreVideo display link's on macOS
 if(WIN32)
     target_link_libraries(kf4_port PRIVATE dwmapi)
-elseif(NOT APPLE)
+elseif(APPLE)
+    target_link_libraries(kf4_port PRIVATE "-framework CoreVideo" "-framework ApplicationServices")
+else()
     find_package(PkgConfig QUIET)
     if(PkgConfig_FOUND)
         pkg_check_modules(LIBDRM QUIET IMPORTED_TARGET libdrm)

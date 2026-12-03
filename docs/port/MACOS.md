@@ -194,8 +194,11 @@ pass there (MoltenVK's timestamps on Apple GPUs are taken at pass boundaries onl
    (PCR_MOLTENVK) differ, so its first start makes pipelines in play (80-180 ms hitches, and 5-7 ms stalls seen
    still). Make a seed on a Mac (`tools/pipeline_seed.py`) and carry it for macOS builds, or move `trace()`'s
    workaround into the committed shaders so one seed serves all.
-4. **`--frame-rate unlocked` on macOS**: the screen's refresh clock never starts there ("no vblanks of the screen
-   known"), so unlocked aimed at 7,672 pictures a second and left nearly all out. It needs the refreshes
-   (CAMetalDisplayLink or CVDisplayLink) to time the pictures by.
+4. **120 Hz Macs (ProMotion)**: at the screen's rate above 60 the pictures are timed by the screen's refresh clock,
+   which on macOS is fed by a CoreVideo display link (`port/platform/screen_vblank.c`, since 2026-12-03: on the M1's
+   60 Hz panel it locks at 60.0001 Hz). Not tried on a 120 Hz screen yet. (`--frame-rate unlocked` is not broken, as
+   an earlier note here said: its "frame rate 7672" in `--stats` is the candidates it asks for, by design, of which
+   the renderer draws what it can; macOS offers no mailbox present mode, so on a 60 Hz screen it shows what Monitor
+   does.)
 5. **VU1's fast paths on arm64 (small).** VU1 spent 0.44 s of a 2,500-frame walk at the player's settings: worth it
    only if the CPU becomes the bound. `VU_DAZ` is 0 on arm64; FPSR's sticky flags could stand in for MXCSR's.

@@ -4,6 +4,12 @@
 #include <dwmapi.h>
 #include <stdint.h>
 #include <stdlib.h>
+#elif defined(__APPLE__)
+#include <ApplicationServices/ApplicationServices.h>
+#include <CoreVideo/CoreVideo.h>
+#include <mach/mach_time.h>
+#include <math.h>
+#include <stdint.h>
 #elif defined(KF4_HAVE_LIBDRM)
 #define _POSIX_C_SOURCE 200809L
 #include <fcntl.h>
@@ -344,6 +350,120 @@ int port_screen_adaptive_sync_on(void) {
     pthread_mutex_unlock(&lock);
     return on;
 }
+#elif defined(__APPLE__)
+/* macOS: the display's own vblanks, from a CoreVideo display link on the screen showing the window (its size and
+   rate, else its rate alone, else the main screen). The link's thread notes each refresh's host time
+   (mach_absolute_time's), and a read gives it on port_wall_seconds' clock by its distance from now, as Windows' does.
+   CVDisplayLink is deprecated since macOS 15 for CAMetalDisplayLink, which needs the window's layer; it still works. */
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+static CVDisplayLinkRef display_link_; /* (not `link`: unistd.h's) */
+static CGDirectDisplayID link_display;
+static uint64_t last_vblank_host; /* (atomic) the last refresh's host time; 0: none yet */
+static double host_seconds_per_tick, refresh_period_s;
+
+static CVReturn on_refresh(CVDisplayLinkRef link_given, const CVTimeStamp *now, const CVTimeStamp *output,
+                           CVOptionFlags flags_in, CVOptionFlags *flags_out, void *context) {
+    (void)link_given;
+    (void)output;
+    (void)flags_in;
+    (void)flags_out;
+    (void)context;
+    if (now != NULL && (now->flags & kCVTimeStampHostTimeValid)) {
+        __atomic_store_n(&last_vblank_host, now->hostTime, __ATOMIC_RELEASE);
+    }
+    return kCVReturnSuccess;
+}
+
+/* the active display showing width x height at refresh_hz, else the one at that rate, else the main one */
+static CGDirectDisplayID find_display(int width, int height, int refresh_hz) {
+    CGDirectDisplayID displays[16];
+    uint32_t count = 0, i;
+    CGDirectDisplayID by_rate = 0;
+
+    if (CGGetActiveDisplayList(16, displays, &count) != kCGErrorSuccess) {
+        return CGMainDisplayID();
+    }
+    for (i = 0; i < count; i++) {
+        CGDisplayModeRef mode = CGDisplayCopyDisplayMode(displays[i]);
+        double rate;
+        int w, h;
+
+        if (mode == NULL) {
+            continue;
+        }
+        rate = CGDisplayModeGetRefreshRate(mode);
+        w = (int)CGDisplayModeGetPixelWidth(mode);
+        h = (int)CGDisplayModeGetPixelHeight(mode);
+        CGDisplayModeRelease(mode);
+        rate = rate > 0 ? rate : 60.0; /* (a built-in panel may name none: 60) */
+        if (fabs(rate - (double)refresh_hz) > 1.5) {
+            continue;
+        }
+        if (w == width && h == height) {
+            return displays[i];
+        }
+        if (by_rate == 0) {
+            by_rate = displays[i];
+        }
+    }
+    return by_rate != 0 ? by_rate : CGMainDisplayID();
+}
+
+int port_screen_vblank_open(int width, int height, int refresh_hz) {
+    CGDirectDisplayID display = find_display(width, height, refresh_hz);
+
+    if (host_seconds_per_tick == 0) {
+        mach_timebase_info_data_t base;
+
+        mach_timebase_info(&base);
+        host_seconds_per_tick = (double)base.numer / (double)base.denom * 1e-9;
+    }
+    refresh_period_s = refresh_hz > 0 ? 1.0 / refresh_hz : 1.0 / 60.0;
+    if (display_link_ != NULL && display == link_display) {
+        return 1;
+    }
+    if (display_link_ != NULL) {
+        CVDisplayLinkStop(display_link_);
+        CVDisplayLinkRelease(display_link_);
+        display_link_ = NULL;
+    }
+    __atomic_store_n(&last_vblank_host, 0, __ATOMIC_RELEASE);
+    if (CVDisplayLinkCreateWithCGDisplay(display, &display_link_) != kCVReturnSuccess) {
+        display_link_ = NULL;
+        return 0;
+    }
+    link_display = display;
+    CVDisplayLinkSetOutputCallback(display_link_, on_refresh, NULL);
+    if (CVDisplayLinkStart(display_link_) != kCVReturnSuccess) {
+        CVDisplayLinkRelease(display_link_);
+        display_link_ = NULL;
+        return 0;
+    }
+    return 1;
+}
+
+int port_screen_vblank_last(double *at_s) {
+    uint64_t vblank = __atomic_load_n(&last_vblank_host, __ATOMIC_ACQUIRE);
+    uint64_t now;
+    double ago;
+
+    if (vblank == 0) {
+        return 0;
+    }
+    now = mach_absolute_time();
+    ago = now > vblank ? (double)(now - vblank) * host_seconds_per_tick : 0.0;
+    if (ago > 4 * refresh_period_s) {
+        return 0; /* (stale: the link stopped, the screen asleep) */
+    }
+    *at_s = port_wall_seconds() - ago;
+    return 1;
+}
+
+int port_screen_adaptive_sync_on(void) {
+    return 0;
+}
+#pragma clang diagnostic pop
 #else
 int port_screen_vblank_open(int width, int height, int refresh_hz) {
     (void)width;
