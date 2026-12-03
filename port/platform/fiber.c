@@ -62,6 +62,10 @@ static int region_fixed;
 
 void port_fiber_swap(void **save_sp, void *load_sp);
 void port_fiber_trampoline(void);
+/* called only from the switch's assembly below: kept for ld64, whose LTO (Xcode 16's) drops a function no C calls */
+#ifdef __APPLE__
+__attribute__((used))
+#endif
 void port_fiber_start(PortFiber *fiber);
 
 /* ---- The switch ------------------------------------------------------------------------------
