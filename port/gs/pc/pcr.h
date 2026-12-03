@@ -54,6 +54,9 @@ int pcr_gpu_kind(void);
 /* The GS's input, worked on by the PC renderer's thread in the order sent; pcr_wait returns once it has
    done everything sent before */
 void pcr_gif(int path, const void *data, size_t bytes);
+/* As pcr_gif, for a feed with known blocks named in it (port/gs/shared/known_uploads.h): game_bytes is the size of the
+   game's packets it stands for, which the frames' stretches are counted in (frame_interp.c's packet_bytes) */
+void pcr_gif_named(int path, const void *data, size_t bytes, size_t game_bytes);
 /* (gs.c's own packets at a vblank, among its pictures: frame_interp.c's replays, the fields' screens) as pcr_gif, never
    taken ahead of a picture between (the scene renderer's slice 5) */
 void pcr_gif_vblank(int path, const void *data, size_t bytes);

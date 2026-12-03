@@ -44,6 +44,7 @@
 #include "pcr_census.h"
 #include "pcr_frame_census.h"
 #include "pcr_gif.h"
+#include "known_uploads.h"
 #include "pcr_late.h"
 #include "pcr_pipelines.h"
 #include "pcr_pull.h"
@@ -117,6 +118,9 @@ struct GifPacket {
     // (gs.c's own at a vblank, among the vblank's pictures: frame_interp.c's replays, the fields' screens) never taken
     // ahead of a picture (Inbox::take_packet_ahead), nor the packets behind it
     bool vblanks = false;
+    // The size of the game's packets the bytes stand for (smaller where known blocks are named in them:
+    // known_uploads.h), in which the frames' stretches are counted (frame_interp.c's packet_bytes)
+    size_t game_bytes = 0;
     // (KF4_SCN_AHEAD_FORCE's) sent past pictures between held back: taken ahead of them (Renderer::take_forced), and
     // how many
     bool ahead = false;
@@ -1117,6 +1121,7 @@ public:
     }
 
     Intake() : front_(*this) {
+        front_.use_known_blocks(&pcr::process_known_blocks()); // (kf4-dma's, gs.c: known_uploads.h)
         const char *keep = getenv("KF4_PC_KEPT_WALK");
         keep_walks_ = !(keep && strcmp(keep, "0") == 0);
         pump_on_ = pump_wanted();
@@ -1133,13 +1138,14 @@ public:
         frame_census_ = pcr::FrameCensus::from_env();
     }
 
-    void feed(int path, const std::vector<uint8_t> &bytes) {
+    // game_bytes: the size of the game's packets the bytes stand for (GifPacket's)
+    void feed(int path, const std::vector<uint8_t> &bytes, size_t game_bytes) {
         ZoneScope zone(pc_gif_packet_fed_zone);
         if (own_walks_ && !stretch_open_ && !in_replay_ && vblanks_ <= frame_taken_at_ + STRETCHES_KEPT_VBLANKS) {
             open_stretch();
         }
-        stretch_bytes_ += bytes.size();
-        since_vblank_bytes_ += bytes.size();
+        stretch_bytes_ += game_bytes;
+        since_vblank_bytes_ += game_bytes;
         if (frame_census_ && census_now()) {
             frame_census_->bytes(path, bytes.size());
         }
@@ -1198,6 +1204,11 @@ public:
         if (drawing_) {
             drawing_->print_counts();
         }
+        pcr_known_uploads_print(stderr);
+        if (front_.unknown_blocks() != 0) {
+            fprintf(stderr, "[stats] known uploads: %llu named a block not there (dropped)\n",
+                    (unsigned long long)front_.unknown_blocks());
+        }
         if (natives_) {
             natives_->print_counts(stderr);
         }
@@ -1236,6 +1247,18 @@ private:
         }
         if (drawing_) {
             drawing_->upload(transfer, bytes);
+        }
+    }
+    void image_upload_known(const pcr::TransferRegisters &transfer, std::span<const uint8_t> bytes,
+                            uint32_t block) override {
+        if (census_) {
+            census_->upload(transfer, bytes.size());
+        }
+        if (frame_census_ && census_now()) {
+            frame_census_->upload(transfer, bytes.size());
+        }
+        if (drawing_) {
+            drawing_->upload_known(transfer, bytes, block);
         }
     }
     void local_copy(const pcr::TransferRegisters &transfer) override {
@@ -2939,7 +2962,8 @@ public:
     }
 
     // vblanks: gs.c's own at a vblank (GifPacket::vblanks)
-    void gif(int path, const void *data, size_t bytes, bool vblanks = false) {
+    // game_bytes: the size of the game's packets data stands for (0: bytes; known_uploads.h's named feeds are smaller)
+    void gif(int path, const void *data, size_t bytes, bool vblanks = false, size_t game_bytes = 0) {
         bool ahead = false;
         uint32_t passed = 0;
         if (ahead_force_) {
@@ -2953,7 +2977,9 @@ public:
             }
         }
         const uint8_t *p = static_cast<const uint8_t *>(data);
-        inbox_.put(GifPacket{path, std::vector<uint8_t>(p, p + bytes), vblanks, ahead, passed}, bytes, false);
+        inbox_.put(GifPacket{path, std::vector<uint8_t>(p, p + bytes), vblanks, game_bytes ? game_bytes : bytes, ahead,
+                             passed},
+                   bytes, false);
     }
 
     // Everything sent before done: kf4-pc's, then the pump's (which only kf4-pc sends to)
@@ -3436,7 +3462,7 @@ private:
     double take_packet(const GifPacket &packet, double from_s) {
         stats.packets++;
         stats.bytes += packet.bytes.size();
-        intake_.feed(packet.path, packet.bytes);
+        intake_.feed(packet.path, packet.bytes, packet.game_bytes);
         const double to = port_wall_seconds();
         intake_times.packet_taken(from_s, to);
         note(DOING_PACKETS, from_s, to);
@@ -4219,6 +4245,10 @@ extern "C" const uint32_t *pcr_present_sharpen_spirv(size_t *vert_bytes, const u
 extern "C" void pcr_present_sharpens(int on) {
     const char *fold = getenv("KF4_PRESENT_FOLD");
     presenter_sharpens_.store(on != 0 && !(fold && strcmp(fold, "0") == 0));
+}
+
+extern "C" void pcr_gif_named(int path, const void *data, size_t bytes, size_t game_bytes) {
+    renderer()->gif(path, data, bytes, false, game_bytes);
 }
 
 extern "C" void pcr_gif_vblank(int path, const void *data, size_t bytes) {

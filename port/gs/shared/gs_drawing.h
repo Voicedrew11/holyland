@@ -104,6 +104,12 @@ public:
     virtual void primitive(const GsRegisterFile &file, const GifPrimitive &primitive) = 0;
     virtual void texture_written(uint64_t tex0, uint64_t texclut) = 0;
     virtual void upload(const TransferRegisters &transfer, std::span<const uint8_t> bytes) = 0;
+    // An upload whose bytes are a known block's (known_uploads.h: the same id, the same bytes): as upload, the store's
+    // TextureStore::upload_known in its place
+    virtual void upload_known(const TransferRegisters &transfer, std::span<const uint8_t> bytes, uint32_t block) {
+        (void)block;
+        upload(transfer, bytes);
+    }
     virtual void local_copy(const TransferRegisters &transfer) = 0;
     // A local-to-host transfer (TRXDIR 1): its pixels made ready for read_fifo
     virtual void local_to_host(const TransferRegisters &transfer) = 0;

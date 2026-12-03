@@ -150,6 +150,7 @@ struct TextureStoreCounts {
     uint64_t read_backs = 0, read_backs_refused = 0;
     uint64_t read_backs_uploads = 0; // read_back_uploads' answers (a read-back read_back refused, as far as uploads go)
     uint64_t uploads_again = 0; // (of uploads: made again from their chunk)
+    uint64_t uploads_known = 0, uploads_known_again = 0; // (of uploads: upload_known's, of them made again)
 };
 
 // What a stretch of calls read of the store from before the stretch: each page (0..511; 512 the CLUT buffer) read by
@@ -179,6 +180,10 @@ public:
     // A chunk's bytes as kept (the upload's, the first used bytes of it), shared; nullptr if let go
     std::shared_ptr<const std::vector<uint8_t>> chunk_bytes(uint64_t chunk) const;
     bool upload_again(uint64_t chunk);
+    // An upload whose bytes are a known block's (known_uploads.h: one id is always the same bytes): the chunk the block
+    // was kept as when last uploaded to the same place, made again (upload_again, nothing hashed or compared); else as
+    // upload, and that chunk noted for the block. The same as upload(regs, bytes) in every answer.
+    bool upload_known(const TransferRegs &regs, std::span<const uint8_t> bytes, uint32_t block);
 
     // A surface drawn into over this rectangle (in its format: a 24-bit one leaves the top byte the uploads').
     // Returns its pages for callers checking texture overlap, without another walk of the rectangle.

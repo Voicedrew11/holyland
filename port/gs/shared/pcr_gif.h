@@ -25,6 +25,10 @@
 // - local_copy (TRXDIR 2), local_to_host (TRXDIR 1): with the transfer's registers as TRXDIR found them.
 // - native_draw (0x7B), upload_again (0x7C), frame_mark (0x7D), widescreen (0x7E): the port's own registers. A
 //   native draw's handler may write the registers its batches kick (write()).
+// - image_upload_known: as image_upload, for a transfer whose bytes all came from one block of known_uploads.h at
+//   once (the port's register 0x7A, written by the DMA thread in an IMAGE tag's place, names it: its bytes are the
+//   IMAGE data's). A block named where the transfer has bytes already, or past them, is IMAGE data as any other. The
+//   same register forgets a block (KnownBlocks::forget) once the writes naming it are met.
 // - gs_sync: SIGNAL, FINISH, LABEL (not kept in the file, as the GS does not keep them).
 // - kick_numbered: in a picture between's walk (number_kicks), each vertex kick of the packets fed, numbered.
 // TEXFLUSH and NOP (0x0F) make no event.
@@ -44,6 +48,8 @@
 
 namespace pcr {
 
+class KnownBlocks;
+
 // The GS's register addresses the front end treats on their own, and those the renderer reads at a draw
 namespace gs_reg {
 constexpr uint32_t prim = 0x00, rgbaq = 0x01, st = 0x02, uv = 0x03, xyzf2 = 0x04, xyz2 = 0x05, tex0_1 = 0x06,
@@ -57,7 +63,7 @@ constexpr uint32_t prim = 0x00, rgbaq = 0x01, st = 0x02, uv = 0x03, xyzf2 = 0x04
                    zbuf_2 = 0x4F, bitbltbuf = 0x50, trxpos = 0x51, trxreg = 0x52, trxdir = 0x53, hwreg = 0x54,
                    signal = 0x60, finish = 0x61, label = 0x62;
 // the port's own (port/include/port/host.h's PORT_GS_REG_*)
-constexpr uint32_t native_draw = 0x7B, upload_again = 0x7C, frame_mark = 0x7D, widescreen = 0x7E;
+constexpr uint32_t known_upload = 0x7A, native_draw = 0x7B, upload_again = 0x7C, frame_mark = 0x7D, widescreen = 0x7E;
 } // namespace gs_reg
 
 // The GS's registers: all 256 addresses as written (PRIM's 11 bits only), and the GIF's Q, which a PACKED ST
@@ -127,6 +133,11 @@ public:
     virtual void primitive(const GifPrimitive &primitive) = 0;
     // (bytes are valid during the call only)
     virtual void image_upload(const TransferRegisters &transfer, std::span<const uint8_t> bytes, UploadEnd end) = 0;
+    // (bytes are the block's: valid during the call only) A transfer's bytes all from one block (known_uploads.h)
+    virtual void image_upload_known(const TransferRegisters &transfer, std::span<const uint8_t> bytes, uint32_t block) {
+        (void)block;
+        image_upload(transfer, bytes, UploadEnd::complete);
+    }
     virtual void local_copy(const TransferRegisters &transfer) = 0;
     virtual void local_to_host(const TransferRegisters &transfer) = 0;
     virtual void native_draw(uint64_t value) = 0;
@@ -167,6 +178,12 @@ public:
     void feed(int path, std::span<const uint8_t> bytes);
 
     const GsRegisterFile &registers() const { return file_; }
+
+    // Where the blocks the port's register 0x7A names are (known_uploads.h): the process's own in the renderers; none
+    // (the default) drops such writes, counted
+    void use_known_blocks(KnownBlocks *blocks) { known_ = blocks; }
+    // Writes of 0x7A that named a block not there (none should: kf4-dma adds a block before naming it)
+    uint64_t unknown_blocks() const { return unknown_blocks_; }
 
     // A register written as an A+D write is, with its events: what a native draw's batch kicks (pcr_native.h). Not
     // during a feed's event but native_draw's.
@@ -232,6 +249,7 @@ private:
     void begin_transfer(uint32_t direction);
     void cut_upload_short();
     void image_data(std::span<const uint8_t> bytes);
+    void known_upload(uint64_t value);
 
     GifEvents &events_;
     GsRegisterFile file_;
@@ -244,6 +262,8 @@ private:
     bool numbering_ = false, feeding_ = false;
     uint32_t kicks_ = 0;
     uint32_t native_kick_ = no_kick; // (number_native_kicks)
+    KnownBlocks *known_ = nullptr;
+    uint64_t unknown_blocks_ = 0;
     uint32_t st_src_ = no_kick, rgba_src_ = no_kick, q_src_ = no_kick, rgba_q_src_ = no_kick, uv_src_ = no_kick;
 };
 

@@ -417,12 +417,14 @@ public:
         }
     }
 
-    void upload(const TransferRegisters &t, std::span<const uint8_t> bytes) {
+    // block: the known block the bytes are (known_uploads.h), or no_block
+    static constexpr uint32_t no_block = 0;
+    void upload(const TransferRegisters &t, std::span<const uint8_t> bytes, uint32_t block = no_block) {
         surface_writes_++; // (same_as_last_clear)
         ZoneScope zone(canvas_upload_zone);
         flush_batch();
         TransferRegs regs = {t.bitbltbuf, t.trxpos, t.trxreg};
-        bool taken = store_.upload(regs, bytes);
+        bool taken = block == no_block ? store_.upload(regs, bytes) : store_.upload_known(regs, bytes, block);
         write_upload_into_surfaces(t, bytes);
         uint64_t chunk = taken ? store_.last_chunk() : 0;
         std::shared_ptr<const std::vector<uint8_t>> kept_bytes;
@@ -5864,6 +5866,9 @@ void Canvas::texture_written(uint64_t tex0, uint64_t texclut) {
 }
 void Canvas::upload(const TransferRegisters &transfer, std::span<const uint8_t> bytes) {
     impl_->upload(transfer, bytes);
+}
+void Canvas::upload_known(const TransferRegisters &transfer, std::span<const uint8_t> bytes, uint32_t block) {
+    impl_->upload(transfer, bytes, block);
 }
 void Canvas::local_copy(const TransferRegisters &transfer) {
     impl_->local_copy(transfer);

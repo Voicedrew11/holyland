@@ -504,6 +504,14 @@ public:
         write_upload_into_targets(t, bytes);
     }
 
+    void upload_known(const TransferRegisters &t, std::span<const uint8_t> bytes, uint32_t block) override {
+        flush_batch();
+        store_events_++;
+        TransferRegs regs = {t.bitbltbuf, t.trxpos, t.trxreg};
+        store_.upload_known(regs, bytes, block);
+        write_upload_into_targets(t, bytes);
+    }
+
     void local_copy(const TransferRegisters &t) override {
         flush_batch();
         store_events_++;
@@ -2074,9 +2082,10 @@ public:
                 (unsigned long long)counts_.fills_kept, (unsigned long long)counts_.fills_composed);
         TextureStoreCounts t = store_.counts();
         fprintf(stderr,
-                "[stats] scene renderer texture store: %llu uploads (%llu bytes), %llu resolves (%llu kept answers), %llu "
-                "decodes, %llu CLUT loads\n",
-                (unsigned long long)t.uploads, (unsigned long long)t.upload_bytes, (unsigned long long)t.resolves,
+                "[stats] scene renderer texture store: %llu uploads (%llu bytes; %llu known, %llu of them made again), "
+                "%llu resolves (%llu kept answers), %llu decodes, %llu CLUT loads\n",
+                (unsigned long long)t.uploads, (unsigned long long)t.upload_bytes, (unsigned long long)t.uploads_known,
+                (unsigned long long)t.uploads_known_again, (unsigned long long)t.resolves,
                 (unsigned long long)t.resolves_kept, (unsigned long long)t.decodes, (unsigned long long)t.clut_loads);
     }
 

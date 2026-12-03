@@ -1211,6 +1211,59 @@ bool read_back_part_drawn() {
 
 } // namespace
 
+// upload_known answers as upload does: two stores given the same uploads, one by upload and one by upload_known (a
+// block's id always the same bytes, its place sometimes moved), with draws over them and chunks let go (a small cap on
+// the unowned), have the same VRAM and resolve the same textures
+bool known_uploads_same(uint64_t seed) {
+    Rng rng{seed * 7919 + 3};
+    pcr::TextureStoreLimits limits;
+    limits.unowned_chunk_bytes = 64 * 1024; // (chunks let go: upload_known's fallback)
+    pcr::TextureStore plain(limits), known(limits);
+    struct Block {
+        std::vector<uint8_t> bytes;
+        uint32_t w = 0, h = 0, psm = 0;
+    };
+    std::vector<Block> blocks;
+    const uint32_t psms[] = {GSN_PSMCT32, GSN_PSMT8, GSN_PSMT4, GSN_PSMCT16};
+    for (int b = 0; b < 12; b++) {
+        Block k;
+        k.psm = psms[rng.below(4)];
+        k.w = 16u << rng.below(3);
+        k.h = 8u << rng.below(3);
+        k.bytes = bytes_from(rng, k.w * k.h * uint32_t(gsn_psm_bits(k.psm)) / 8);
+        blocks.push_back(std::move(k));
+    }
+    bool ok = true;
+    for (int step = 0; step < 400 && ok; step++) {
+        const uint32_t id = rng.below(uint32_t(blocks.size()));
+        const Block &k = blocks[id];
+        const uint32_t page = 20 + rng.below(6) * 4; // (a few places, overlapping as blocks move between them)
+        const pcr::TransferRegs regs = upload_regs(page * 32, 2, k.psm, k.w, k.h);
+        ok = expect_true(plain.upload(regs, k.bytes) == known.upload_known(regs, k.bytes, id + 1),
+                         "upload_known took an upload upload did not") && ok;
+        if (rng.one_in(9)) {
+            const pcr::VramRect over{(20 + rng.below(24)) * 32, 1, GSN_PSMCT32, 0, 0, 64, 32};
+            plain.drawn(over);
+            known.drawn(over);
+        }
+        pcr::TextureRegs t;
+        t.tex0 = tex0_of(page * 32, 2, k.psm, 4 + rng.below(3), 3 + rng.below(3));
+        const pcr::TextureAnswer a = plain.resolve(t, 0, 0), b = known.resolve(t, 0, 0);
+        ok = expect_true(a.source == b.source, "upload_known resolved another source") && ok;
+        if (a.texture && b.texture) {
+            ok = expect_true(a.texture->rgba == b.texture->rgba && a.texture->indices == b.texture->indices,
+                             "upload_known resolved other texels") && ok;
+        }
+        if (step % 50 == 49) {
+            ok = expect_true(plain.vram_image() == known.vram_image(), "upload_known made another VRAM") && ok;
+        }
+    }
+    const pcr::TextureStoreCounts c = known.counts();
+    ok = expect_true(c.uploads_known == 400 && c.uploads_known_again > 0 && c.uploads_known_again < 400,
+                     "upload_known never made an upload again from its chunk, or never fell back") && ok;
+    return ok;
+}
+
 int main(int argc, char **argv) {
     std::vector<uint64_t> seeds;
     for (int i = 1; i < argc; i++) {
@@ -1233,6 +1286,7 @@ int main(int argc, char **argv) {
         ok = run_seed(seed) && ok;
         ok = vram_round_trip(seed) && ok;
         ok = pages_of_rules(seed) && ok;
+        ok = known_uploads_same(seed) && ok;
     }
     printf("pcr_textures_test: %s\n", ok ? "ok" : "FAILED");
     return ok ? 0 : 1;
