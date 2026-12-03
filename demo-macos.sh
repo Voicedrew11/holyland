@@ -10,7 +10,9 @@ cd "$(dirname "$0")"
 GAME=out/macos-clang-release/kf4
 DISC="${KF4_DISC:-out/disc/kf4.iso}"
 DATA=out/demo-data
-OWN="$HOME/.local/share/holyland"
+# (your data folder: Application Support since 2026-12-03, before that Linux's place)
+OWN="$HOME/Library/Application Support/Holyland"
+[ -d "$OWN" ] || OWN="$HOME/.local/share/holyland"
 
 [ -x "$GAME" ] || { echo "No build at $GAME (cmake --build out/macos-clang-release)." >&2; exit 1; }
 [ -e "$DISC" ] || { echo "No disc image at $DISC (set KF4_DISC=/path/to/kf4.iso)." >&2; exit 1; }

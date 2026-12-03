@@ -59,12 +59,12 @@ The game runs with `KF4_LAUNCHER=1`. Its Restart Holyland? (mod changes) exits w
 
 | Where | What | Written by |
 |---|---|---|
-| data folder (`port/platform/data_dir.c`: `%APPDATA%\holyland`, `~/.local/share/holyland`, `KF4_DATA_DIR`) | `settings.json`, saves | the game |
+| data folder (`port/platform/data_dir.c`: `%APPDATA%\holyland`, `~/Library/Application Support/Holyland`, `~/.local/share/holyland`, `KF4_DATA_DIR`) | `settings.json`, saves | the game |
 | | `launcher.json`: disc, `update_check`, `skipped`, `setup_done` | the launcher's window; the overlay sets `skipped` only, while the launcher's window is closed |
 | | `update.json`: the cached answer (`checked`, `tag`, `url`) | the launcher's update thread only |
 | | `update-request.json`: the release the player chose to update to (`tag`) | the game; the launcher reads and removes it |
 | | `build.log`, `game.log` | the launcher |
-| builds folder (`%LOCALAPPDATA%\holyland\builds`, `$XDG_DATA_HOME/holyland/builds`, `KF4_BUILDS_DIR`; under `KF4_DATA_DIR` when that is set) | `<key>/kf4` and its libraries, and `vk_layers/` (the synchronization2 layer: `docs/port/PC_RENDERER.md`); older keys (and a `<key>/obj/` left over) are removed after a build and at each start, read-only files too; one still open (an antivirus scanning it) waits for the next start | the launcher |
+| builds folder (`%LOCALAPPDATA%\holyland\builds`, `~/Library/Caches/Holyland/builds`, `$XDG_DATA_HOME/holyland/builds`, `KF4_BUILDS_DIR`; under `KF4_DATA_DIR` when that is set) | `<key>/kf4` and its libraries, and `vk_layers/` (the synchronization2 layer: `docs/port/PC_RENDERER.md`); older keys (and a `<key>/obj/` left over) are removed after a build and at each start, read-only files too; one still open (an antivirus scanning it) waits for the next start | the launcher |
 | install folder (read-only but for updates) | the launcher, `content/`; during and after an update `*.partial`, `*.delta`, `*.old`, `update.partial/`, removed at the next start | the installer, the launcher's update |
 
 ## Platforms

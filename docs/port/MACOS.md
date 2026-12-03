@@ -25,9 +25,10 @@ out/macos-clang/kf4 --disc <image>
 ```
 
 The game finds MoltenVK beside itself (`libMoltenVK.dylib`, as a packaged build would carry it) or Homebrew's
-(`port/platform/vulkan_library_macos.c`). Its data folder is `~/.local/share/holyland`, as on Linux
-(`port/platform/data_dir.c`'s POSIX rules; `~/Library/Application Support` would be the Mac's own place, a new
-row there for the team to decide on).
+(`port/platform/vulkan_library_macos.c`). Its data folder is `~/Library/Application Support/Holyland` and the
+launcher's builds go in `~/Library/Caches/Holyland/builds` (`port/platform/data_dir.c`'s macOS rows). Until
+2026-12-03 it used Linux's `~/.local/share/holyland`: the first start moves that folder's files over (its builds to
+Caches), as the darker-reality folders were moved.
 
 ## What macOS needs, and why
 

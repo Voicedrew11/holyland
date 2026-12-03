@@ -145,6 +145,19 @@ static void test_data_dir(void) {
     check("KF4_BUILDS_DIR", resolves(DATA_DIR_POSIX, given_builds, "/home/p/.local/share/holyland", "/b"));
     check("windows", resolves(DATA_DIR_WINDOWS, windows, "C:\\U\\R\\holyland", "C:\\U\\L\\holyland\\builds"));
     check("nothing set", resolves(DATA_DIR_POSIX, nothing, "holyland", "holyland/builds"));
+    {
+        static const char *const mac[] = {"HOME=/Users/p", NULL};
+        static const char *const mac_xdg[] = {"HOME=/Users/p", "XDG_DATA_HOME=/d", NULL};
+        static const char *const mac_given[] = {"HOME=/Users/p", "KF4_DATA_DIR=/tmp/run", NULL};
+
+        check("macos", resolves(DATA_DIR_MACOS, mac, "/Users/p/Library/Application Support/Holyland",
+                                "/Users/p/Library/Caches/Holyland/builds"));
+        check("macos: XDG is Linux's", resolves(DATA_DIR_MACOS, mac_xdg, "/Users/p/Library/Application Support/Holyland",
+                                                "/Users/p/Library/Caches/Holyland/builds"));
+        check("macos: KF4_DATA_DIR", resolves(DATA_DIR_MACOS, mac_given, "/tmp/run", "/tmp/run/builds"));
+        check("linux has no Library", resolves(DATA_DIR_POSIX, mac, "/Users/p/.local/share/holyland",
+                                              "/Users/p/.local/share/holyland/builds"));
+    }
     test_env = linux_home;
     check("too long", !data_dir_resolve(DATA_DIR_POSIX, lookup, tiny, sizeof(tiny)));
     {
@@ -261,6 +274,54 @@ static void test_move_old_folders(void) {
 }
 
 /* started by RecompLauncher (RECOMPLAUNCHER_DATA): its folder, unless only the usual one has saves */
+/* macOS's folder until 2026-12-03 (Linux's ~/.local/share/holyland): its builds to Caches, the rest to Application
+   Support */
+static void test_move_macos_folder(void) {
+    char home[] = "/tmp/data_dir_test_XXXXXX";
+    char env_home[64], path[200];
+    const char *env[] = {env_home, NULL};
+    static const char *const made[] = {"/.local", "/.local/share", "/.local/share/holyland",
+                                       "/.local/share/holyland/saves", "/.local/share/holyland/builds"};
+    static const char *const left[] = {
+        "/Library/Application Support/Holyland/settings.json",
+        "/Library/Application Support/Holyland/saves/save0.kf4save", "/Library/Application Support/Holyland/saves",
+        "/Library/Application Support/Holyland", "/Library/Application Support", "/Library/Caches/Holyland/builds",
+        "/Library/Caches/Holyland", "/Library/Caches", "/Library", "/.local/share", "/.local"};
+    size_t i;
+
+    if (mkdtemp(home) == NULL) {
+        check("scratch folder", 0);
+        return;
+    }
+    snprintf(env_home, sizeof(env_home), "HOME=%s", home);
+    for (i = 0; i < sizeof(made) / sizeof(made[0]); i++) {
+        in_home(path, sizeof(path), home, made[i]);
+        mkdir(path, 0755);
+    }
+    in_home(path, sizeof(path), home, "/.local/share/holyland/settings.json");
+    write_text(path, "old");
+    in_home(path, sizeof(path), home, "/.local/share/holyland/saves/save0.kf4save");
+    write_text(path, "old");
+    test_env = env;
+    check("macos: the old folder moved", data_dir_move_old_folders(DATA_DIR_MACOS, lookup) == 2);
+    in_home(path, sizeof(path), home, "/Library/Application Support/Holyland/settings.json");
+    check("macos: settings moved", file_says(path, "old"));
+    in_home(path, sizeof(path), home, "/Library/Application Support/Holyland/saves/save0.kf4save");
+    check("macos: saves moved", is_file(path));
+    in_home(path, sizeof(path), home, "/Library/Caches/Holyland/builds");
+    check("macos: builds to Caches", is_folder(path));
+    in_home(path, sizeof(path), home, "/.local/share/holyland");
+    check("macos: the old folder is gone", !is_folder(path));
+    check("macos: nothing more to move", data_dir_move_old_folders(DATA_DIR_MACOS, lookup) == 0);
+    for (i = 0; i < sizeof(left) / sizeof(left[0]); i++) {
+        in_home(path, sizeof(path), home, left[i]);
+        if (remove(path) != 0) {
+            rmdir(path);
+        }
+    }
+    check("scratch folder emptied", rmdir(home) == 0);
+}
+
 static void test_recomplauncher_folder(void) {
     char home[] = "/tmp/data_dir_test_XXXXXX";
     char env_home[64], env_rl[96], usual[160], usual_saves[160], rl[160], rl_saves[160], builds[200], path[256];
@@ -420,6 +481,7 @@ int main(void) {
     test_data_dir();
 #ifndef _WIN32
     test_move_old_folders();
+    test_move_macos_folder();
     test_recomplauncher_folder();
 #endif
     printf("%d/%d passed\n", checked - failed, checked);

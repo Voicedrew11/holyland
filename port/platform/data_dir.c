@@ -12,7 +12,7 @@
 #include <unistd.h>
 #endif
 
-typedef enum { ANY_SYSTEM, WINDOWS_ONLY, POSIX_ONLY } RuleSystem;
+typedef enum { ANY_SYSTEM, WINDOWS_ONLY, POSIX_ONLY, MACOS_ONLY } RuleSystem; /* (POSIX_ONLY: Linux and the like) */
 
 typedef struct {
     RuleSystem system;
@@ -30,6 +30,7 @@ typedef enum { NAME_NOW, NAME_BEFORE } FolderName;
 static const Rule data_rules[] = {
     {ANY_SYSTEM, "KF4_DATA_DIR", "%s", NULL},
     {WINDOWS_ONLY, "APPDATA", "%s\\holyland", "%s\\darker-reality"},
+    {MACOS_ONLY, "HOME", "%s/Library/Application Support/Holyland", NULL},
     {POSIX_ONLY, "XDG_DATA_HOME", "%s/holyland", NULL},
     {POSIX_ONLY, "HOME", "%s/.local/share/holyland", NULL},
     {ANY_SYSTEM, NULL, "holyland", "darker-reality"},
@@ -45,12 +46,30 @@ static const Rule config_rules[] = {
 /* the local folder: it holds the builds folder, and on Linux the save states (port/platform/savestate.c) */
 static const Rule local_rules[] = {
     {WINDOWS_ONLY, "LOCALAPPDATA", "%s\\holyland", "%s\\darker-reality"},
+    {MACOS_ONLY, "HOME", "%s/Library/Caches/Holyland", NULL},
     {POSIX_ONLY, "XDG_DATA_HOME", "%s/holyland", "%s/darker-reality"},
     {POSIX_ONLY, "HOME", "%s/.local/share/holyland", "%s/.local/share/darker-reality"},
 };
 
+#ifndef _WIN32
+/* macOS's folders until 2026-12-03: Linux's (moved by move_macos_folder) */
+static const Rule macos_old_rules[] = {
+    {MACOS_ONLY, "XDG_DATA_HOME", "%s/holyland", NULL},
+    {MACOS_ONLY, "HOME", "%s/.local/share/holyland", NULL},
+};
+#endif
+
 static int applies(RuleSystem rule, DataDirSystem system) {
-    return rule == ANY_SYSTEM || (rule == WINDOWS_ONLY) == (system == DATA_DIR_WINDOWS);
+    switch (rule) {
+    case WINDOWS_ONLY:
+        return system == DATA_DIR_WINDOWS;
+    case POSIX_ONLY:
+        return system == DATA_DIR_POSIX;
+    case MACOS_ONLY:
+        return system == DATA_DIR_MACOS;
+    default:
+        return 1;
+    }
 }
 
 static const char *nonempty(DataDirEnv env, const char *name) {
@@ -266,6 +285,37 @@ static int move_config_folders(DataDirSystem system, DataDirEnv env) {
 }
 #endif
 
+#ifndef _WIN32
+/* macOS's old folder (Linux's: macos_old_rules) moved: its builds folder to the builds' place, the rest into the
+   data folder, as move_contents moves (nothing replaced) */
+static int move_macos_folder(DataDirSystem system, DataDirEnv env) {
+    char old[1024], data[1024], builds[1024], old_builds[1100];
+    int moved = 0;
+
+    if (system != DATA_DIR_MACOS ||
+        resolve(macos_old_rules, COUNT(macos_old_rules), NAME_NOW, system, env, old, sizeof(old)) != 1 ||
+        !exists(old) || !data_dir_resolve(system, env, data, sizeof(data)) ||
+        !data_dir_resolve_builds(system, env, builds, sizeof(builds))) {
+        return 0;
+    }
+    if (join(system, old, "builds", old_builds, sizeof(old_builds)) && exists(old_builds) && !exists(builds)) {
+        char parent[1024];
+        char *slash;
+
+        snprintf(parent, sizeof(parent), "%s", builds);
+        slash = strrchr(parent, '/');
+        if (slash != NULL) {
+            *slash = 0;
+        }
+        if (make_folders(parent) && rename(old_builds, builds) == 0) {
+            fprintf(stderr, "data folder: moved %s to %s\n", old_builds, builds);
+            moved = 1;
+        }
+    }
+    return moved + move_contents(old, data);
+}
+#endif
+
 int data_dir_move_old_folders(DataDirSystem system, DataDirEnv env) {
     int moved;
 
@@ -275,6 +325,7 @@ int data_dir_move_old_folders(DataDirSystem system, DataDirEnv env) {
     moved = move_old(data_rules, COUNT(data_rules), system, env) + move_old(local_rules, COUNT(local_rules), system, env);
 #ifndef _WIN32
     moved += move_config_folders(system, env);
+    moved += move_macos_folder(system, env);
 #endif
     return moved;
 }
@@ -282,6 +333,8 @@ int data_dir_move_old_folders(DataDirSystem system, DataDirEnv env) {
 DataDirSystem data_dir_this_system(void) {
 #ifdef _WIN32
     return DATA_DIR_WINDOWS;
+#elif defined(__APPLE__)
+    return DATA_DIR_MACOS;
 #else
     return DATA_DIR_POSIX;
 #endif
