@@ -1164,7 +1164,29 @@ void port_video_present(void) {
         PRESENT_UNLOCK();
         return;
     }
-    draw_window(fresh, image, tag, 1);
+    {
+        /* (developers', KF4_PRESENT_TIME_LOG=FILE) each vblank's present on the game's thread: its wall time, the vblank,
+           whether it had a new picture, and how long the window's draw and present took (the swapchain's image
+           acquired, the queue's submit and vkQueuePresentKHR): where the screen's own vsync holds the game's thread */
+        static FILE *time_log;
+        static int time_log_read;
+        double t0 = 0;
+
+        if (!time_log_read) {
+            const char *path = getenv("KF4_PRESENT_TIME_LOG");
+
+            time_log_read = 1;
+            time_log = path != NULL && *path ? fopen(path, "w") : NULL;
+        }
+        if (time_log != NULL) {
+            t0 = port_wall_seconds();
+        }
+        draw_window(fresh, image, tag, 1);
+        if (time_log != NULL) {
+            fprintf(time_log, "%.6f %llu %d %.3f\n", t0, (unsigned long long)presented_vblank, fresh,
+                    (port_wall_seconds() - t0) * 1e3);
+        }
+    }
     PRESENT_UNLOCK();
 #endif
 }
