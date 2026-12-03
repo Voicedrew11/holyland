@@ -164,6 +164,7 @@ public:
     // whole; what it draws over is taken as its scissor's rectangle.
     void native_batch(const GsRegisterFile &file, uint32_t prim, const NativeBatch &batch) override;
     void upload(const TransferRegisters &transfer, std::span<const uint8_t> bytes) override;
+    void upload_known(const TransferRegisters &transfer, std::span<const uint8_t> bytes, uint32_t block) override;
     void local_copy(const TransferRegisters &transfer) override;
     // A local-to-host transfer (TRXDIR 1): its pixels made ready for read_fifo, from the uploads or the surface
     void local_to_host(const TransferRegisters &transfer) override;

@@ -480,6 +480,12 @@ struct TextureStore::State {
     std::unordered_map<uint64_t, Chunk> chunks;
     std::unordered_multimap<uint64_t, uint64_t> chunk_by_hash;
     std::unordered_map<uint64_t, uint64_t> chunk_by_regs; // the chunk last kept or found by a hash of its registers
+    // (upload_known) by known block, where it was last uploaded and the chunk it was kept as
+    struct KnownChunk {
+        TransferRegs dest;
+        uint64_t chunk = 0;
+    };
+    std::unordered_map<uint32_t, KnownChunk> known;
     std::list<uint64_t> unowned; // (chunks owning nothing, oldest first)
     size_t unowned_bytes = 0, chunk_bytes = 0;
     std::vector<uint8_t> scratch = std::vector<uint8_t>(GSN_VRAM_BYTES); // the VRAM a texture is decoded in
@@ -502,6 +508,7 @@ struct TextureStore::State {
 
     uint64_t keep(const TransferRegs &regs, std::span<const uint8_t> bytes, uint64_t pixels);
     void own(uint64_t id);
+    bool upload_chunk_again(uint64_t chunk);
     void take_nibbles(uint32_t block, uint64_t id, uint64_t seq, const Cover &cover, std::vector<uint64_t> &now_unowned);
     bool drawn_over(uint32_t page, uint64_t seq, uint8_t parts) const;
     uint64_t signature_of(uint32_t page) const;
@@ -997,22 +1004,48 @@ uint64_t TextureStore::last_chunk() const {
     return state_->last_chunk;
 }
 
+bool TextureStore::upload_known(const TransferRegs &regs, std::span<const uint8_t> bytes, uint32_t block) {
+    State &s = *state_;
+    const TransferRegs dest = destination_of(regs);
+    s.counts.uploads_known++;
+    auto found = s.known.find(block);
+    if (found != s.known.end() && same_regs(found->second.dest, dest) && s.upload_chunk_again(found->second.chunk)) {
+        s.counts.uploads_known_again++;
+        return true;
+    }
+    if (!upload(regs, bytes)) {
+        return false;
+    }
+    if (s.known.size() >= 65536) {
+        s.known.clear(); // (a block's id is never used again: those let go are never asked for)
+    }
+    s.known[block] = {dest, s.last_chunk};
+    return true;
+}
+
 std::shared_ptr<const std::vector<uint8_t>> TextureStore::chunk_bytes(uint64_t chunk) const {
     auto found = state_->chunks.find(chunk);
     return found == state_->chunks.end() ? nullptr : found->second.bytes;
 }
 
 bool TextureStore::upload_again(uint64_t chunk) {
-    State &s = *state_;
-    auto found = s.chunks.find(chunk);
-    if (found == s.chunks.end()) {
+    if (!state_->upload_chunk_again(chunk)) {
         return false;
     }
-    s.counts.uploads++;
-    s.counts.uploads_again++;
-    s.counts.upload_bytes += found->second.bytes->size();
-    s.last_chunk = chunk;
-    s.own(chunk);
+    state_->counts.uploads_again++;
+    return true;
+}
+
+// A kept chunk's upload made again (false: let go)
+bool TextureStore::State::upload_chunk_again(uint64_t chunk) {
+    auto found = chunks.find(chunk);
+    if (found == chunks.end()) {
+        return false;
+    }
+    counts.uploads++;
+    counts.upload_bytes += found->second.bytes->size();
+    last_chunk = chunk;
+    own(chunk);
     return true;
 }
 

@@ -182,6 +182,44 @@ samples, about 140 MB each), and there are three sets (kf4-pc's, the pump's, the
 holds 2.4 GB. Less needs fewer or smaller copies (only the rows of the buffer shown, or only the surfaces the walk
 draws on).
 
+## Known uploads: the textures named by where they come from (2026-12-03)
+
+The game sends most of its textures again every frame: each slot's texture table is a list of DMA REF tags to upload
+packets built once, when the table was loaded (decomp's `gfx/texture_table.c`). Until now the renderer was handed
+every byte of them each frame (2.6-7.7 MB: copied into kf4-pc's inbox, gathered by the GIF front end, then hashed and
+compared by the texture store to find the upload it already had).
+
+Now the DMA thread names them (`port/gs/shared/known_uploads.h`). An IMAGE tag whose data is whole in a feed read
+straight from EE RAM is a block, found by its EE address and size and compared byte for byte with the copy kept when
+it was first sent; a new block, or new bytes at a known place, is kept once under a new id in `KnownBlocks`, which the
+two threads share. The renderer's feed (only the renderer's: paraLLEl-GS, GS captures and frame_interp.c's replays
+still get the game's bytes) has the IMAGE tag replaced by one A+D write of the port's register 0x7A naming the block.
+The front end reads the block's bytes in its place and reports `image_upload_known`; the texture store makes the
+upload again from the chunk it kept for that block at that place (`TextureStore::upload_known`: nothing hashed or
+compared), or takes it as an ordinary upload. Blocks the DMA thread lets go (new bytes at their place, or past a
+128 MB cap, least recently named first) are forgotten through the same register, after the writes that named them.
+A named feed is smaller than the game's packets it stands for, so it carries their size too (`pcr_gif_named`): the
+shell counts a frame's stretch in the game's bytes, as frame_interp.c does, or no frame would be kept for its pictures
+between (the first build's fault: every picture between drawn without the frame, 959 a second, caught by the pace
+test). VIF1's DIRECT now hands its whole payload to gs.c at once, not 4 KB at a time, so that a texture's IMAGE data is
+whole in one feed. `KF4_KNOWN_UPLOADS=0` turns it off (to compare).
+
+- Exact: pictures byte for byte the same on and off (headless dumps at 009, 000, 099 and 056, widescreen, `--renderer
+  pc`; all 64 maps loaded one after another in one run: 64 of 64 the same; at 009 at `--frame-rate 240` with
+  `KF4_INTERP_DRAW_ALL=1`, the pictures between too: 32 of 32, the same frames kept, 794 of 795); `known_uploads_test` feeds the same
+  streams to two front ends, one through the naming, and wants the same events; `pcr_textures_test`'s
+  `known_uploads_same` wants the same VRAM and textures from `upload_known` as from `upload`. ASan, UBSan and TSan
+  runs clean.
+- What it names: at 009, 65,641 of 76,398 uploads in a 2,600-vblank run (4.1 GB the renderer was not sent), from
+  117 blocks (6 MB kept); over all 64 maps, 177,161 of 217,559 from 2,212 blocks, 6 of them met with new bytes at
+  their place, 256 let go at the cap.
+- Speed: no measurable change in pictures a second. `pace_test.py --frame-rate unlocked`, three runs each, alternated,
+  one build with `KF4_KNOWN_UPLOADS` 0 and 1: 009 162.6 off (156-173) against 174.6 on (172-179); 000 227.5 off
+  (213-244) against 212.2 on (201-228); both inside the runs' spread, and in opposite directions. Before it, the
+  upload path was about 5% of kf4-pc's time at 009, and what it takes away (the hash and compare, the gathering,
+  about 2-3%) is less than the noise; the store's ownership walk (`own`, about 2.7%) is still made for every upload.
+  What it does take away: 3 GB of 5 GB of packets the renderer is handed in a 3,000-vblank run at 009.
+
 ## Screen shaders: the CRT look (2026-12-03)
 
 Display > CRT > Screen Shader (`display.screen_shader`, `--screen-shader`): the picture drawn into the window like a

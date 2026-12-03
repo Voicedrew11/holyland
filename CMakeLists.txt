@@ -1372,7 +1372,7 @@ if(KF4_TESTS)
 endif()
 
 # The GIF front end (port/gs/shared/pcr_gif.cpp; the PC and scene renderers'): GIF packets into events, no VRAM, no drawing
-add_library(kf4_pc_gif STATIC port/gs/shared/pcr_gif.cpp)
+add_library(kf4_pc_gif STATIC port/gs/shared/pcr_gif.cpp port/gs/shared/known_uploads.cpp)
 target_include_directories(kf4_pc_gif PUBLIC port/gs/pc port/gs/shared PRIVATE port/include)
 set_target_properties(kf4_pc_gif PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 add_executable(pcr_gif_test tests/pcr_gif_test.cpp)
@@ -1384,6 +1384,18 @@ if(NOT MSVC)
 endif()
 if(KF4_TESTS)
     add_test(NAME pcr_gif COMMAND pcr_gif_test)
+endif()
+
+# Texture uploads known by where they come from (port/gs/shared/known_uploads.h, in kf4_pc_gif): the same streams fed to
+# the front end as they are and named, the same events
+add_executable(known_uploads_test tests/known_uploads_test.cpp)
+target_link_libraries(known_uploads_test PRIVATE kf4_pc_gif)
+set_target_properties(known_uploads_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+if(NOT MSVC)
+    target_compile_options(known_uploads_test PRIVATE -Wall -Wextra -Wshadow)
+endif()
+if(KF4_TESTS)
+    add_test(NAME known_uploads COMMAND known_uploads_test)
 endif()
 
 # The PC renderer's frame walk rules (port/gs/pc/pcr_frame_walk.h, header only): the registers of a frame's own walk

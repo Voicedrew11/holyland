@@ -39,7 +39,6 @@ static struct {
 /* the data of the command being read: at most an UNPACK of 256 V4-32 vectors, or 65536 qwords of
    DIRECT, which are passed on as they come */
 static uint32_t pending[256 * 4 + 4];
-#define DIRECT_CHUNK_WORDS 1024
 
 void port_vif1_reset(void) {
     memset(&vif, 0, sizeof(vif));
@@ -419,10 +418,9 @@ void port_vif1_feed(const uint32_t *words, size_t count) {
                         }
                         continue;
                     }
+                    /* (all of it at once: an IMAGE tag whose data is whole in a feed from EE RAM is a known upload's,
+                       port/gs/shared/known_uploads.h) */
                     chunk &= ~(size_t)3;
-                    if (chunk > DIRECT_CHUNK_WORDS) {
-                        chunk = DIRECT_CHUNK_WORDS;
-                    }
                     port_gs_gif(2, words + i + sent, chunk * 4);
                     vif.have += (uint32_t)chunk;
                     sent += chunk;

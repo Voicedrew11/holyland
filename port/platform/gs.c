@@ -39,6 +39,7 @@ int port_gs_backend_vsync(const uint64_t *privileged, int field, int want_pixels
 void *port_gs_backend_context(void);
 #include "gs_api.h"
 #endif
+#include "known_uploads.h" /* (PcrImageRun; the calls only with the PC renderer) */
 
 #ifdef KF4_HAVE_PARALLEL_GS
 /* The name of the first key or mouse button an action is bound to, "" when none (main thread) */
@@ -604,6 +605,36 @@ static void squeeze_register(int path, uint32_t reg, uint8_t *data) {
     }
 }
 
+/* ---- Known uploads (port/gs/shared/known_uploads.h) ------------------------------------------------
+   A feed read straight from EE RAM has its IMAGE tags whose data is whole in it noted as read_gif meets them; the
+   renderer is then handed the feed with those named as known blocks rather than their bytes. */
+#define IMAGE_RUNS_MAX 64
+static PcrImageRun image_runs[IMAGE_RUNS_MAX];
+static size_t image_run_count;
+static int noting_image_runs; /* (read_gif notes them: the feed is from EE RAM, for the renderer) */
+
+static int known_uploads_wanted(void) {
+    static int wanted = -1;
+
+    if (wanted < 0) {
+        const char *v = getenv("KF4_KNOWN_UPLOADS");
+
+        wanted = !(v != NULL && strcmp(v, "0") == 0);
+    }
+    return wanted;
+}
+
+/* Whether the feed was read from EE RAM (not VU1's memory, the scratchpad or a copy), and its EE RAM address */
+static int ee_ram_address_of(const void *data, size_t bytes, uint32_t *address) {
+    uintptr_t at = (uintptr_t)data, base = (uintptr_t)ee_ram;
+
+    if (ee_ram == NULL || at < base || at - base >= EE_RAM_SIZE || bytes > EE_RAM_SIZE - (at - base)) {
+        return 0;
+    }
+    *address = (uint32_t)(at - base);
+    return 1;
+}
+
 /* squeeze: the qwords may be changed (port_widescreen() is on, and they are a copy) */
 static void read_gif(int path, uint64_t *qwords, size_t count, int squeeze) {
     GifPath *p = &gif_paths[path];
@@ -640,6 +671,12 @@ static void read_gif(int path, uint64_t *qwords, size_t count, int squeeze) {
                 p->dwords = nloop * p->nreg;
             } else {
                 p->left = nloop;
+                if (noting_image_runs && image_run_count < IMAGE_RUNS_MAX && nloop != 0 && nloop <= count - i - 1) {
+                    image_runs[image_run_count].tag_qword = (uint32_t)i;
+                    image_runs[image_run_count].qwords = nloop;
+                    image_runs[image_run_count].eop = p->eop;
+                    image_run_count++;
+                }
             }
             p->in_packet = !(p->eop && p->left == 0);
             i++;
@@ -709,7 +746,10 @@ int port_gs_path_idle(int path) {
 
 void port_gs_gif(int path, const void *data, size_t bytes) {
     uint64_t start = port_options.stats ? port_ticks() : 0;
+    uint32_t ee_address = 0;
 
+    image_run_count = 0;
+    noting_image_runs = have_pc && known_uploads_wanted() && ee_ram_address_of(data, bytes, &ee_address);
     if (port_widescreen()) {
         /* a copy, squeezed (the game's packets are its own, and may be sent again) */
         static uint64_t *copy;
@@ -745,7 +785,12 @@ void port_gs_gif(int path, const void *data, size_t bytes) {
     if (have_gs) {
         port_gs_backend_gif(path, data, bytes);
     }
-    if (have_pc) {
+    if (have_pc && image_run_count != 0) {
+        size_t named_bytes = 0;
+        const void *named = pcr_known_uploads_rewrite(data, bytes, ee_address, image_runs, image_run_count, &named_bytes);
+
+        gsr_gif_named(path, named, named_bytes, bytes);
+    } else if (have_pc) {
         gsr_gif(path, data, bytes);
     }
 #endif

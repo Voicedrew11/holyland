@@ -906,6 +906,8 @@ private:
             const uint64_t mask = uint64_t(0x3F) << 20 | ~uint64_t(0) << 37;
             tex0(a - 0x16, (reg[a - 0x10] & ~mask) | (v & mask));
         } else if (a == 0x3F || a == 0x0F) {
+        } else if (a == 0x7A) {
+            // (a known block named, known_uploads.h: no blocks given to the front end here, so nothing; a forget too)
         } else if (a == 0x7B) {
             log.push_back("native " + hex(v));
         } else if (a == 0x7C) {

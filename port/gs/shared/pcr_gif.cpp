@@ -7,6 +7,7 @@
 #include <cstring>
 #include <utility>
 
+#include "known_uploads.h"
 #include "port/gs_capture_format.h"
 
 namespace pcr {
@@ -253,6 +254,9 @@ void GifFrontEnd::write_register(uint32_t address, uint64_t value) {
     }
     case gs_reg::upload_again:
         events_.upload_again(value);
+        return;
+    case gs_reg::known_upload:
+        known_upload(value);
         return;
     case gs_reg::frame_mark:
         events_.frame_mark(value);
@@ -571,6 +575,32 @@ void GifFrontEnd::image_data(std::span<const uint8_t> bytes) {
     const PendingUpload done = std::move(*upload_);
     upload_.reset();
     events_.image_upload(done.transfer, done.bytes, UploadEnd::complete);
+}
+
+// The port's register 0x7A (known_uploads.h): a block named, as IMAGE data, or forgotten
+void GifFrontEnd::known_upload(uint64_t value) {
+    const uint32_t id = uint32_t(value);
+    if (value & PCR_KNOWN_UPLOAD_FORGET) {
+        if (known_) {
+            known_->forget(id);
+        }
+        return;
+    }
+    KnownBlocks::Bytes block = known_ ? known_->find(id) : nullptr;
+    if (!block) {
+        unknown_blocks_++;
+        return;
+    }
+    const std::span<const uint8_t> bytes(*block);
+    if (upload_ && upload_->bytes.empty() && bytes.size() >= upload_->expected_bytes) {
+        // the transfer's bytes all at once, the block's first
+        const TransferRegisters transfer = upload_->transfer;
+        const size_t expected = upload_->expected_bytes;
+        upload_.reset();
+        events_.image_upload_known(transfer, bytes.first(expected), id);
+        return;
+    }
+    image_data(bytes);
 }
 
 } // namespace pcr

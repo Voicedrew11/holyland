@@ -28,6 +28,9 @@ static inline void gsr_hang_reports_in(const char *folder) {
 static inline void gsr_gif(int path, const void *data, size_t bytes) {
     pcr_gif(path, data, bytes);
 }
+static inline void gsr_gif_named(int path, const void *data, size_t bytes, size_t game_bytes) {
+    pcr_gif_named(path, data, bytes, game_bytes);
+}
 static inline void gsr_gif_vblank(int path, const void *data, size_t bytes) {
     pcr_gif_vblank(path, data, bytes);
 }
