@@ -5,6 +5,11 @@
 # player's launcher does, makes and checks the deltas from the last releases, signs SHA256SUMS, then pushes the tag
 # and opens a DRAFT release with the files. Publishing the draft is what players' launchers see.
 #
+# The macOS app's zip needs a Mac: GitHub's makes it (release.yml's macos job, started here with its `version` input
+# as the builds begin, and checked there with a player's build), and it is downloaded before SHA256SUMS is signed.
+# MACOS_ZIP=<the zip> uses one made elsewhere instead (packaging/macos/build-macos.sh on a Mac, at HEAD, as X.Y.Z).
+# With --no-upload and no MACOS_ZIP the release has no macOS zip.
+#
 #   tools/release_local.sh X.Y.Z             everything, up to the draft
 #   tools/release_local.sh X.Y.Z --no-upload stops before pushing anything (the files are in out/release-X.Y.Z/dist)
 #
@@ -60,6 +65,25 @@ if [ "$UPLOAD" = 1 ]; then
     fi
 fi
 
+# the macOS zip, started now on GitHub's Mac (it takes about as long as the builds here)
+MACOS_RUN=""
+if [ -n "${MACOS_ZIP:-}" ]; then
+    [ "$(basename "$MACOS_ZIP")" = "$NAME-$NEW-macos-arm64.zip" ] || fail "MACOS_ZIP is not $NAME-$NEW-macos-arm64.zip"
+elif [ "$UPLOAD" = 1 ]; then
+    say "the macOS zip, asked of GitHub's Mac"
+    since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    gh workflow run release.yml --repo "$REPO" --ref "$branch" -f version="$NEW"
+    for _ in $(seq 1 30); do
+        MACOS_RUN="$(gh run list --repo "$REPO" --workflow release.yml --event workflow_dispatch --branch "$branch" \
+            --limit 10 --json databaseId,headSha,createdAt \
+            -q ".[] | select(.headSha == \"$(git rev-parse HEAD)\" and .createdAt >= \"$since\") | .databaseId" | head -1)"
+        [ -n "$MACOS_RUN" ] && break
+        sleep 5
+    done
+    [ -n "$MACOS_RUN" ] || fail "release.yml's run for the macOS zip did not start"
+    echo "$(gh run view "$MACOS_RUN" --repo "$REPO" --json url -q .url)"
+fi
+
 if [ "$(git rev-parse -q --verify "refs/tags/v$NEW^{commit}" || true)" = "$(git rev-parse HEAD)" ]; then
     echo "v$NEW is already HEAD's tag: kept"
 else
@@ -111,6 +135,18 @@ chmod +x "$SHIMS/cygpath" "$SHIMS/iscc"
 PATH="$SHIMS:$PATH" OUT="$WORK/windows" LLVM_MINGW="$LLVM_MINGW" packaging/windows/build-windows.sh
 cp "$WORK/windows/$NAME-$NEW-win-x64.zip" "$DIST/" || fail "no Windows zip made"
 cp "$WORK/windows/$NAME-$NEW-win-x64-setup.exe" "$DIST/" || fail "no Windows installer made"
+
+say "the macOS zip"
+if [ -n "${MACOS_ZIP:-}" ]; then
+    cp "$MACOS_ZIP" "$DIST/"
+elif [ -n "$MACOS_RUN" ]; then
+    gh run watch "$MACOS_RUN" --repo "$REPO" --exit-status --interval 30 >/dev/null ||
+        fail "the macOS zip's run failed: $(gh run view "$MACOS_RUN" --repo "$REPO" --json url -q .url)"
+    gh run download "$MACOS_RUN" --repo "$REPO" -n macos -D "$WORK/macos"
+    cp "$WORK/macos/$NAME-$NEW-macos-arm64.zip" "$DIST/" || fail "the run made no $NAME-$NEW-macos-arm64.zip"
+else
+    echo "none: --no-upload without MACOS_ZIP"
+fi
 
 say "deltas from the last releases"
 cmake -S launcher -B out/delta-check -G Ninja -DLAUNCHER_WINDOW=OFF -DCMAKE_BUILD_TYPE=Release >/dev/null

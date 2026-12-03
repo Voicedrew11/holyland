@@ -96,10 +96,19 @@ as x86's: "integer division by zero at ...: the PS2 stops at this division too".
 
 ### The launcher
 
-`launcher/platform/macos.cpp`, from Linux's: processes, libcurl (`/usr/lib/libcurl.4.dylib`), the system's file
-chooser (osascript). It builds with Xcode's and Homebrew's tools (no release ships macOS tools yet) and does not
-update itself (no `.app` is packaged). It builds, and its tests pass; its build of the game from a release's
-`content/` was not tried.
+`launcher/platform/macos.cpp`, from Linux's: processes, libcurl (`/usr/lib/libcurl.4.dylib`, opened at run time),
+the system's file chooser (osascript). A release is `Holyland.app` in a zip (`packaging/macos/build-macos.sh`; GitHub's
+`macos-15` runner makes it, `release.yml`'s macos job): the launcher, its SDL3 in `Frameworks`, and `content/` with the
+source, CMake, Ninja, MoltenVK and SDL3. The player's compiler is Apple's Command Line Tools, which the launcher asks
+for (`build_blocker`). The app is signed ad hoc, not notarized: the first open is refused, and allowed in System
+Settings > Privacy & Security > Open Anyway. Unzipped by the player, every file is quarantined; the launcher clears
+the shipped tools' quarantine before it runs them (macOS kills a quarantined program it was not asked to open, with a
+dialog). The data folder is `~/Library/Application Support/Holyland`, the builds in `~/Library/Caches/Holyland/builds`
+(an older `~/.local/share/holyland` is moved there at the first start). It updates itself (LAUNCHER.md, "Updates").
+
+Checked on the M1 (2026-12-02): the zip unzipped as a browser leaves it (every file quarantined), the app allowed once,
+the game built in 76 s with no Homebrew on `PATH` and played; `kf4` uses the shipped MoltenVK and SDL3. The update
+from 0.0.1 to 0.0.2 (`packaging/macos/update_test.sh`) passed.
 
 ## How it was checked
 
@@ -138,8 +147,8 @@ update itself (no `.app` is packaged). It builds, and its tests pass; its build 
   not shorten it: `port/gs/pc/pipeline_seed.bin` lists the PC renderer's pipelines, the scene renderer lists its own
   (7,710), and the time is Metal compiling them. Shipping compiled Metal archives (tied to the GPU and the macOS
   version) is the only way to shorten it, and not worth it yet.
-- Packaging (an `.app`, MoltenVK beside the game, signing and notarizing) and a release's macOS tools for the
-  launcher.
+- Notarizing (an Apple Developer account), Intel Macs (an x86-64 or universal app; the game was run under Rosetta
+  only for comparing), the mods site's links and update deltas (LAUNCHER.md, "Not done").
 - Mods: plugins load (`dlopen`), but hooks are x86-64 only (`port/platform/mod_hooks.c` writes an x86 jump over the
   `-fpatchable-function-entry` pad, which only x86-64 builds get): on arm64 a hook is refused. An AArch64 jump
   (`ldr x16, #8; br x16` and the address: 16 bytes, the pad's size) would do, with `pthread_jit_write_protect_np` or
