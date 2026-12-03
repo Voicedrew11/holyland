@@ -187,7 +187,9 @@ pass there (MoltenVK's timestamps on Apple GPUs are taken at pass boundaries onl
   byte for byte the same, the other platforms' SPIR-V too. With `VU_HIDE` the placing's compute pass went 2.85 to 0.33
   ms.
 - **The pictures between did not fit at 60** (before the changes above): one draws the whole scene again (14.6 ms of the M1's GPU, median), and the
-  budget (`pcr_budget.h`) rightly leaves it out. Also tried: Metal argument buffers, anti-aliasing off, indirect draws
+  budget (`pcr_budget.h`) rightly left it out. Since pull pacing (`docs/plans/pull-pacing.md`, on by default) none is
+  left out for its predicted cost: each is drawn when the GPU has room, so a slow GPU shows as many as it draws. The
+  M1 numbers in this list were measured with the budget's admission (`KF4_SCN_PULL=0` now) and are owed again. Also tried: Metal argument buffers, anti-aliasing off, indirect draws
   off (none moved the scene's cost by more than half a millisecond); the vertex maths in the vertex shaders instead
   (`KF4_SCN_PLACED=0`: 29.7 ms, worse).
 

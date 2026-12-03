@@ -250,7 +250,7 @@ void slow_gpu() {
     Run fast = simulate(2.0, 1.0, true, 200);
     CHECK(fast.left_out == 0 && fast.late == 0);
     // turning, about two pictures' time a vblank: about one in three phases, evenly; late only in the retries of a kind
-    // left out a while (admit: the waits from RETRY_FIRST_S, doubling, a run of 0.25 s each)
+    // left out a second (admit: at 1 s and 3 s here, a run of 0.25 s each)
     const double v = 1001.0 / 60000.0;
     Run slow = simulate(7.0, 3.0, true, 200);
     CHECK(slow.late <= 2 * int(PictureBudget::RETRY_RUN_S / v * 4 + 1));
@@ -303,7 +303,7 @@ void spike_recovers() {
 // Once a vblank's own picture between is left out, the scene after the one closed alone there (scene_left) is timed
 // whole, with no picture between before it that the GPU began it alongside (an M1's poison pond: 6 ms after a picture
 // between, 11 after a scene). Its time is not added to the scene's: the room a picture between leaves for it
-// (deadline_s) stays what it was, so that the pictures between fit again as before, not only after a retry.
+// (deadline_s) stays what it was, so that the pictures between are predicted on time again as before.
 void scenes_apart() {
     const double v = 1001.0 / 60000.0;
     PictureBudget b;

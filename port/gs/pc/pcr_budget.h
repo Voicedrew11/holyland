@@ -31,8 +31,9 @@ enum class PictureKind : uint8_t {
     // M1's poison pond). Timed apart from scene, and the scene timed after it not added to scene's times (made): with no
     // picture between before it, the scene is timed whole, where after one the GPU had begun it alongside the picture
     // (an M1: 6 ms after a picture between, 11 after this). Added, once a picture between was left out the scene's
-    // estimate doubled, deadline_s's room for it with it, and no picture between fitted any more until a retry: 30 a
-    // second for seconds after a moment's cost.
+    // estimate doubled, and with it when every picture between after it was predicted ready (done_s, deadline_s): pull
+    // pacing (pcr_pull.h) would take a later moment than the one the picture would be ready for, and the budget's
+    // admission (KF4_SCN_PULL=0) left them all out until a retry, 30 a second for seconds after a moment's cost.
     scene_left,
 };
 constexpr size_t PICTURE_KINDS = 5;
@@ -211,7 +212,7 @@ public:
                               recover_own(kind, now_s, gpu_free_s, shown_s, phase, vblank_s, next_frame);
         if (on_time || recovery) {
             left_since_s_[k] = -1;
-            retry_after_s_[k] = retry_first_s_;
+            retry_after_s_[k] = RETRY_FIRST_S;
             return true;
         }
         if (left_since_s_[k] < 0 || now_s < left_since_s_[k]) {
@@ -227,15 +228,7 @@ public:
         retried_[k] = true;
         return true;
     }
-    // A kind left out this long is retried (admit). A quarter of a second, not a second: a moment's cost (a view of more
-    // things) left the pictures between out for the whole wait, a second at 30 after each; at an M1's poison pond, five
-    // runs each, 14 s a minute at 30 against 24 with a second's, and fewer pictures late (254 against 476), 2026-12-02
-    static constexpr double RETRY_FIRST_S = 0.25;
-    // (developers' KF4_SCN_RETRY_FIRST=S, the renderer's: the first wait instead of RETRY_FIRST_S)
-    void set_retry_first_s(double s) {
-        retry_first_s_ = s;
-        retry_after_s_.fill(s);
-    }
+    static constexpr double RETRY_FIRST_S = 1.0; // a kind left out this long is retried (admit, KF4_SCN_PULL=0 only)
     static constexpr double RETRY_MOST_S = 16.0;  // (the longest between retries)
     static constexpr double RETRY_RUN_S = 0.25;   // a retry: the kind made this long, whether it fits or not
     static constexpr double RETRY_WARM_S = 0.125; // its pictures begun this soon not measured (the GPU's clocks waking)
@@ -254,7 +247,6 @@ private:
     std::array<double, PICTURE_KINDS> retry_from_s_{-1, -1, -1, -1, -1};
     std::array<bool, PICTURE_KINDS> retried_{};
     PictureKind last_made_ = PictureKind::frame; // (made: the kind made before)
-    double retry_first_s_ = RETRY_FIRST_S;
 };
 
 // The GPU's work for the pictures submitted and not seen done, as predicted: when it will be done with all of them.

@@ -2689,10 +2689,6 @@ public:
     };
 
     void start() {
-        // (developers' KF4_SCN_RETRY_FIRST=S: the budget's first retry wait, pcr_budget.h's RETRY_FIRST_S)
-        if (const char *v = getenv("KF4_SCN_RETRY_FIRST"); v && atof(v) > 0) {
-            budget_.set_retry_first_s(atof(v));
-        }
         thread_ = std::thread([this] { run(); });
     }
 
