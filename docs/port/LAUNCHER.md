@@ -291,6 +291,10 @@ the repository; `build-appimage.sh` puts it at the AppImage's root and `build-wi
 
 - The player's disc: `check.ids` (the disc's serial; a `.chd` is taken because the label names it) and the Redump
   dump of the USA disc for the verified badge (Redump disc 27994: 3464921088 bytes, CRC-32 `879215a7`).
+  RecompLauncher hashes the picked file as it is, so only a plain `.iso` can get the badge: a `.chd` is hashed
+  compressed and a folder isn't hashed at all (both still play). It reads the serial only from an `.iso`, so a
+  `.chd` or folder is never refused for being another game. Don't add `check.iso9660`: RecompLauncher can't read
+  a `.chd`, so it would refuse every one.
 - Its setup step runs `holyland --prepare`: `--build-only` with `progress 0.40 TEXT` lines on stdout.
 - Play runs `holyland --disc <the disc>`. RecompLauncher gives its folder for the game (`{data}`, `<install>/recompdata`)
   as `RECOMPLAUNCHER_DATA`, and the data folder rule (`port/include/port/data_dir.h`) takes it: settings, saves, quick

@@ -835,7 +835,7 @@ index c44b5a78c545a33d19d04a8c6a0c28b694f80594..7facba7eb11ae694d2bfae44786799e9
  void Entity_ResetAllLists(void);
  void Entity_FreeAllInGroup(int group_id);
 diff --git a/src/game/entity/entity_ai.c b/src/game/entity/entity_ai.c
-index 26e563eb1b3443ffb1440f955b1e647836ac1320..de2bd0bafa055fb5df4618d9a7198cead9208384 100644
+index 26e563eb1b3443ffb1440f955b1e647836ac1320..f4e10adebdab30b4b5f55a9b1dca627569a65480 100644
 --- a/src/game/entity/entity_ai.c
 +++ b/src/game/entity/entity_ai.c
 @@ -8,15 +8,18 @@
@@ -1097,15 +1097,28 @@ index 26e563eb1b3443ffb1440f955b1e647836ac1320..de2bd0bafa055fb5df4618d9a7198cea
      return *(u16 *)((char *)levels - 4);
  }
  
-@@ -1994,7 +1975,10 @@ void Entity_DrawPoolModels(void) {
+@@ -1938,6 +1919,10 @@ void Vector_Hermite(void *result, void *point0, void *point1, void *tangent0, vo
+     Vector_WeightedSum4(result, point0, point1, tangent0, tangent1, basis);
+ }
+ 
++/* PC: Arachnophobia mode (game/arachnophobia.h) */
++void Arachnophobia_BeginShadow(ModelInstance *shadow, const Entity *entity);
++void Arachnophobia_EndDraw(ModelInstance *model);
++
+ /* Draws, for each live entity with flag bit 17, its pool block's model again with the entity's pose and
+    alpha. */
+ void Entity_DrawPoolModels(void) {
+@@ -1994,7 +1979,12 @@ void Entity_DrawPoolModels(void) {
          Packet_BeginGsRegisters();
          Packet_AddGsRegister(GS_REG_ALPHA_2, ((s64)(s32)(ENTITY_MODEL(entity)->alpha * 32.0f * 0.0078125f) << 32) | 0x64);
          Packet_EndGsRegisters();
 -        model->draw_parts(model);
++        Arachnophobia_BeginShadow(model, entity); /* PC (game/arachnophobia.h) */
 +        /* PC: --native-draw (game/native_draw/) */
 +        if (!port_native_draw(PORT_ND_SHADOWS) || !NativeDraw_Shadow(model, ENTITY_MODEL(entity))) {
 +            model->draw_parts(model);
 +        }
++        Arachnophobia_EndDraw(model); /* PC */
          GsDraw_QueueFlush();
      }
      Packet_BeginGsRegisters();
@@ -2561,7 +2574,7 @@ index ec4439c89563faa6065889b01343678e84d49ae4..e405525f86bc4871cf9a281e83145e84
  /* The height of the ground of the loaded maps at `point` less the point's own. */
  f32 EntityCollision_DistanceToGround(f32 *point);
 diff --git a/src/game/entity/entity_events.c b/src/game/entity/entity_events.c
-index 488715a1070f0be1c6606005b37e62ae59d64374..57dc4e1146ae5c17f7b246af023789e873a20e3d 100644
+index 488715a1070f0be1c6606005b37e62ae59d64374..11e8b7ac7679ef48164ee2a051bdb744eeb1f152 100644
 --- a/src/game/entity/entity_events.c
 +++ b/src/game/entity/entity_events.c
 @@ -8,6 +8,7 @@
@@ -2572,7 +2585,7 @@ index 488715a1070f0be1c6606005b37e62ae59d64374..57dc4e1146ae5c17f7b246af023789e8
  
  float sqrtf(float);
  float atan2f(float, float);
-@@ -17,8 +18,9 @@ void Vector_Copy(void *, void *);
+@@ -17,8 +18,10 @@ void Vector_Copy(void *, void *);
  int Attack_LaunchMagicEffect(u16, void *, void *, void *, void *);
  extern char *entity_params;
  extern PlayerState player_state;
@@ -2581,10 +2594,11 @@ index 488715a1070f0be1c6606005b37e62ae59d64374..57dc4e1146ae5c17f7b246af023789e8
 +/* the EE passes floats and integers in separate registers, so retail's calls (sound_id first, as a float, then
 +   the integers) reach the definition as (unk00, unk01, bank, (float)sound_id, distance, angle): written in that order */
 +void Sound_PlayFalloff(int sound, int kind, int bank, float range, float distance, float angle);
++int Arachnophobia_Replaced(const Entity *entity); /* PC: Arachnophobia mode (game/arachnophobia.h) */
  extern EntitySpawnInfo *map_spawn_infos[2];
  extern MapSlot map_slots[];
  extern int current_map_slot;
-@@ -40,20 +42,15 @@ static inline f32 wrap_angle(f32 angle) {
+@@ -40,20 +43,15 @@ static inline f32 wrap_angle(f32 angle) {
  
  /* EntityMath_DistanceXZ inlined: the distance between two points, height left out */
  static inline f32 flat_distance(f32 *from, f32 *target) {
@@ -2613,7 +2627,7 @@ index 488715a1070f0be1c6606005b37e62ae59d64374..57dc4e1146ae5c17f7b246af023789e8
  }
  
  /* EntityMath_Approach inlined: `current` moved one step of `rate` towards `goal` */
-@@ -152,7 +149,7 @@ int EntityShot_LaunchAimed(Entity *entity, EntityParamsUnk3D8 *unk3D8, s32 frame
+@@ -152,7 +150,7 @@ int EntityShot_LaunchAimed(Entity *entity, EntityParamsUnk3D8 *unk3D8, s32 frame
                      angles[1] = wrap_angle(angles[1] + 3.1415927f);
                  }
                  if (target != NULL) {
@@ -2622,7 +2636,7 @@ index 488715a1070f0be1c6606005b37e62ae59d64374..57dc4e1146ae5c17f7b246af023789e8
                      yaw = atan2f(target[0] - from[0], target[2] - from[2]);
                      angles[0] = approach_angle(angles[0], pitch, pitch_rate);
                      angles[1] = approach_angle(angles[1], yaw, yaw_rate);
-@@ -192,12 +189,12 @@ int EntityShot_Launch(Entity *entity, EntityParamsUnk3D8 *unk3D8, s32 frame_from
+@@ -192,12 +190,12 @@ int EntityShot_Launch(Entity *entity, EntityParamsUnk3D8 *unk3D8, s32 frame_from
  }
  
  /* Starts effect `effect_id` at point `point_id` of the entity's model, turned by `rotation`. */
@@ -2637,7 +2651,27 @@ index 488715a1070f0be1c6606005b37e62ae59d64374..57dc4e1146ae5c17f7b246af023789e8
      }
  }
  
-@@ -286,7 +283,7 @@ void EntityEvent_StartFrameCues(Entity *entity, s32 animation, s32 frame_from, s
+@@ -216,6 +214,9 @@ void EntityEvent_StartFrameEffects(Entity *entity, s32 animation, s32 frame_from
+     s32 frame;
+     s32 i;
+ 
++    if (Arachnophobia_Replaced(entity)) { /* PC */
++        return;
++    }
+     record = (EntityParamsUnk130 *)(entity_params + entity->params->anim_effect_offsets[animation]);
+     count = entity->params->anim_effect_counts[animation];
+     if (count <= 0) {
+@@ -265,6 +266,9 @@ void EntityEvent_StartFrameCues(Entity *entity, s32 animation, s32 frame_from, s
+     s32 frame;
+     f32 angle;
+ 
++    if (Arachnophobia_Replaced(entity)) { /* PC */
++        return;
++    }
+     record = (EntityParamsUnk1B0 *)(entity_params + entity->params->anim_sound_offsets[animation]);
+     count = entity->params->anim_sound_counts[animation];
+     if (count > 0 && record != NULL) {
+@@ -286,7 +290,7 @@ void EntityEvent_StartFrameCues(Entity *entity, s32 animation, s32 frame_from, s
              if (entity->ailment_4_frames != 0 && record->skip_while_ailing != 0) {
                  continue;
              }
@@ -2646,7 +2680,17 @@ index 488715a1070f0be1c6606005b37e62ae59d64374..57dc4e1146ae5c17f7b246af023789e8
          }
      }
  }
-@@ -306,7 +303,7 @@ void EntityEvent_StartCue(Entity *entity, s32 unknown1, s32 unknown2, s32 skip_i
+@@ -296,6 +300,9 @@ void EntityEvent_StartFrameCues(Entity *entity, s32 animation, s32 frame_from, s
+ void EntityEvent_StartCue(Entity *entity, s32 unknown1, s32 unknown2, s32 skip_if_unk2A) {
+     f32 angle;
+ 
++    if (Arachnophobia_Replaced(entity)) { /* PC */
++        return;
++    }
+     angle = atan2f(entity->model->position[0] - player_state.position.x, entity->model->position[2] - player_state.position.z) - player_state.rotation.y;
+     angle = angle - (f32)(s32)(angle / 6.2831855f) * 6.2831855f;
+     if (angle > 3.1415927f) {
+@@ -306,7 +313,7 @@ void EntityEvent_StartCue(Entity *entity, s32 unknown1, s32 unknown2, s32 skip_i
      if (entity->ailment_4_frames != 0 && skip_if_unk2A != 0) {
          return;
      }
@@ -2655,7 +2699,17 @@ index 488715a1070f0be1c6606005b37e62ae59d64374..57dc4e1146ae5c17f7b246af023789e8
  }
  
  /* As EntityEvent_StartCue, without the unk2A test. */
-@@ -322,7 +319,7 @@ void EntityEvent_StartCueAlways(Entity *entity, s32 unknown1, s32 unknown2) {
+@@ -314,6 +321,9 @@ void EntityEvent_StartCueAlways(Entity *entity, s32 unknown1, s32 unknown2) {
+     f32 angle;
+     f32 wrapped;
+ 
++    if (Arachnophobia_Replaced(entity)) { /* PC */
++        return;
++    }
+     angle = atan2f(entity->model->position[0] - player_state.position.x, entity->model->position[2] - player_state.position.z);
+     angle -= player_state.rotation.y;
+     wrapped = angle - (f32)(s32)(angle / 6.2831855f) * 6.2831855f;
+@@ -322,7 +332,7 @@ void EntityEvent_StartCueAlways(Entity *entity, s32 unknown1, s32 unknown2) {
      } else if (wrapped < -3.1415927f) {
          wrapped += 6.2831855f;
      }
@@ -2664,8 +2718,12 @@ index 488715a1070f0be1c6606005b37e62ae59d64374..57dc4e1146ae5c17f7b246af023789e8
  }
  
  /* Puts the entity back at its spawn point (Entity_ResetToSpawn), sets flag bits 1 and 8 and clears bits 2-3,
-@@ -336,7 +333,7 @@ void EntityEvent_Respawn(Entity *entity) {
-     if (entity->params->respawn_effect_id != 0) {
+@@ -333,10 +343,10 @@ void EntityEvent_Respawn(Entity *entity) {
+     Entity_ResetToSpawn(entity);
+     entity->flags = ((entity->flags | ENTITY_FLAG_LIVE) & ~ENTITY_FLAG_DYING_MASK) | ENTITY_FLAG_100;
+     Effect_FreeForOwner(entity);
+-    if (entity->params->respawn_effect_id != 0) {
++    if (entity->params->respawn_effect_id != 0 && !Arachnophobia_Replaced(entity)) { /* PC: Arachnophobia_Replaced */
          if (entity->params->respawn_effect_id != 0xFFFF) {
              bone = Model_GetSkinnedBonePoint((char *)entity->model, entity->params->respawn_effect_bone);
 -            Effect_StartSpawner(entity->params->respawn_effect_id, bone, (char *)entity->model + 0xD0, entity);
@@ -2673,7 +2731,7 @@ index 488715a1070f0be1c6606005b37e62ae59d64374..57dc4e1146ae5c17f7b246af023789e8
          }
      }
  }
-@@ -350,7 +347,7 @@ void EntityEvent_OnDeath(Entity *entity) {
+@@ -350,7 +360,7 @@ void EntityEvent_OnDeath(Entity *entity) {
      if ((s32)(entity->flags >> 38) & 3) {
          Player_AddExperience(entity->params->experience_reward);
      }
@@ -2682,7 +2740,7 @@ index 488715a1070f0be1c6606005b37e62ae59d64374..57dc4e1146ae5c17f7b246af023789e8
      Effect_FreeForOwner(entity);
      if (entity->spawn_info->death_script_id != 0 && entity->group_id == current_map_slot) {
          Script_Start(entity->spawn_info->death_script_id, 0);
-@@ -396,16 +393,14 @@ s32 Bone_TurnPart(ModelPart *part, f32 *angles, s32 mode, f32 *goal, f32 *limits
+@@ -396,16 +406,14 @@ s32 Bone_TurnPart(ModelPart *part, f32 *angles, s32 mode, f32 *goal, f32 *limits
  
  /* Bone_TurnPart for a part that is to look at a point: in mode 1 `angles` turn towards what Bone_LookAngles
     gives for `target` (FALSE if it gives none). FALSE: no model or no part. */
@@ -2831,7 +2889,7 @@ index 3f851ecb58af1f09bc639884ed2b7699938a1ef7..f9c5d8b5f360b456601ca521ea49e611
  }
  
 diff --git a/src/game/entity/entity_pool.c b/src/game/entity/entity_pool.c
-index 8c6974599c0c75327af9d17de26e6b132c7a4a8a..031333caf2ec97f29b66effb46f373d005a3a833 100644
+index 8c6974599c0c75327af9d17de26e6b132c7a4a8a..d48bfcfe82edcc79c4e9484d54be8fb7e347a2ed 100644
 --- a/src/game/entity/entity_pool.c
 +++ b/src/game/entity/entity_pool.c
 @@ -5,9 +5,9 @@
@@ -2865,16 +2923,19 @@ index 8c6974599c0c75327af9d17de26e6b132c7a4a8a..031333caf2ec97f29b66effb46f373d0
  s64 *Model_SaveGsWordsAndUvs(ModelInstance *, s64 *);
  MotionData *ModelMotion_LoadFile(MotionFile *, ModelChannel **, ModelInstance *, int);
  u32 *Map_GetSlotPacket(int, int);
-@@ -57,6 +58,8 @@ void GsDraw_CopyFrameToTexture(int, int, int, int);
+@@ -57,6 +58,11 @@ void GsDraw_CopyFrameToTexture(int, int, int, int);
  void Model_SetBlockGsWords(void *, s64, s64, s64, s64);
  void Model_SetUvsFromScreen(void *);
  void Model_RestoreGsWordsAndUvs(void *);
 +void Model_DrawSkinned(ModelInstance *);
 +int NativeDraw_Skinned(ModelInstance *, int, const void *); /* PC: --native-draw (game/native_draw/) */
++/* PC: Arachnophobia mode (game/arachnophobia.h) */
++void Arachnophobia_BeginDraw(ModelInstance *model);
++void Arachnophobia_EndDraw(ModelInstance *model);
  
  /* file-local functions, in order of definition */
  static int Entity_TryActivate(Entity *entity);
-@@ -76,11 +79,12 @@ static void EntityPool_CopyLoadedFile(EntityPoolSlot *slot);
+@@ -76,11 +82,12 @@ static void EntityPool_CopyLoadedFile(EntityPoolSlot *slot);
  static void EntityPool_AbandonLoad(EntityPoolSlot *slot);
  static void EntityPool_FreeUnusedBlocks(void);
  static int Entity_FindFreeWorkArea(void);
@@ -2889,7 +2950,7 @@ index 8c6974599c0c75327af9d17de26e6b132c7a4a8a..031333caf2ec97f29b66effb46f373d0
  static void EntityPool_BuildBlockModel(int slot_index);
  static void Entity_AppendToWaiting(Entity *entity);
  static Entity *Entity_UnlinkWaiting(Entity *entity);
-@@ -95,7 +99,7 @@ static void EntityPool_StepLoads(void);
+@@ -95,7 +102,7 @@ static void EntityPool_StepLoads(void);
  /* Entity pool state. Lists A (waiting for a pool block), B (waiting for the block to load) and C (active) hold
     the entities; the pool blocks and work areas are below. */
  static EntityPoolSlot *loading_pool_slot;   /* 0x447098 the block being read or unpacked */
@@ -2898,7 +2959,7 @@ index 8c6974599c0c75327af9d17de26e6b132c7a4a8a..031333caf2ec97f29b66effb46f373d0
  static u8 entity_work_areas_used[8];        /* 0x4470A0 bit per work area in use */
  static Entity *waiting_entities_head;       /* 0x4470A8 list A head */
  static Entity *waiting_entities_tail;       /* 0x4470AC list A tail */
-@@ -110,7 +114,7 @@ float sqrtf(float);
+@@ -110,7 +117,7 @@ float sqrtf(float);
  /* Clear the entity pool and empty every entity list. */
  void Entity_ResetAllLists(void) {
      EntityPoolSlot *block;
@@ -2907,7 +2968,7 @@ index 8c6974599c0c75327af9d17de26e6b132c7a4a8a..031333caf2ec97f29b66effb46f373d0
      int blocks_left;
  
      memset(entity_pool_area, 0, entity_pool_area_size);
-@@ -127,8 +131,8 @@ void Entity_ResetAllLists(void) {
+@@ -127,8 +134,8 @@ void Entity_ResetAllLists(void) {
      waiting_entity_count = 0;
      loading_entity_count = 0;
      active_entity_count = 0;
@@ -2918,7 +2979,7 @@ index 8c6974599c0c75327af9d17de26e6b132c7a4a8a..031333caf2ec97f29b66effb46f373d0
      block = entity_pool_slots;
      blocks_left = ENTITY_POOL_SLOT_COUNT - 1;
      do {
-@@ -366,13 +370,13 @@ static void EntityPool_StepLoads(void) {
+@@ -366,13 +373,13 @@ static void EntityPool_StepLoads(void) {
                  entity_type_file_header = *(EntityTypeFileHeader *)file_load_buffer;
                  chr_file_slot = -1;
                  if (entity_type_file_header.unk18 != 0 && entity_type_file_header.unk14 != 0) {
@@ -2936,7 +2997,7 @@ index 8c6974599c0c75327af9d17de26e6b132c7a4a8a..031333caf2ec97f29b66effb46f373d0
                  } else {
                      slot->head.fields.kind = ENTITY_POOL_READY;
                  }
-@@ -426,8 +430,8 @@ static void EntityPool_StepLoads(void) {
+@@ -426,8 +433,8 @@ static void EntityPool_StepLoads(void) {
  
  /* Gives an entity whose pool block is ready its work area and model; FALSE if it has to wait. */
  static int Entity_TryActivate(Entity *entity) {
@@ -2947,7 +3008,7 @@ index 8c6974599c0c75327af9d17de26e6b132c7a4a8a..031333caf2ec97f29b66effb46f373d0
      EntityPoolSlot *slot = &entity_pool_slots[entity->pool_slot_index];
      EntityPoolData *data = (EntityPoolData *)slot->base_address;
      ModelInstance *model;
-@@ -442,10 +446,11 @@ static int Entity_TryActivate(Entity *entity) {
+@@ -442,10 +449,11 @@ static int Entity_TryActivate(Entity *entity) {
      }
      entity->work_area_index = work_index;
      work_address = Entity_ClaimWorkArea(work_index);
@@ -2960,7 +3021,7 @@ index 8c6974599c0c75327af9d17de26e6b132c7a4a8a..031333caf2ec97f29b66effb46f373d0
      model->after_draw = NULL;
      if (entity->spawn_info->type_id == 0x47) {
          model->model_flags |= 0x200;
-@@ -453,16 +458,16 @@ static int Entity_TryActivate(Entity *entity) {
+@@ -453,16 +461,16 @@ static int Entity_TryActivate(Entity *entity) {
          model->draw = Entity_PrepareScreenTexturedDraw;
          model->after_draw = func_00124AF8;
          screen_textured_entity_type = entity->spawn_info->type_id;
@@ -2984,7 +3045,7 @@ index 8c6974599c0c75327af9d17de26e6b132c7a4a8a..031333caf2ec97f29b66effb46f373d0
      entity->sound_bank = slot->sound_bank;
      EntityPool_AddUser(entity->pool_slot_index);
      ((void (*)(Entity *))Entity_ResetToSpawn)(entity); // match: declared without its argument elsewhere
-@@ -838,7 +843,7 @@ static void EntityPool_CopyLoadedFile(EntityPoolSlot *slot) {
+@@ -838,7 +846,7 @@ static void EntityPool_CopyLoadedFile(EntityPoolSlot *slot) {
      } else if (size > 0x80000) {
          goto hang;
      }
@@ -2993,7 +3054,7 @@ index 8c6974599c0c75327af9d17de26e6b132c7a4a8a..031333caf2ec97f29b66effb46f373d0
      return;
  hang:
      goto hang;
-@@ -941,24 +946,24 @@ static int Entity_FindFreeWorkArea(void) {
+@@ -941,24 +949,24 @@ static int Entity_FindFreeWorkArea(void) {
  }
  
  /* Marks work area `index` in use, clears it, and returns its address. */
@@ -3025,7 +3086,7 @@ index 8c6974599c0c75327af9d17de26e6b132c7a4a8a..031333caf2ec97f29b66effb46f373d0
  }
  
  /* Before an entity model is drawn (ModelInstance.draw): sets the GS Z buffer, test and alpha registers by the
-@@ -966,13 +971,13 @@ static void Entity_FreeWorkArea(int index) {
+@@ -966,19 +974,20 @@ static void Entity_FreeWorkArea(int index) {
  static void Entity_PrepareModelDraw(ModelInstance *model) {
      Packet_BeginGsRegisters();
      if (model->alpha >= 128.0f) {
@@ -3043,7 +3104,14 @@ index 8c6974599c0c75327af9d17de26e6b132c7a4a8a..031333caf2ec97f29b66effb46f373d0
          Packet_AddGsRegister(GS_REG_TEST_1, 0x5000D);
          Packet_AddGsRegister(GS_REG_TEST_2, 0x30001);
      }
-@@ -986,7 +991,7 @@ static void Entity_PrepareModelDraw(ModelInstance *model) {
+     Packet_AddGsRegister(GS_REG_ALPHA_1, 0x44);
+     Packet_AddGsRegister(GS_REG_ALPHA_2, 9);
+     Packet_EndGsRegisters();
++    Arachnophobia_BeginDraw(model); /* PC: till Entity_DrawSkinnedParts (game/arachnophobia.h) */
+     ModelTexture_SendForModel(model);
+ }
+ 
+@@ -986,7 +995,7 @@ static void Entity_PrepareModelDraw(ModelInstance *model) {
     Nothing calls it. */
  void Entity_PrepareAdditiveDraw(ModelInstance *model) {
      Packet_BeginGsRegisters();
@@ -3052,7 +3120,7 @@ index 8c6974599c0c75327af9d17de26e6b132c7a4a8a..031333caf2ec97f29b66effb46f373d0
      Packet_AddGsRegister(GS_REG_TEST_1, 0x50000);
      Packet_AddGsRegister(GS_REG_ALPHA_1, 0x48);
      Packet_EndGsRegisters();
-@@ -998,7 +1003,7 @@ void Entity_PrepareAdditiveDraw(ModelInstance *model) {
+@@ -998,7 +1007,7 @@ void Entity_PrepareAdditiveDraw(ModelInstance *model) {
     coordinates back; then sets the GS registers by the model's alpha. */
  static void Entity_PrepareScreenTexturedDraw(ModelInstance *model) {
      if (model->draw_flags & MODEL_FLAG_800) {
@@ -3061,7 +3129,7 @@ index 8c6974599c0c75327af9d17de26e6b132c7a4a8a..031333caf2ec97f29b66effb46f373d0
          Model_SetUvsFromScreen(model);
          GsDraw_CopyFrameToTexture(0x3540, 0, 0x100, 0x100);
          GsDraw_ResetDrawTarget();
-@@ -1010,27 +1015,36 @@ static void Entity_PrepareScreenTexturedDraw(ModelInstance *model) {
+@@ -1010,27 +1019,37 @@ static void Entity_PrepareScreenTexturedDraw(ModelInstance *model) {
      Packet_BeginGsRegisters();
  
      if (128.0f <= model->alpha) {
@@ -3106,6 +3174,7 @@ index 8c6974599c0c75327af9d17de26e6b132c7a4a8a..031333caf2ec97f29b66effb46f373d0
 +    if (!port_native_draw(PORT_ND_SKINNED) || model->draw == Entity_PrepareScreenTexturedDraw || !NativeDraw_Skinned(model, 5, model)) { /* 5: RD_KIND_ENTITY */
 +        Model_DrawSkinned(model);
 +    }
++    Arachnophobia_EndDraw(model); /* PC: (game/arachnophobia.h) */
  }
  
  /* Clears a pool slot's model and work buffer, then builds the model from the slot's loaded data. */
@@ -3265,10 +3334,10 @@ index d96bdada0a9d06660caa93fd252c407bf4594e93..22da47a2b800816f86ac52a0ba24273f
  /* 0x3E74C0 the Fire Lord's model matrix (second row zero in retail) */
  ModelMatrix fire_lord_model_matrix = {
 diff --git a/src/game/entity/entity_world.c b/src/game/entity/entity_world.c
-index fb60460a3876d71caa23331e952e6898f39cb22d..306ee2f5d331f202a126f621b547225e63fbd0b3 100644
+index fb60460a3876d71caa23331e952e6898f39cb22d..d57bfc75d3ac2f82eb95be00cab6a109cf8ea84e 100644
 --- a/src/game/entity/entity_world.c
 +++ b/src/game/entity/entity_world.c
-@@ -4,8 +4,14 @@
+@@ -4,8 +4,17 @@
  #include "gfx/gs.h"
  #include "map/map.h"
  #include "entity/entity.h"
@@ -3279,12 +3348,15 @@ index fb60460a3876d71caa23331e952e6898f39cb22d..306ee2f5d331f202a126f621b547225e
 +/* PC: the wind-up's turning (game/attack_tracking.h) */
 +void AttackTracking_BeforeUpdate(Entity *entity);
 +void AttackTracking_AfterUpdate(Entity *entity);
++/* PC: Arachnophobia mode (game/arachnophobia.h) */
++void Arachnophobia_BeginDraw(ModelInstance *model);
++void Arachnophobia_EndDraw(ModelInstance *model);
  
 -void *memset(void *, int, u32);
  int rand(void);
  
  extern MapSlot map_slots[];
-@@ -15,15 +21,16 @@ extern int map_spawn_counts[2];
+@@ -15,15 +24,16 @@ extern int map_spawn_counts[2];
  extern EntitySpawnInfo *map_spawn_infos[2];
  extern char *entity_params;
  extern Vector4Arg entity_unit_scale;
@@ -3304,7 +3376,7 @@ index fb60460a3876d71caa23331e952e6898f39cb22d..306ee2f5d331f202a126f621b547225e
  extern const f32 D_004467F8[];
  
  void Vector_Copy(void *, void *);
-@@ -40,21 +47,20 @@ float EntityMath_DistanceXZ(void *, void *);
+@@ -40,21 +50,20 @@ float EntityMath_DistanceXZ(void *, void *);
  float EntityMath_HeadingTo(float *, float *);
  void ModelMatrix_Build(ModelInstance *, Vector4 *, Vector4 *, f32 *);
  float EntityMath_WrapAngle(float);
@@ -3329,7 +3401,7 @@ index fb60460a3876d71caa23331e952e6898f39cb22d..306ee2f5d331f202a126f621b547225e
  #define MAP_RECORD(entity) ((MapRecord *)(entity)->map_record)
  #define SPAWN_FLAGS(spawn_info) ((EntitySpawnFlags *)&(spawn_info)->spawn_flags)
  
-@@ -65,7 +71,7 @@ static int Entity_IsMapRecordActive(Entity *entity);
+@@ -65,7 +74,7 @@ static int Entity_IsMapRecordActive(Entity *entity);
  static MapRecordBounds *Entity_FindMapRecordUnder(Entity *entity);
  static inline void entity_draw_set_model_tint(Entity *entity, f32 red, f32 green, f32 blue);
  
@@ -3338,7 +3410,7 @@ index fb60460a3876d71caa23331e952e6898f39cb22d..306ee2f5d331f202a126f621b547225e
  
  /* The set-up function entity_type_handlers gives types 27 and 83 to 95, which have no AI: puts the motion at
     animation 0, clears the work area, sets flags 22-28 and installs the table's update (Entity_UpdateInert).
-@@ -117,7 +123,7 @@ void Entity_InitFromMapSpawns(int map) {
+@@ -117,7 +126,7 @@ void Entity_InitFromMapSpawns(int map) {
          entity->pool_slot_index = -1;
          entity->spawn_info = spawn_info;
          entity_by_spawn_id[map][SPAWN_FLAGS(spawn_info)->bytes[4]] = entity;
@@ -3347,7 +3419,7 @@ index fb60460a3876d71caa23331e952e6898f39cb22d..306ee2f5d331f202a126f621b547225e
              ENTITY_FLAG_BITS(entity)->bit7 = FALSE;
          } else {
              ENTITY_FLAG_BITS(entity)->bit7 = TRUE;
-@@ -199,7 +205,7 @@ void Entity_ResetToSpawn(Entity *entity) {
+@@ -199,7 +208,7 @@ void Entity_ResetToSpawn(Entity *entity) {
      ENTITY_FLAG_BITS(entity)->bit10 = FALSE;
      ENTITY_FLAG_BITS(entity)->bit17 = TRUE;
      ENTITY_FLAG_BITS(entity)->bit31 = FALSE;
@@ -3356,7 +3428,7 @@ index fb60460a3876d71caa23331e952e6898f39cb22d..306ee2f5d331f202a126f621b547225e
      entity->handler = NULL;
      entity->prev_handler = NULL;
      entity->stun_frames = 0;
-@@ -240,7 +246,7 @@ void Entity_ResetToSpawn(Entity *entity) {
+@@ -240,7 +249,7 @@ void Entity_ResetToSpawn(Entity *entity) {
      entity->knockback_damping = ABS(entity->knockback_damping);
      entity->model->radius = (entity->collision_radius < entity->collision_height) ? entity->collision_height : entity->collision_radius;
      Motion_Start(entity, 0, 0, 0, 1);
@@ -3365,7 +3437,7 @@ index fb60460a3876d71caa23331e952e6898f39cb22d..306ee2f5d331f202a126f621b547225e
      Entity_RebuildModelMatrices(entity);
  }
  
-@@ -372,10 +378,12 @@ void Entity_UpdateAll(void) {
+@@ -372,10 +381,12 @@ void Entity_UpdateAll(void) {
              Vector_Scale(SCRATCH_VECTOR, SCRATCH_VECTOR, entity->knockback_speed);
              Vector_Add(entity->model->position, entity->model->position, SCRATCH_VECTOR);
          }
@@ -3380,7 +3452,7 @@ index fb60460a3876d71caa23331e952e6898f39cb22d..306ee2f5d331f202a126f621b547225e
          if (entity->knockback_speed > 0.0f) {
              entity->knockback_speed -= entity->knockback_damping * 4.0f / 10.0f;
          }
-@@ -390,9 +398,9 @@ void Entity_UpdateAll(void) {
+@@ -390,9 +401,9 @@ void Entity_UpdateAll(void) {
              ENTITY_MODEL(entity)->fog_block = &map_draw_state.fog_blocks[(u8)(MAP_RECORD(entity)->record_flags >> 27) & 1][MAP_RECORD(entity)->draw_block_index];
          }
          if ((s8)SPAWN_FLAGS(spawn_info)->bytes[3] != -1 || entity->map_record == NULL) {
@@ -3392,18 +3464,21 @@ index fb60460a3876d71caa23331e952e6898f39cb22d..306ee2f5d331f202a126f621b547225e
          }
          Model_UpdateSkinnedBonePoints(ENTITY_MODEL(entity));
      }
-@@ -484,7 +492,9 @@ void Entity_DrawAll(int list) {
+@@ -483,8 +494,12 @@ void Entity_DrawAll(int list) {
+                 if (ENTITY_MODEL(entity)->alpha < 128.0f || (ENTITY_MODEL(entity)->model_flags & 0x200) || entity->spawn_info->type_id == 0x10) {
                      DrawList_Add(ENTITY_MODEL(entity), 0, list);
                  } else {
++                    Arachnophobia_BeginDraw(ENTITY_MODEL(entity)); /* PC (game/arachnophobia.h) */
                      ModelTexture_SendForModel(ENTITY_MODEL(entity));
 -                    Model_DrawSkinned(ENTITY_MODEL(entity));
 +                    if (!port_native_draw(PORT_ND_SKINNED) || !NativeDraw_Skinned(ENTITY_MODEL(entity), 5, ENTITY_MODEL(entity))) { /* PC: --native-draw (game/native_draw/; 5: RD_KIND_ENTITY) */
 +                        Model_DrawSkinned(ENTITY_MODEL(entity));
 +                    }
++                    Arachnophobia_EndDraw(ENTITY_MODEL(entity)); /* PC */
                  }
                  if (entity->spawn_info->type_id == 0xF) {
                      FireLord_DrawAfterimages(entity, list);
-@@ -621,7 +631,7 @@ static MapRecordBounds *Entity_FindMapRecordUnder(Entity *entity) {
+@@ -621,7 +636,7 @@ static MapRecordBounds *Entity_FindMapRecordUnder(Entity *entity) {
                  if (record->collision_mesh_index == 0xFFFF) {
                      continue;
                  }

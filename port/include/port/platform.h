@@ -227,6 +227,10 @@ typedef struct {
        default; settings.json display.reflection_clip, live from the player menu's Graphics tab */
     int reflection_clip;
     int reflection_clip_forced; /* --reflection-clip: this run's, whatever settings.json says */
+    /* --arachnophobia (port_arachnophobia(), port/include/port/host.h): the spiders drawn without legs, white, smiling
+       and silent; off by default; settings.json display.arachnophobia, live from the player menu's Graphics tab */
+    int arachnophobia;
+    int arachnophobia_forced; /* --arachnophobia: this run's, whatever settings.json says */
     const char *dump_frames; /* --dump-frames: the vblanks whose picture is written, "N,N,..." */
     const char *dump_dir;    /* --dump-dir: where they go (default: the current directory) */
     const char *saves;       /* --saves: the save folder (port/include/port/save_files.h), or "none" */

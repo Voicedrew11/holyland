@@ -328,6 +328,10 @@ int port_native_sky(void);
    (vu1_mirror_plane, port/render/vu1_record.hpp); the PS2 path's draws (VU1's packets, the CPU's near cut) are
    not. Off: the PS2's picture. */
 int port_reflection_clip(void);
+/* port_arachnophobia(): 1 while Arachnophobia mode is on (--arachnophobia on|off, settings.json display.arachnophobia,
+   the player menu's Graphics tab, live; off by default): each spider is drawn as a picture of a puppy, and its own
+   sounds and effects are left out (game/arachnophobia.h). */
+int port_arachnophobia(void);
 int port_test_dma_wait(void);
 
 /* ---- Opt-in mods the game code reads ---------------------------------------------------------

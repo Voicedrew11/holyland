@@ -101,6 +101,9 @@
                          what is under the water, a zombie's feet in a pond, is not reflected) or off
                          (as the PS2 draws it: the whole scene mirrored, the feet showing above the
                          water). Not the PS2 path's draws (port_reflection_clip())
+       --arachnophobia on|off
+                         each spider drawn as a picture of a puppy, and silent: on, or
+                         off (the default: as on the PS2; game/arachnophobia.h)
        --test-dma-wait   (tests) each frame's packet chain waited for as soon as it is sent: the PS2
                          path then draws the blocks the game changes as the game drew them
        --vu1 NAME        who runs the VU1 programs (0x000, 0x280, 0x5A0, 0x700; 0x276 passes
@@ -339,6 +342,7 @@ static void usage(const char *program) {
             "          [--glyphs auto|original|playstation|xbox|keyboard] [--scene-depth high|medium|low|unsettled]\n"
             "          [--native-layer-z tolerant|ps2]\n"
             "          [--native-wave-uvs ps2|gpu|cpu|late] [--sky modern|ps2] [--reflection-clip on|off]\n"
+            "          [--arachnophobia on|off]\n"
             "          [--test-dma-wait]\n"
             "          [--vu1 hle|interp|check] [--frame-rate 30|60|120|144|240|monitor|unlocked]\n"
             "          [--draw-distance 1|1.5|2|4|max] [--draw-distance-sky ps2|push]\n",
@@ -787,6 +791,13 @@ static void parse_options(int argc, char **argv) {
             }
             port_options.reflection_clip = strcmp(value, "on") == 0;
             port_options.reflection_clip_forced = 1;
+        } else if (strcmp(option, "--arachnophobia") == 0) {
+            if (strcmp(value, "on") != 0 && strcmp(value, "off") != 0) {
+                fprintf(stderr, "--arachnophobia wants on or off, not %s\n", value);
+                exit(2);
+            }
+            port_options.arachnophobia = strcmp(value, "on") == 0;
+            port_options.arachnophobia_forced = 1;
         } else if (strcmp(option, "--native-layer-z") == 0) {
             if (strcmp(value, "ps2") == 0) {
                 port_options.native_layer_z = 0;
@@ -971,6 +982,10 @@ int port_native_sky(void) {
 
 int port_reflection_clip(void) {
     return port_options.reflection_clip;
+}
+
+int port_arachnophobia(void) {
+    return port_options.arachnophobia;
 }
 
 int port_test_dma_wait(void) {

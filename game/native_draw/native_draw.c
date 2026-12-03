@@ -348,6 +348,62 @@ u32 NativeDraw_CurrentCamera(void) {
     return current_camera();
 }
 
+/* (game/arachnophobia.c) A picture drawn as a part of a model: one mesh (`block`, `qwords` of program 0x000's VIF codes,
+   which the caller does not write again while key and gen stay the same) at `place` (the part to the world: no
+   scale, so the lights' directions stay whole), lit and fogged as the model is, its lights' colours times tint / 128
+   (the model's tint: red when hit). Its identity is (kind, owner, part), so the pictures between game frames move it
+   as they move the model's own parts. 1 if queued; 0 if the core refused the block (nothing queued). */
+int NativeDraw_Picture(ModelInstance *model, int kind, const void *owner, u32 part, const f32 place[4][4],
+                       const void *block, u32 qwords, u32 key, u32 gen, const f32 tint[3]) {
+    f32 (*matrix_a)[4] = MODEL_DRAW_MATRIX_A;
+    f32 (*matrix_b)[4] = MODEL_DRAW_MATRIX_B;
+    RdMesh mesh = rd_mesh_from_block(block, qwords, key, gen, RD_VF_PACKED16);
+    RdDraw d;
+    u64 value;
+    int i;
+    int c;
+
+    if (mesh == 0) {
+        return declined(model, kind, rd_mesh_why());
+    }
+    ModelMatrix_BuildDrawMatrices(model, model->light_block, model->light_block + 0x40, matrix_a, matrix_b);
+    for (i = 0; i < 4; i++) {
+        for (c = 0; c < 3; c++) {
+            matrix_b[i][c] *= tint[c] / 128.0f;
+        }
+    }
+    queue_fixed_block(model, matrix_a, matrix_b);
+    memset(&d, 0, sizeof(d));
+    d.kind = (u32)kind;
+    d.id[0] = (u32)EE_WORD(owner);
+    d.id[1] = part;
+    d.program = 0x000;
+    d.camera = current_camera();
+    memcpy(d.model, place, sizeof(d.model));
+    memcpy(d.light_dir, matrix_a, sizeof(d.light_dir));
+    memcpy(d.light_col, matrix_b, sizeof(d.light_col));
+    memcpy(d.fog, model->fog_block, sizeof(d.fog));
+    d.fogcol = (u64)((MapFogBlockValues *)model->fog_block)->unk10;
+    d.point_count = model->hit_count;
+    for (i = 0; i < model->hit_count && i < 4; i++) {
+        memcpy(d.point_pos[i], &linked_point_pool[model->hit_handles[i]].position, 16);
+        d.point_pos[i][3] = linked_point_pool[model->hit_handles[i]].progress_scale;
+        memcpy(d.point_col[i], &linked_point_pool[model->hit_handles[i]].target, 16);
+    }
+    value = rd_draw(&d, &mesh, 1);
+    if (value != 0) {
+        Packet_BeginGsRegisters();
+        Packet_AddGsRegister(PORT_GS_REG_NATIVE_DRAW, (s64)value);
+        Packet_EndGsRegisters();
+    }
+    return 1;
+}
+
+/* GameLoop_SetCameraMatrices' last mode: 1 is the mirror image (NativeDraw_MarkCamera) */
+int NativeDraw_CameraMode(void) {
+    return camera_mode;
+}
+
 void NativeDraw_QueueMark(u32 command, u64 bits) {
     queue_mark(command, bits);
 }
