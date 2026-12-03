@@ -2574,7 +2574,7 @@ index ec4439c89563faa6065889b01343678e84d49ae4..e405525f86bc4871cf9a281e83145e84
  /* The height of the ground of the loaded maps at `point` less the point's own. */
  f32 EntityCollision_DistanceToGround(f32 *point);
 diff --git a/src/game/entity/entity_events.c b/src/game/entity/entity_events.c
-index 488715a1070f0be1c6606005b37e62ae59d64374..990dc364504917dbce0469ca64312b482db1a169 100644
+index 488715a1070f0be1c6606005b37e62ae59d64374..11e8b7ac7679ef48164ee2a051bdb744eeb1f152 100644
 --- a/src/game/entity/entity_events.c
 +++ b/src/game/entity/entity_events.c
 @@ -8,6 +8,7 @@
@@ -2594,7 +2594,7 @@ index 488715a1070f0be1c6606005b37e62ae59d64374..990dc364504917dbce0469ca64312b48
 +/* the EE passes floats and integers in separate registers, so retail's calls (sound_id first, as a float, then
 +   the integers) reach the definition as (unk00, unk01, bank, (float)sound_id, distance, angle): written in that order */
 +void Sound_PlayFalloff(int sound, int kind, int bank, float range, float distance, float angle);
-+int Arachnophobia_Silenced(const Entity *entity); /* PC: Arachnophobia mode (game/arachnophobia.h) */
++int Arachnophobia_Replaced(const Entity *entity); /* PC: Arachnophobia mode (game/arachnophobia.h) */
  extern EntitySpawnInfo *map_spawn_infos[2];
  extern MapSlot map_slots[];
  extern int current_map_slot;
@@ -2651,17 +2651,27 @@ index 488715a1070f0be1c6606005b37e62ae59d64374..990dc364504917dbce0469ca64312b48
      }
  }
  
-@@ -265,6 +263,9 @@ void EntityEvent_StartFrameCues(Entity *entity, s32 animation, s32 frame_from, s
+@@ -216,6 +214,9 @@ void EntityEvent_StartFrameEffects(Entity *entity, s32 animation, s32 frame_from
+     s32 frame;
+     s32 i;
+ 
++    if (Arachnophobia_Replaced(entity)) { /* PC */
++        return;
++    }
+     record = (EntityParamsUnk130 *)(entity_params + entity->params->anim_effect_offsets[animation]);
+     count = entity->params->anim_effect_counts[animation];
+     if (count <= 0) {
+@@ -265,6 +266,9 @@ void EntityEvent_StartFrameCues(Entity *entity, s32 animation, s32 frame_from, s
      s32 frame;
      f32 angle;
  
-+    if (Arachnophobia_Silenced(entity)) { /* PC */
++    if (Arachnophobia_Replaced(entity)) { /* PC */
 +        return;
 +    }
      record = (EntityParamsUnk1B0 *)(entity_params + entity->params->anim_sound_offsets[animation]);
      count = entity->params->anim_sound_counts[animation];
      if (count > 0 && record != NULL) {
-@@ -286,7 +287,7 @@ void EntityEvent_StartFrameCues(Entity *entity, s32 animation, s32 frame_from, s
+@@ -286,7 +290,7 @@ void EntityEvent_StartFrameCues(Entity *entity, s32 animation, s32 frame_from, s
              if (entity->ailment_4_frames != 0 && record->skip_while_ailing != 0) {
                  continue;
              }
@@ -2670,17 +2680,17 @@ index 488715a1070f0be1c6606005b37e62ae59d64374..990dc364504917dbce0469ca64312b48
          }
      }
  }
-@@ -296,6 +297,9 @@ void EntityEvent_StartFrameCues(Entity *entity, s32 animation, s32 frame_from, s
+@@ -296,6 +300,9 @@ void EntityEvent_StartFrameCues(Entity *entity, s32 animation, s32 frame_from, s
  void EntityEvent_StartCue(Entity *entity, s32 unknown1, s32 unknown2, s32 skip_if_unk2A) {
      f32 angle;
  
-+    if (Arachnophobia_Silenced(entity)) { /* PC */
++    if (Arachnophobia_Replaced(entity)) { /* PC */
 +        return;
 +    }
      angle = atan2f(entity->model->position[0] - player_state.position.x, entity->model->position[2] - player_state.position.z) - player_state.rotation.y;
      angle = angle - (f32)(s32)(angle / 6.2831855f) * 6.2831855f;
      if (angle > 3.1415927f) {
-@@ -306,7 +310,7 @@ void EntityEvent_StartCue(Entity *entity, s32 unknown1, s32 unknown2, s32 skip_i
+@@ -306,7 +313,7 @@ void EntityEvent_StartCue(Entity *entity, s32 unknown1, s32 unknown2, s32 skip_i
      if (entity->ailment_4_frames != 0 && skip_if_unk2A != 0) {
          return;
      }
@@ -2689,17 +2699,17 @@ index 488715a1070f0be1c6606005b37e62ae59d64374..990dc364504917dbce0469ca64312b48
  }
  
  /* As EntityEvent_StartCue, without the unk2A test. */
-@@ -314,6 +318,9 @@ void EntityEvent_StartCueAlways(Entity *entity, s32 unknown1, s32 unknown2) {
+@@ -314,6 +321,9 @@ void EntityEvent_StartCueAlways(Entity *entity, s32 unknown1, s32 unknown2) {
      f32 angle;
      f32 wrapped;
  
-+    if (Arachnophobia_Silenced(entity)) { /* PC */
++    if (Arachnophobia_Replaced(entity)) { /* PC */
 +        return;
 +    }
      angle = atan2f(entity->model->position[0] - player_state.position.x, entity->model->position[2] - player_state.position.z);
      angle -= player_state.rotation.y;
      wrapped = angle - (f32)(s32)(angle / 6.2831855f) * 6.2831855f;
-@@ -322,7 +329,7 @@ void EntityEvent_StartCueAlways(Entity *entity, s32 unknown1, s32 unknown2) {
+@@ -322,7 +332,7 @@ void EntityEvent_StartCueAlways(Entity *entity, s32 unknown1, s32 unknown2) {
      } else if (wrapped < -3.1415927f) {
          wrapped += 6.2831855f;
      }
@@ -2708,8 +2718,12 @@ index 488715a1070f0be1c6606005b37e62ae59d64374..990dc364504917dbce0469ca64312b48
  }
  
  /* Puts the entity back at its spawn point (Entity_ResetToSpawn), sets flag bits 1 and 8 and clears bits 2-3,
-@@ -336,7 +343,7 @@ void EntityEvent_Respawn(Entity *entity) {
-     if (entity->params->respawn_effect_id != 0) {
+@@ -333,10 +343,10 @@ void EntityEvent_Respawn(Entity *entity) {
+     Entity_ResetToSpawn(entity);
+     entity->flags = ((entity->flags | ENTITY_FLAG_LIVE) & ~ENTITY_FLAG_DYING_MASK) | ENTITY_FLAG_100;
+     Effect_FreeForOwner(entity);
+-    if (entity->params->respawn_effect_id != 0) {
++    if (entity->params->respawn_effect_id != 0 && !Arachnophobia_Replaced(entity)) { /* PC: Arachnophobia_Replaced */
          if (entity->params->respawn_effect_id != 0xFFFF) {
              bone = Model_GetSkinnedBonePoint((char *)entity->model, entity->params->respawn_effect_bone);
 -            Effect_StartSpawner(entity->params->respawn_effect_id, bone, (char *)entity->model + 0xD0, entity);
@@ -2717,7 +2731,7 @@ index 488715a1070f0be1c6606005b37e62ae59d64374..990dc364504917dbce0469ca64312b48
          }
      }
  }
-@@ -350,7 +357,7 @@ void EntityEvent_OnDeath(Entity *entity) {
+@@ -350,7 +360,7 @@ void EntityEvent_OnDeath(Entity *entity) {
      if ((s32)(entity->flags >> 38) & 3) {
          Player_AddExperience(entity->params->experience_reward);
      }
@@ -2726,7 +2740,7 @@ index 488715a1070f0be1c6606005b37e62ae59d64374..990dc364504917dbce0469ca64312b48
      Effect_FreeForOwner(entity);
      if (entity->spawn_info->death_script_id != 0 && entity->group_id == current_map_slot) {
          Script_Start(entity->spawn_info->death_script_id, 0);
-@@ -396,16 +403,14 @@ s32 Bone_TurnPart(ModelPart *part, f32 *angles, s32 mode, f32 *goal, f32 *limits
+@@ -396,16 +406,14 @@ s32 Bone_TurnPart(ModelPart *part, f32 *angles, s32 mode, f32 *goal, f32 *limits
  
  /* Bone_TurnPart for a part that is to look at a point: in mode 1 `angles` turn towards what Bone_LookAngles
     gives for `target` (FALSE if it gives none). FALSE: no model or no part. */

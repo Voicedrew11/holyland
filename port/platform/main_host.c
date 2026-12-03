@@ -102,7 +102,7 @@
                          (as the PS2 draws it: the whole scene mirrored, the feet showing above the
                          water). Not the PS2 path's draws (port_reflection_clip())
        --arachnophobia on|off
-                         the spiders drawn without their legs, white with a smile, and silent: on, or
+                         each spider drawn as a picture of a puppy, and silent: on, or
                          off (the default: as on the PS2; game/arachnophobia.h)
        --test-dma-wait   (tests) each frame's packet chain waited for as soon as it is sent: the PS2
                          path then draws the blocks the game changes as the game drew them

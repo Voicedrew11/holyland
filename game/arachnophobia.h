@@ -1,20 +1,25 @@
 /* arachnophobia.h: PC-only. Arachnophobia mode (port_arachnophobia(), port/host.h: the player menu's Graphics tab,
-   settings.json display.arachnophobia, --arachnophobia; off by default): the spiders are drawn without their legs, in a
-   plain white skin with a smiling face where their eyes were, and make no sound of their own. Only what is seen and
-   heard changes: they move, attack, are hit and die as before, and their webs and other effects are left as they are.
+   settings.json display.arachnophobia, --arachnophobia; off by default): each spider is drawn as a picture of a
+   puppy, standing where it is and always facing the camera, and its sounds and the effects its moves start are left
+   out. Only what is seen and heard changes: it moves, attacks, is hit and dies as before; its shots, webs and the
+   game's other effects are left as they are. The picture takes the spider's tint (red when hit, an ailment's colour)
+   and its fade.
 
    The spiders are three chr.prm records (EntitySpawnInfo.type_id): 6 the Spider, 151 the Blue Spider, 7 the Giant
-   Spider; each has its legs (eight chains of four parts) and the place of its face on its pictures in a table.
+   Spider.
 
-   - The legs: while the model is drawn they are hidden parts (MODEL_PART_BIT40), which Model_DrawSkinned and its
+   - The spider: while its model is drawn every part is hidden (MODEL_PART_BIT40), which Model_DrawSkinned and its
      native draw leave out; then put back as they were. The same for its shadow (Model_DrawPosed, NativeDraw_Shadow).
-   - The skin: while the model's textures are sent its texture_data is a white copy of its table
-     (game/arachnophobia_skin.h), built once a run for each spider, with the face of game/arachnophobia_faces.inc
-     (tools/arachnophobia_faces.py); then put back. The copy is at another address, so ModelTexture_SendForModel
-     sends it, and the real one again once the mode is off. The parts' second pass, the shine, is blended to nothing
-     while the model is drawn (ALPHA_2), so the white is the skin times the light: lit as the model was, not greyed
-     and mottled, and never brighter.
-   - The sounds: the entity's cues (entity/entity_events.c) are not played.
+   - The picture: while the model's textures are sent its texture_data is a copy of its table with the picture in
+     its first picture's place (game/arachnophobia_picture.h; the picture is game/arachnophobia_puppy.inc, made by
+     tools/arachnophobia_puppy.py), built once a run for each spider. So the game sends it where the spider's own
+     textures go, as it sends theirs (ModelTexture_SendForModel sends the real table again for the next model that
+     uses it: another address). After the model, the picture on a rectangle standing at the spider and turned to
+     the camera (game/arachnophobia_billboard.h): a part of the spider's model to the native draw
+     (NativeDraw_Picture), so that the pictures between game frames move it with the spider and the camera; GIF
+     triangles without it (--renderer gs). In the GS state the game set for the model (its Z test and write, its
+     alpha test), lit and fogged as the model, blended only while it fades.
+   - The sounds and effects: the entity's cues and its moves' effects (entity/entity_events.c) are not started.
 
    With the mode off nothing here changes anything. Everything runs on the game's thread; nothing is kept in a save
    state (each change lasts one draw). */
@@ -25,17 +30,17 @@
 #include "model/model.h"
 
 /* (Entity_DrawAll before an opaque entity's textures are sent; Entity_PrepareModelDraw, the draw list's) a spider's
-   model, while the mode is on, gets its white skin and loses its legs until Arachnophobia_EndDraw */
+   model, while the mode is on, gets the picture's table and loses its parts until Arachnophobia_EndDraw */
 void Arachnophobia_BeginDraw(ModelInstance *model);
 /* (Entity_DrawPoolModels, before an entity's shadow is drawn) the shadow of a spider, while the mode is on, loses its
-   legs until Arachnophobia_EndDraw: the shadow is its pool block's model in the entity's pose, drawn flat */
+   parts until Arachnophobia_EndDraw: the shadow is its pool block's model in the entity's pose, drawn flat */
 void Arachnophobia_BeginShadow(ModelInstance *shadow, const Entity *entity);
 /* (after the model's parts are drawn: Entity_DrawAll, Entity_DrawSkinnedParts, Entity_DrawPoolModels) the model as it
-   was; nothing for a model left alone */
+   was, and after a spider's model the picture; nothing for a model left alone */
 void Arachnophobia_EndDraw(ModelInstance *model);
 
-/* (EntityEvent_StartFrameCues, EntityEvent_StartCue, EntityEvent_StartCueAlways) 1 if the entity's sound is not
-   played: a spider while the mode is on */
-int Arachnophobia_Silenced(const Entity *entity);
+/* (EntityEvent_StartFrameCues, EntityEvent_StartCue, EntityEvent_StartCueAlways, EntityEvent_StartFrameEffects,
+   EntityEvent_Respawn) 1 if the entity's sound or effect is not started: a spider while the mode is on */
+int Arachnophobia_Replaced(const Entity *entity);
 
 #endif

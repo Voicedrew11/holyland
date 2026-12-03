@@ -703,7 +703,7 @@ target_sources(game_data PRIVATE game/recollection_scroll.c)
 target_sources(game_data PRIVATE game/menu_sounds.c)
 # the mods' plugins (port/include/port/mod_api.h, modding/include/holyland_mod.h): the game's side of their events
 target_sources(game_data PRIVATE game/mod_events.c)
-target_sources(game_data PRIVATE game/arachnophobia.c game/arachnophobia_skin.c) # Arachnophobia mode (game/arachnophobia.h)
+target_sources(game_data PRIVATE game/arachnophobia.c game/arachnophobia_picture.c game/arachnophobia_billboard.c) # Arachnophobia mode (game/arachnophobia.h)
 target_sources(kf4_port PRIVATE port/platform/hands.c port/platform/hands_rules.c)
 # the game's main is called by the host's (port/platform/main_host.c)
 set_source_files_properties(${KF4_SRC}/src/game/main.c PROPERTIES
@@ -1055,14 +1055,16 @@ if(KF4_TESTS)
     add_test(NAME sidestep_room COMMAND sidestep_room_test)
 endif()
 
-# Arachnophobia's white skin: a spider's texture table made white with a smiling face (game/arachnophobia_skin.c)
-add_executable(arachnophobia_skin_test tests/arachnophobia_skin_test.c game/arachnophobia_skin.c)
+# Arachnophobia's picture: put into a spider's texture table, and its rectangle on the screen
+# (game/arachnophobia_picture.c, game/arachnophobia_billboard.c)
+add_executable(arachnophobia_picture_test tests/arachnophobia_picture_test.c game/arachnophobia_picture.c
+               game/arachnophobia_billboard.c)
 if(NOT WIN32)
-    target_compile_options(arachnophobia_skin_test PRIVATE -Wall -Wextra -Wshadow)
-    target_link_libraries(arachnophobia_skin_test PRIVATE m)
+    target_compile_options(arachnophobia_picture_test PRIVATE -Wall -Wextra -Wshadow)
+    target_link_libraries(arachnophobia_picture_test PRIVATE m)
 endif()
 if(KF4_TESTS)
-    add_test(NAME arachnophobia_skin COMMAND arachnophobia_skin_test)
+    add_test(NAME arachnophobia_picture COMMAND arachnophobia_picture_test)
 endif()
 
 # The menus' pointer: hit-testing lines, stepping the cursor, clicks (game/menu_pointer.c)

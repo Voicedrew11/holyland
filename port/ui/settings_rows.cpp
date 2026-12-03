@@ -614,7 +614,7 @@ const SettingRow graphics_rows[] = {
     {"Reflection Clipping", "Hides what is under the water from its reflection. Off: the PS2's.", RowKind::toggle,
      on_off, {}, get_reflection_clip, set_reflection_clip, nullptr, nullptr, nullptr, nullptr,
      reflection_clip_overridden},
-    {"Arachnophobia", "Spiders have no legs, are plain white with a smiling face, and make no sound.", RowKind::toggle,
+    {"Arachnophobia", "Spiders are shown as a picture of a puppy, and make no sound.", RowKind::toggle,
      on_off, {}, get_arachnophobia, set_arachnophobia, nullptr, nullptr, nullptr, nullptr, arachnophobia_overridden},
     {"PS2 Video", "", RowKind::heading},
     {"Deinterlace", "Weaves the two 224-line fields into one picture. Off: each field alone, which breaks up text.",

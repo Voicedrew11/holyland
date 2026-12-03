@@ -329,8 +329,8 @@ int port_native_sky(void);
    not. Off: the PS2's picture. */
 int port_reflection_clip(void);
 /* port_arachnophobia(): 1 while Arachnophobia mode is on (--arachnophobia on|off, settings.json display.arachnophobia,
-   the player menu's Graphics tab, live; off by default): the spiders are drawn without their legs, white with a
-   smile, and make no sound of their own (game/arachnophobia.h). */
+   the player menu's Graphics tab, live; off by default): each spider is drawn as a picture of a puppy, and its own
+   sounds and effects are left out (game/arachnophobia.h). */
 int port_arachnophobia(void);
 int port_test_dma_wait(void);
 
