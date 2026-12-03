@@ -688,6 +688,7 @@ void Drawer::record(const Scene &scene, CommandBuffer &c, const PictureDraw *pic
     if (after_pass) {
         full_barrier(c);
     }
+    slow_gpu(c);
     if (prepared_.command_map) {
         device_.unmap_host_buffer(*prepared_.commands, MEMORY_ACCESS_WRITE_BIT);
         prepared_.command_map = nullptr;
@@ -698,6 +699,37 @@ void Drawer::record(const Scene &scene, CommandBuffer &c, const PictureDraw *pic
     picture_ = nullptr;
     left_out_ = nullptr;
     substitutes_ = nullptr;
+}
+
+// (developers', KF4_DIAG_GPU_COPIES=N: a slower GPU, for testing the pictures' pacing, docs/plans/pull-pacing.md) N
+// copies of a 4096 x 4096 image after every scene and picture drawn: GPU time that grows with N (about 0.2 ms a copy
+// on an RX 9070 XT), the pictures unchanged
+void Drawer::slow_gpu(CommandBuffer &c) {
+    static const int copies = [] {
+        const char *e = getenv("KF4_DIAG_GPU_COPIES");
+        return e ? std::max(0, atoi(e)) : 0;
+    }();
+    if (copies == 0) {
+        return;
+    }
+    if (!slow_gpu_images_[0]) {
+        for (ImageHandle &image : slow_gpu_images_) {
+            ImageCreateInfo info = ImageCreateInfo::render_target(4096, 4096, VK_FORMAT_R8G8B8A8_UNORM);
+            info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+            info.layout = ImageLayout::General;
+            info.initial_layout = VK_IMAGE_LAYOUT_GENERAL;
+            image = device_.create_image(info, nullptr);
+            if (!image) {
+                return;
+            }
+        }
+    }
+    const VkImageSubresourceLayers layers = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    for (int i = 0; i < copies; i++) {
+        const Image &src = *slow_gpu_images_[i & 1], &dst = *slow_gpu_images_[(i + 1) & 1];
+        c.copy_image(dst, src, {0, 0, 0}, {0, 0, 0}, {4096, 4096, 1}, layers, layers);
+        full_barrier(c);
+    }
 }
 
 const Image &Drawer::image(const ImageHandle &h) const {

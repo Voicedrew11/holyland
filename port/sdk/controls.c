@@ -20,8 +20,7 @@
    Elsewhere out of play (a message, a cutscene) the mouse stays held and the cursor hidden. A menu over the
    game (the player menu, the full map) or another window lets it go; a click in play takes it back.
 
-   While the mouse is let go its cursor shows only while the mouse is what is being used: a key or a controller
-   hides it, moving or clicking the mouse shows it again.
+   While the mouse is let go its cursor hides after a short idle period. Mouse input brings it back.
 
    A controller's buttons are the PS2 pad's (A cross, B circle, X square, Y triangle, the shoulders and triggers
    L1 R1 L2 R2). F2 / F4 take and load a quick save (port/platform/quicksave.c), F5 / F7 save and load the quick
@@ -69,13 +68,12 @@
 static struct {
     int captured;                /* the mouse is held (SDL's relative mouse mode) */
     int wants_capture;           /* the player has not let it go (ACTION_CAPTURE_MOUSE) */
-    int mouse_last;              /* the mouse was used last, not a key or a controller: its cursor shows */
+    uint64_t mouse_activity;     /* SDL_GetTicks at the last mouse input */
     int mouse_turning;           /* the mouse turned the view since a controller was last used (port_mouse_turning) */
     PortDevice device;           /* used last (port_controls_device) */
     int device_used;             /* a key, the mouse or a controller has been used: a controller plugged in no longer
                                     changes it */
-    int cursor_shown;            /* SDL's cursor is shown (while the mouse is let go) */
-    uint32_t motion_after;       /* SDL_GetTicks before which mouse motion is not the player's (SDL's warp) */
+    uint64_t motion_after;       /* SDL_GetTicks before which mouse motion is not the player's (SDL's warp) */
     uint32_t gameplay_ms;        /* SDL_GetTicks at the last read in play */
     int focused;
     int blocked;                 /* the overlay is open */
@@ -475,8 +473,9 @@ void port_controls_init(void) {
     pc.action_bit = 0x4000; /* (cross: Input_SetDefaultControls's action button) */
     pc.focused = 1;
     pc.wants_capture = 1;
-    pc.mouse_last = 1;
-    pc.cursor_shown = 1;
+#ifdef KF4_HAVE_SDL
+    pc.mouse_activity = SDL_GetTicks();
+#endif
     pc.listen_action = -1;
     tables_init();
 }
@@ -837,19 +836,18 @@ static int listen_event(const SDL_Event *event) {
 /* ---- Reading ---------------------------------------------------------------------------------- */
 #define MOTION_SETTLE_MS 150u /* after the mouse is held or let go, motion is SDL's warp, not the player's */
 #define STICK_USED 16384      /* a controller's stick pushed this far is the controller in use */
+#define CURSOR_IDLE_MS 2500u
 
-/* The cursor, while the mouse is let go: shown while the mouse is what is being used, or a menu is over the game,
-   or the window is not focused; hidden after a key or a controller is used, until the mouse moves */
+/* Used at every input poll, even while an overlay pauses the game. Don't hide the desktop cursor on focus loss. */
 static void update_cursor(void) {
-    int show = !pc.captured && (pc.mouse_last || pc.blocked || !pc.focused);
+    int show = !pc.captured && (!pc.focused || SDL_GetTicks() - pc.mouse_activity < CURSOR_IDLE_MS);
 
-    if (show != pc.cursor_shown) {
+    if (show != SDL_CursorVisible()) {
         if (show) {
             SDL_ShowCursor();
         } else {
             SDL_HideCursor();
         }
-        pc.cursor_shown = show;
     }
 }
 
@@ -864,7 +862,7 @@ static void set_captured(int captured) {
         SDL_SetWindowRelativeMouseMode(port_video_window(), captured != 0);
     }
     SDL_GetRelativeMouseState(NULL, NULL); /* motion before the change is dropped */
-    pc.motion_after = (uint32_t)SDL_GetTicks() + MOTION_SETTLE_MS;
+    pc.motion_after = SDL_GetTicks() + MOTION_SETTLE_MS;
     update_cursor();
 }
 
@@ -914,13 +912,11 @@ static PortDevice pad_device(SDL_JoystickID id) {
     }
 }
 
-/* What the player is using: the mouse, or a key or controller (the cursor follows it: update_cursor), and which
-   (the menus' buttons follow it: port_controls_device) */
+/* The menus' glyphs follow the last device used. Only mouse input resets the cursor's idle timer. */
 static void note_device(const SDL_Event *event) {
     switch (event->type) {
     case SDL_EVENT_KEY_DOWN:
         if (!event->key.repeat) {
-            pc.mouse_last = 0;
             device_now(PORT_DEVICE_KEYS);
         }
         break;
@@ -931,26 +927,27 @@ static void note_device(const SDL_Event *event) {
         }
         break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-        pc.mouse_last = 0;
         controller_used();
         device_now(pad_device(event->gbutton.which));
         break;
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
         if (event->gaxis.value > STICK_USED || event->gaxis.value < -STICK_USED) {
-            pc.mouse_last = 0;
             controller_used();
             device_now(pad_device(event->gaxis.which));
         }
         break;
-    case SDL_EVENT_MOUSE_MOTION:
-        if ((int32_t)((uint32_t)SDL_GetTicks() - pc.motion_after) >= 0) {
-            pc.mouse_last = 1;
+    case SDL_EVENT_MOUSE_MOTION: {
+        uint64_t now = SDL_GetTicks();
+
+        if ((event->motion.xrel != 0.0f || event->motion.yrel != 0.0f) && now >= pc.motion_after) {
+            pc.mouse_activity = now;
             device_now(PORT_DEVICE_KEYS);
         }
         break;
+    }
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_WHEEL:
-        pc.mouse_last = 1;
+        pc.mouse_activity = SDL_GetTicks();
         device_now(PORT_DEVICE_KEYS);
         break;
     default:
