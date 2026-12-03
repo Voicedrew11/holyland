@@ -163,6 +163,7 @@ struct Menu {
     // what each part of the page was last given, so RmlUi lays out again only what changed
     std::string tabs_rml, heading_rml, version_rml, rows_rml, help_rml, prompts_rml, hint_rml, notice_rml, building_rml;
     bool body_setup = false; // the document's body.setup, as last set
+    bool body_no_help = false; // body.no-help (a page with an intro in place of the help column), as last set
     int scrolled_row = -2; // the row last scrolled into view
     bool scroll_wanted = false;
     Device device = Device::keyboard;
@@ -531,10 +532,36 @@ std::string tabs_rml() {
     return out;
 }
 
+// The section's title; on a page whose rows share one help (SettingTab::intro), that help under it, and a line for
+// what the help column would have said of the focused row beyond it: its own help (Reset to Defaults) or that it was
+// changed. The line is always there, so the rows do not move as the focus does.
 std::string heading_rml() {
     const ui::SettingTab &tab = menu.rows.tab(menu.model.tab());
     std::string out;
     escaped(out, tab.title != nullptr ? tab.title() : tab.name);
+    if (tab.intro == nullptr) {
+        return out;
+    }
+    std::string_view intro = tab.intro;
+    out += "<intro>";
+    for (char c : intro) {
+        if (c == '\n') {
+            out += ' '; // (the help's paragraphs run on as one)
+        } else {
+            escaped(out, std::string_view(&c, 1));
+        }
+    }
+    out += "</intro><intro class=\"row-help\">";
+    int row = menu.model.row();
+    if (row >= 0) {
+        const ui::SettingRow &r = menu.rows.row(menu.model.tab(), row);
+        if (r.help != nullptr && r.help[0] != 0 && std::string_view(r.help) != intro) {
+            escaped(out, r.help);
+        } else if (menu.rows.changed_from_default(menu.model.tab(), row)) {
+            out += "Changed from the default.";
+        }
+    }
+    out += "</intro>";
     return out;
 }
 
@@ -672,6 +699,12 @@ void write_page() {
     if (menu.body_setup != menu.in_setup) {
         menu.document->SetClass("setup", menu.in_setup);
         menu.body_setup = menu.in_setup;
+    }
+    // (kf4.rcss: a page with an intro has no help column, the rows take its width)
+    bool no_help = !menu.in_setup && menu.rows.tab(menu.model.tab()).intro != nullptr;
+    if (menu.body_no_help != no_help) {
+        menu.document->SetClass("no-help", no_help);
+        menu.body_no_help = no_help;
     }
     set_part("version", menu.version_rml, version_rml());
     if (!menu.in_setup && ui::mods_tab_poll()) {

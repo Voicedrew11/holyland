@@ -30,7 +30,11 @@ is not borrowed.
 - **Key bindings**: a row for each action in use, with its three slots (two keys or mouse buttons, a controller
   button). Left / Right choose the slot, Enter (or a click on a slot) waits for the next key or button
   (`port_controls_listen`; `port/sdk/controls.c` takes it before the menu sees it), Delete (a controller's Square,
-  a right click on a slot) empties it, F1 or five seconds stop the waiting.
+  a right click on a slot) empties it, F1 or five seconds stop the waiting. Every row's help is the same, so the page
+  has no help column (2026-12-03): the help is the intro under the title (`SettingTab::intro`, `body.no-help`), with a
+  line under it for the focused row's own help (Reset to Defaults) or "Changed from the default.", and the rows take
+  the width. The controller's slot is narrower than the key slots (one button's picture); a key slot fits the widest
+  key's picture (Space, 3 U); an action's name keeps at least 170dp and ends in "..." if it ever runs out.
 - **Keyboard**: Up / Down (or W / S) move; Left / Right (A / D) change the value in place; Enter (or Space) opens a
   choice's list, turns a toggle over, or does an action; Esc (Backspace) closes the list, then the menu; Q / E (Page
   Up / Down, Tab / Shift+Tab) change the section; Delete empties a binding's slot; F1 closes. F11 still switches full screen.
@@ -191,7 +195,8 @@ Add a `SettingRow` to its tab's array in `port/ui/settings_rows.cpp`: label, hel
 (text for the value: "Auto (2x)"), `shown` (hide the row), `enabled` (dim it), `overridden` (the command line chose
 this run's value), `note` (a changing line under the help: the cheats' last message). A `binding` row names its
 `action` (a `PortAction`) and is shown while `port_controls_action_used`; the Key Bindings rows are made from
-`ACTION_COUNT`, with a heading before each group in `binding_groups`. A new section is a new entry in `tabs`; its own `shown`
+`ACTION_COUNT`, with a heading before each group in `binding_groups`. A new section is a new entry in `tabs`; its `intro` (words under the title) replaces the help column for a
+section whose rows all share one help; its own `shown`
 hides it (Cheats is hidden until the player clicks the Holyland logo five times in a row, each within 1.5 s, which
 sets `cheats_shown` in settings.json; five more hide it again). Nothing
 else changes: the model and the page take any row.

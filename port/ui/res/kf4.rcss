@@ -364,18 +364,44 @@ note {
 }
 
 /* ---- A binding's slots: two keys and a controller button ----------------------------------------------------------- */
+/* the action's name keeps a width of its own beside the slots; a name too long for it ends in an ellipsis */
+row.binding {
+	padding-left: 0;
+}
+
 row.binding label {
+	line-height: 34dp; /* (the row's height: its glow as tall as other rows') */
+	min-width: 170dp;
+	padding: 0 10dp 0 15dp;
 	white-space: nowrap;
 	overflow: hidden;
+	text-overflow: "..."; /* (not the font's ellipsis: its Mincho dots sit mid-line) */
+}
+
+/* the focused binding's glow is on its name, fading out where the slots begin (the chosen slot is lit on its own) */
+row.binding.focused,
+body.game-art row.binding.focused {
+	decorator: none;
+}
+
+row.binding.focused label {
+	decorator: horizontal-gradient(#a8c4e830 #a8c4e800);
+}
+
+body.game-art row.binding.focused label {
+	decorator: ninepatch(soft-box-outer, soft-box-inner, 8dp 90dp 8dp 36dp);
+	image-color: #a8c4e838;
 }
 
 row.binding.changed label {
 	color: #e4ecf6;
 }
 
+/* a key's slot as wide as the widest key's picture (Space: 3 U, 84dp at slot keycap's 28dp a U; key_pictures.h) */
 slot {
 	display: block;
-	width: 92dp;
+	flex-shrink: 0;
+	width: 88dp;
 	margin-left: 4dp;
 	padding: 2dp 4dp;
 	text-align: center;
@@ -384,6 +410,12 @@ slot {
 	border: 1dp #22272f;
 	white-space: nowrap;
 	overflow: hidden;
+	text-overflow: "..."; /* (not the font's ellipsis: its Mincho dots sit mid-line) */
+}
+
+/* the controller's slot holds one button's picture */
+slot.pad {
+	width: 48dp;
 }
 
 slot.empty {
@@ -434,6 +466,11 @@ choice.highlighted {
 }
 
 /* ---- Help ---------------------------------------------------------------------------------------------------------- */
+/* a page whose rows share one help (Key Bindings) has it under its title instead (player_ui.cpp: heading_rml) */
+body.no-help #help {
+	display: none;
+}
+
 #help {
 	width: 280dp;
 	padding: 26dp 22dp 0 20dp;
@@ -736,6 +773,23 @@ body.setup #help {
 	letter-spacing: 0;
 	color: #8790a0;
 	margin-top: 8dp;
+}
+
+/* (body.no-help) the page's help under its title, and the focused row's own under that: a line kept even when empty,
+   so the rows stay put */
+body.no-help #heading {
+	margin-bottom: 10dp;
+}
+
+body.no-help #heading intro {
+	font-size: 14dp;
+	margin-top: 6dp;
+}
+
+body.no-help #heading intro.row-help {
+	min-height: 20dp;
+	margin-top: 2dp;
+	color: #b4bccb;
 }
 
 /* the steps: those not reached yet dim, the current one lit (tab.selected) */

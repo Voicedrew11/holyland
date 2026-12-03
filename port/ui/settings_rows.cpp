@@ -1664,7 +1664,7 @@ bool cheats_shown() {
 
 const SettingTab tabs[] = {
     {"display", "Display", display_rows},       {"graphics", "Graphics", graphics_rows},
-    {"controls", "Controls", controls_rows},    {"keys", "Key Bindings", binding_rows},
+    {"controls", "Controls", controls_rows},    {"keys", "Key Bindings", binding_rows, nullptr, nullptr, binding_help},
     {"gameplay", "Gameplay", gameplay_rows},    {"interface", "Interface", interface_rows},
     {"general", "General", general_rows},       {"mods", "Mods", mod_rows_table, nullptr, mods_tab_title},
     {"cheats", "Cheats", cheats_rows, cheats_shown},
@@ -1789,7 +1789,8 @@ bool SettingsRows::listening(int tab, int index, int slot) const {
 
 std::string SettingsRows::slot_text(int tab, int index, int slot) const {
     if (listening(tab, index, slot)) {
-        return slot == BINDING_PAD_SLOT ? "Press a button..." : "Press a key...";
+        // (the prompts along the bottom say what to press: the controller's slot is narrow)
+        return slot == BINDING_PAD_SLOT ? "Press..." : "Press a key...";
     }
     int binding = port_controls_binding(row(tab, index).action, slot);
     if (binding == BINDING_NONE) {
