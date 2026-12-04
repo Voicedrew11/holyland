@@ -109,6 +109,7 @@ struct Cache {
     std::vector<ImU32> colours; // 0: nothing drawn
     std::vector<uint8_t> chasm; // cells hatched as the void
     std::vector<uint8_t> open;  // cells drawn as floor (for the edges)
+    std::vector<uint8_t> fog;   // cells not drawn that hold a floor not seen yet: the fog's frontier, no edge
     std::vector<uint8_t> level; // 1: what the cell shows is of the slice
     std::vector<int16_t> shown_y; // the height of what the cell shows (NO_Y: nothing)
     int x0, z0, x1, z1;         // what is drawn, in cells (x1 < x0: nothing)
@@ -215,6 +216,7 @@ void rebuild_cache(const PortAutomapPlan *p, int py, long long seed_cell) {
     cache.colours.assign(cells, 0);
     cache.chasm.assign(cells, 0);
     cache.open.assign(cells, 0);
+    cache.fog.assign(cells, 0);
     cache.level.assign(cells, 0);
     cache.shown_y.assign(cells, PORT_AUTOMAP_NO_Y);
     cache.x0 = p->width;
@@ -309,6 +311,16 @@ void rebuild_cache(const PortAutomapPlan *p, int py, long long seed_cell) {
                     cache.level[cell] = near_slice ? 1 : 0;
                 }
             }
+            if (c == 0)
+                for (int n = 0; n < PORT_AUTOMAP_LAYERS; n++) {
+                    const PortAutomapLayer &l = p->layers[cell * PORT_AUTOMAP_LAYERS + n];
+                    if (l.y == PORT_AUTOMAP_NO_Y)
+                        break;
+                    if (!(l.flags & PORT_AUTOMAP_FAR) && !layer_visible(p, cell, n)) {
+                        cache.fog[cell] = 1;
+                        break;
+                    }
+                }
             if (c != 0 && !cache.level[cell])
                 c = other_level(c, ly == PORT_AUTOMAP_NO_Y ? 1000 : std::abs(ly - py), hazard);
             cache.colours[cell] = c;
@@ -499,11 +511,13 @@ void draw_cells(ImDrawList *dl, const PortAutomapPlan *p, const View &v, ImVec2 
             }
     }
     // the edges of the floor against nothing at all (no floor, no wall), and of the slice's floor against
-    // another level's: a line, as runs
+    // another level's: a line, as runs. Not against the fog (a floor there not seen yet): the floor just
+    // stops there, open-ended, so it does not read as a wall where there is more to explore
     float lw = std::fmax(1.0f, px * 0.3f);
     auto open = [&](int i, int j) { return inside(i, j) && cache.open[(size_t)j * p->width + i]; };
+    auto nothing = [&](int i, int j) { return !drawn(i, j) && !(inside(i, j) && cache.fog[(size_t)j * p->width + i]); };
     auto edge_between = [&](int ai, int aj, int bi, int bj) {
-        return (open(ai, aj) && !drawn(bi, bj)) || (open(bi, bj) && !drawn(ai, aj)) ||
+        return (open(ai, aj) && nothing(bi, bj)) || (open(bi, bj) && nothing(ai, aj)) ||
                (open(ai, aj) && in_slice(ai, aj) && drawn(bi, bj) && !in_slice(bi, bj) && step(ai, aj, bi, bj)) ||
                (open(bi, bj) && in_slice(bi, bj) && drawn(ai, aj) && !in_slice(ai, aj) && step(ai, aj, bi, bj));
     };
