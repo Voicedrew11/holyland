@@ -116,6 +116,8 @@ static uint8_t *seen;
 static uint32_t layout_hash;
 static int built_slot = -1;           /* the slot and records the plan was built from */
 static const char *built_records;
+static float shut_leaves[2][0x200][4];  /* object_door_leaf: each door's leaf as last seen shut, by slot and object */
+static uint8_t shut_leaf_known[2][0x200];
 
 typedef struct {
     int map;
@@ -875,6 +877,7 @@ static void build(int slot_index) {
 
     built_slot = slot_index;
     built_records = slot->records;
+    memset(shut_leaf_known[slot_index & 1], 0, sizeof(shut_leaf_known[0]));
     build_plan(&source, slot->tag, player_state.position.x, player_state.position.z);
     if (plan.map < 0) {
         return;
@@ -1167,12 +1170,33 @@ static int is_door(int kind);
    bones instead (Collision_PushOutOfObjects: kind 1 Collision_PushOutOfBoxObj, points 0-3; kind 2, a double
    door, Collision_PushOutOfDoubleDoorObj, points 0, 1, 6 and 7 when closed; kind 17 Collision_PushOutOfQuadObj,
    0-3), as Model_GetBonePoint gives them (MapObject_RebuildMatrices updates them each frame). */
+/* a door's leaf from its outline, four corners in order round it (px, pz): the middles of its two short sides,
+   so the line along the door through its middle, as wide as the doorway */
+static int quad_leaf(const float px[4], const float pz[4], float *x0, float *z0, float *x1, float *z1) {
+    float side[4], dx, dz;
+    int k, a;
+
+    for (k = 0; k < 4; k++) {
+        dx = px[(k + 1) & 3] - px[k];
+        dz = pz[(k + 1) & 3] - pz[k];
+        side[k] = sqrtf(dx * dx + dz * dz);
+    }
+    a = side[0] + side[2] < side[1] + side[3] ? 0 : 1; /* the short sides: a and a + 2 */
+    *x0 = (px[a] + px[a + 1]) * 0.5f;
+    *z0 = (pz[a] + pz[a + 1]) * 0.5f;
+    *x1 = (px[a + 2] + px[(a + 3) & 3]) * 0.5f;
+    *z1 = (pz[a + 2] + pz[(a + 3) & 3]) * 0.5f;
+    dx = *x1 - *x0;
+    dz = *z1 - *z0;
+    return dx * dx + dz * dz > 100.0f * 100.0f && dx * dx + dz * dz < 3000.0f * 3000.0f;
+}
+
 static int door_outline_leaf(const MapObject *o, float *x0, float *z0, float *x1, float *z1) {
     static const int box[] = {0, 1, 2, 3}, double_door[] = {0, 1, 6, 7};
     const int *points = o->definition->kind == 2 ? double_door : box;
     const ModelInstance *model = o->model;
-    float best = -1.0f;
-    int a, b;
+    float px[4], pz[4];
+    int a;
 
     if (model->bone_anchors == NULL || model->bone_positions == NULL) {
         return 0;
@@ -1183,22 +1207,35 @@ static int door_outline_leaf(const MapObject *o, float *x0, float *z0, float *x1
         if (fabsf(p->x - model->position.x) > 2000.0f || fabsf(p->z - model->position.z) > 2000.0f) {
             return 0; /* (not worked out yet) */
         }
+        px[a] = p->x;
+        pz[a] = p->z;
     }
-    for (a = 0; a < 4; a++) {
-        for (b = a + 1; b < 4; b++) {
-            const Vector4 *p = &model->bone_positions[points[a]], *q = &model->bone_positions[points[b]];
-            float d = (p->x - q->x) * (p->x - q->x) + (p->z - q->z) * (p->z - q->z);
+    return quad_leaf(px, pz, x0, z0, x1, z1);
+}
 
-            if (d > best) {
-                best = d;
-                *x0 = p->x;
-                *z0 = p->z;
-                *x1 = q->x;
-                *z1 = q->z;
-            }
-        }
+/* A door's leaf as the marks and the fog use it: the sliding walls' collision mesh (door_leaf, where it is now:
+   an open one has slid away); the others' outline (door_outline_leaf) as it was when last seen shut, since an
+   open one's bones swing with its leaves (one never seen shut: as it is) */
+
+static int object_door_leaf(int slot, int i, const MapObject *o, float leaf[4]) {
+    if (o->model == NULL || !is_door(o->definition->kind)) {
+        return 0;
     }
-    return best > 100.0f * 100.0f && best < 3000.0f * 3000.0f;
+    if (o->model->strips != NULL) {
+        return door_leaf(o->model, &leaf[0], &leaf[1], &leaf[2], &leaf[3]);
+    }
+    if ((o->state_flags & MAP_OBJECT_ON) && shut_leaf_known[slot][i]) {
+        memcpy(leaf, shut_leaves[slot][i], sizeof(float) * 4);
+        return 1;
+    }
+    if (!door_outline_leaf(o, &leaf[0], &leaf[1], &leaf[2], &leaf[3])) {
+        return 0;
+    }
+    if (!(o->state_flags & MAP_OBJECT_ON)) {
+        memcpy(shut_leaves[slot][i], leaf, sizeof(float) * 4);
+        shut_leaf_known[slot][i] = 1;
+    }
+    return 1;
 }
 
 #define MAX_CLOSED_DOORS 64
@@ -1211,14 +1248,18 @@ static void find_closed_doors(int slot, int y) {
     closed_door_count = 0;
     for (i = 0; slot >= 0 && i < map_object_counts[slot] && closed_door_count < MAX_CLOSED_DOORS; i++) {
         const MapObject *o = &map_slot_objects[slot][i];
-        float x0, z0, x1, z1, dx, dz, length, *d;
+        float x0, z0, x1, z1, dx, dz, length, *d, leaf[4];
         const uint8_t *found;
 
         if (o->definition == NULL || o->source == NULL || o->model == NULL || !(o->state_flags & MAP_OBJECT_IN_USE) ||
             (o->state_flags & MAP_OBJECT_ON) || !is_door(o->definition->kind) || fabsf(o->model->position.y - (float)y) > 600.0f ||
-            !(o->model->strips != NULL ? door_leaf(o->model, &x0, &z0, &x1, &z1) : door_outline_leaf(o, &x0, &z0, &x1, &z1))) {
+            !object_door_leaf(slot, i, o, leaf)) {
             continue;
         }
+        x0 = leaf[0];
+        z0 = leaf[1];
+        x1 = leaf[2];
+        z1 = leaf[3];
         dx = x1 - x0;
         dz = z1 - z0;
         length = sqrtf(dx * dx + dz * dz);
@@ -1447,41 +1488,68 @@ static void holds_line(char *text, size_t size, int item, int gold, int put_out)
     add_line(text, size, line);
 }
 
-/* a door's leaf, top down: the two farthest apart points of its collision mesh, in the world */
+/* a door's leaf, top down, from the points of its collision mesh in its own frame (x, y, z, count) placed by m:
+   the line through the middle of their box along its longer side, in the world (the farthest apart points
+   would run corner to corner across the door's thickness, askew) */
+static int mesh_leaf(const float *x, const float *y, const float *z, int count, const float *m, float leaf[4]) {
+    float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f}, a[3], b[3], dx, dz;
+    int k;
+
+    for (k = 0; k < count; k++) {
+        lo[0] = fminf(lo[0], x[k]);
+        hi[0] = fmaxf(hi[0], x[k]);
+        lo[1] = fminf(lo[1], y[k]);
+        hi[1] = fmaxf(hi[1], y[k]);
+        lo[2] = fminf(lo[2], z[k]);
+        hi[2] = fmaxf(hi[2], z[k]);
+    }
+    if (count < 2) {
+        return 0;
+    }
+    a[1] = b[1] = (lo[1] + hi[1]) * 0.5f;
+    if (hi[0] - lo[0] >= hi[2] - lo[2]) {
+        a[0] = lo[0];
+        b[0] = hi[0];
+        a[2] = b[2] = (lo[2] + hi[2]) * 0.5f;
+    } else {
+        a[2] = lo[2];
+        b[2] = hi[2];
+        a[0] = b[0] = (lo[0] + hi[0]) * 0.5f;
+    }
+    leaf[0] = a[0] * m[0] + a[1] * m[4] + a[2] * m[8] + m[12];
+    leaf[1] = a[0] * m[2] + a[1] * m[6] + a[2] * m[10] + m[14];
+    leaf[2] = b[0] * m[0] + b[1] * m[4] + b[2] * m[8] + m[12];
+    leaf[3] = b[0] * m[2] + b[1] * m[6] + b[2] * m[10] + m[14];
+    dx = leaf[2] - leaf[0];
+    dz = leaf[3] - leaf[1];
+    return dx * dx + dz * dz > 100.0f * 100.0f && dx * dx + dz * dz < 3000.0f * 3000.0f;
+}
+
 static int door_leaf(ModelInstance *model, float *x0, float *z0, float *x1, float *z1) {
     CollisionMesh *mesh;
     const Vector4 *local;
-    const f32 *m;
-    float px[64], pz[64], best = -1.0f;
-    u32 n, a, b;
+    float x[64], y[64], z[64], leaf[4];
+    u32 n, a;
 
     if (model == NULL || model->strips == NULL) {
         return 0;
     }
     mesh = (CollisionMesh *)model->strips;
     local = EE_PTR(const Vector4 *, mesh->points);
-    m = (const f32 *)model->collision_matrix;
     n = mesh->point_count < 64 ? mesh->point_count : 64;
     for (a = 0; a < n; a++) {
-        const f32 *v = &local[a].x;
-
-        px[a] = v[0] * m[0] + v[1] * m[4] + v[2] * m[8] + m[12];
-        pz[a] = v[0] * m[2] + v[1] * m[6] + v[2] * m[10] + m[14];
+        x[a] = local[a].x;
+        y[a] = local[a].y;
+        z[a] = local[a].z;
     }
-    for (a = 0; a < n; a++) {
-        for (b = a + 1; b < n; b++) {
-            float d = (px[a] - px[b]) * (px[a] - px[b]) + (pz[a] - pz[b]) * (pz[a] - pz[b]);
-
-            if (d > best) {
-                best = d;
-                *x0 = px[a];
-                *z0 = pz[a];
-                *x1 = px[b];
-                *z1 = pz[b];
-            }
-        }
+    if (!mesh_leaf(x, y, z, (int)n, (const f32 *)model->collision_matrix, leaf)) {
+        return 0;
     }
-    return best > 100.0f * 100.0f && best < 3000.0f * 3000.0f;
+    *x0 = leaf[0];
+    *z0 = leaf[1];
+    *x1 = leaf[2];
+    *z1 = leaf[3];
+    return 1;
 }
 
 /* The contents of a chest, bones, a grave or a container, and the ring: `item` the item it puts out
@@ -1593,6 +1661,9 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
             m->z = leaf[1];
             m->angle = atan2f(leaf[3] - leaf[1], leaf[2] - leaf[0]);
             m->length = sqrtf((leaf[2] - leaf[0]) * (leaf[2] - leaf[0]) + (leaf[3] - leaf[1]) * (leaf[3] - leaf[1]));
+        } else {
+            /* (a browsed map's door with no collision mesh: across the way it is turned, its leaf along its own x) */
+            m->angle = -src->rotation.y;
         }
         add_line(m->text, sizeof(m->text), name[0] ? name : mark == PORT_AUTOMAP_MARK_LOCKED_DOOR ? port_own_text(OWN_WORD("Locked door")) : port_own_text(OWN_WORD("Door")));
         if (done) {
@@ -1650,10 +1721,12 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
         add_line(m->text, sizeof(m->text), kind == 16 ? port_own_text(OWN_WORD("Trap: it shoots")) : port_own_text(OWN_WORD("Trap: the floor opens")));
         break;
     case PORT_AUTOMAP_MARK_SECRET:
-        if (kind != 31) { /* a hidden door, at its leaf's middle */
+        if (kind != 31) { /* a hidden door: drawn as a door is, along its leaf */
             if (leaf != NULL) {
-                m->x = (leaf[0] + leaf[2]) * 0.5f;
-                m->z = (leaf[1] + leaf[3]) * 0.5f;
+                m->x = leaf[0];
+                m->z = leaf[1];
+                m->angle = atan2f(leaf[3] - leaf[1], leaf[2] - leaf[0]);
+                m->length = sqrtf((leaf[2] - leaf[0]) * (leaf[2] - leaf[0]) + (leaf[3] - leaf[1]) * (leaf[3] - leaf[1]));
             }
             add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("Hidden door: a wall that opens")));
             break;
@@ -1715,7 +1788,7 @@ static void object_markers(int slot) {
         if (o->definition == NULL || o->source == NULL || !(o->state_flags & MAP_OBJECT_IN_USE)) {
             continue;
         }
-        has_leaf = is_door(o->definition->kind) && door_leaf(o->model, &leaf[0], &leaf[1], &leaf[2], &leaf[3]);
+        has_leaf = object_door_leaf(slot, i, o, leaf);
         if (is_door(o->definition->kind) && (MAP_OBJECT_DEF_WORD(o) & 0x4000) && (o->state_flags & MAP_OBJECT_ON)) {
             uint8_t *cell = found_door_cell(o->source);
 
@@ -2774,12 +2847,12 @@ static void setup_for_map(AutomapScriptWorld *w, MapFile *f) {
 #undef RECORD
 }
 
-/* a door's leaf from the file: its collision mesh's two farthest apart points (as door_leaf), placed by the
+/* a door's leaf from the file: from its collision mesh's points (mesh_leaf, as door_leaf), placed by the
    object's matrix */
 static int file_door_leaf(const MapFile *f, const MapObjectUnk08 *src, float leaf[4]) {
     const uint8_t *d = f->data;
-    uint32_t at, points, point_count, strip_count, cursor, a, b;
-    float m[16], px[64], pz[64], best = -1.0f;
+    uint32_t at, points, point_count, strip_count, cursor, a;
+    float m[16], px[64], py[64], pz[64];
     int k;
 
     if (src->collision_mesh_index == 0xFFFF || src->collision_mesh_index >= f->header->object_collision_count ||
@@ -2800,25 +2873,12 @@ static int file_door_leaf(const MapFile *f, const MapObjectUnk08 *src, float lea
     file_matrix((const uint8_t *)src, 1, m);
     for (a = 0; a < point_count; a++) {
         const uint8_t *v = d + points + 16 * a;
-        float x = file_f32(v), y = file_f32(v + 4), z = file_f32(v + 8);
 
-        px[a] = x * m[0] + y * m[4] + z * m[8] + m[12];
-        pz[a] = x * m[2] + y * m[6] + z * m[10] + m[14];
+        px[a] = file_f32(v);
+        py[a] = file_f32(v + 4);
+        pz[a] = file_f32(v + 8);
     }
-    for (a = 0; a < point_count; a++) {
-        for (b = a + 1; b < point_count; b++) {
-            float dd = (px[a] - px[b]) * (px[a] - px[b]) + (pz[a] - pz[b]) * (pz[a] - pz[b]);
-
-            if (dd > best) {
-                best = dd;
-                leaf[0] = px[a];
-                leaf[1] = pz[a];
-                leaf[2] = px[b];
-                leaf[3] = pz[b];
-            }
-        }
-    }
-    return best > 100.0f * 100.0f && best < 3000.0f * 3000.0f;
+    return mesh_leaf(px, py, pz, (int)point_count, m, leaf);
 }
 
 /* KF4_AUTOMAP_DUMP=DIR: the browsed map's markers into DIR/automap_browse_NNN.txt, as dump_markers writes them,

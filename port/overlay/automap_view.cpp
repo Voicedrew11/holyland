@@ -609,18 +609,77 @@ void draw_exit(ImDrawList *dl, const PortAutomapPlan *p, const View &v, const Po
     }
 }
 
-void draw_icon(ImDrawList *dl, const View &v, const PortAutomapMarker &m, float r) {
+// how far a door's bar goes from its middle (x, z) along (dx, dz) to the wall beside its doorway: the floor
+// drawn open, cell by cell, up to `most` (its leaf's half, and a little more); its leaf's half when no wall is
+// found there (a door standing free)
+float to_jamb(const PortAutomapPlan *p, float x, float z, float dx, float dz, float half) {
+    for (float t = 0.0f; t <= half + 100.0f; t += 2.0f) {
+        int i = (int)std::floor((x + dx * t - p->x0) / PORT_AUTOMAP_CELL), j = (int)std::floor((z + dz * t - p->z0) / PORT_AUTOMAP_CELL);
+        if (i < 0 || j < 0 || i >= p->width || j >= p->height)
+            return half;
+        if (!cache.open[(size_t)j * p->width + i])
+            return t;
+    }
+    return half;
+}
+
+// the wall at a jamb (x, z), across it along (nx, nz): how far it reaches either way (lo, hi; lo < 0 < hi), from
+// the cells drawn as not open; false when (x, z) is no wall
+bool wall_across(const PortAutomapPlan *p, float x, float z, float nx, float nz, float &lo, float &hi) {
+    auto closed = [&](float t) {
+        int i = (int)std::floor((x + nx * t - p->x0) / PORT_AUTOMAP_CELL), j = (int)std::floor((z + nz * t - p->z0) / PORT_AUTOMAP_CELL);
+        return i >= 0 && j >= 0 && i < p->width && j < p->height && !cache.open[(size_t)j * p->width + i] &&
+               cache.colours[(size_t)j * p->width + i] != 0;
+    };
+    if (!closed(0.0f))
+        return false;
+    for (lo = 0.0f; lo > -200.0f && closed(lo - 2.0f); lo -= 2.0f) {
+    }
+    for (hi = 0.0f; hi < 200.0f && closed(hi + 2.0f); hi += 2.0f) {
+    }
+    return hi - lo < 300.0f;
+}
+
+// `plan`: the map whose level is shown, to fit a door of that level into its doorway (nullptr: as its leaf is)
+void draw_icon(ImDrawList *dl, const View &v, const PortAutomapMarker &m, float r, const PortAutomapPlan *plan) {
     ImVec2 p = v.at(m.x, m.z);
     bool done = (m.flags & PORT_AUTOMAP_MARK_DONE) != 0;
     switch (m.kind) {
+    case PORT_AUTOMAP_MARK_SECRET:
+        if (m.length <= 0.0f) {
+            float k = r * 0.7f;
+            dl->AddRectFilled(ImVec2(p.x - k, p.y - k * 0.4f), ImVec2(p.x + k, p.y + k * 0.4f), palette.secret);
+            dl->AddRect(ImVec2(p.x - k, p.y - k * 0.4f), ImVec2(p.x + k, p.y + k * 0.4f), palette.outline, 0.0f, 0, 1.0f);
+            break;
+        }
+        // a hidden door: as a door, in the secrets' colour
+        [[fallthrough]];
     case PORT_AUTOMAP_MARK_DOOR:
     case PORT_AUTOMAP_MARK_LOCKED_DOOR: {
-        ImU32 c = m.kind == PORT_AUTOMAP_MARK_DOOR ? palette.door : palette.locked;
-        float length = m.length > 0.0f ? m.length : 250.0f;
-        float ax = m.length > 0.0f ? m.x : m.x - std::cos(m.angle) * length * 0.5f;
-        float az = m.length > 0.0f ? m.z : m.z - std::sin(m.angle) * length * 0.5f;
-        ImVec2 a = v.at(ax, az), b = v.at(ax + std::cos(m.angle) * length, az + std::sin(m.angle) * length);
-        float w = std::fmax(3.0f, v.s * 90.0f);
+        ImU32 c = m.kind == PORT_AUTOMAP_MARK_DOOR ? palette.door : m.kind == PORT_AUTOMAP_MARK_SECRET ? palette.secret : palette.locked;
+        float length = m.length > 0.0f ? m.length : 250.0f, dx = std::cos(m.angle), dz = std::sin(m.angle);
+        float mx = m.length > 0.0f ? m.x + dx * length * 0.5f : m.x, mz = m.length > 0.0f ? m.z + dz * length * 0.5f : m.z;
+        float back = length * 0.5f, ahead = length * 0.5f, thick = 90.0f;
+        int mi = plan ? (int)std::floor((mx - plan->x0) / PORT_AUTOMAP_CELL) : -1, mj = plan ? (int)std::floor((mz - plan->z0) / PORT_AUTOMAP_CELL) : -1;
+        if (plan != nullptr && mi >= 0 && mj >= 0 && mi < plan->width && mj < plan->height && cache.open[(size_t)mj * plan->width + mi]) {
+            // the doorway's gap in the wall, exactly: from jamb to jamb, as thick as the wall and in line with it
+            // (the floor plan's walls are whole cells)
+            back = to_jamb(plan, mx, mz, -dx, -dz, back);
+            ahead = to_jamb(plan, mx, mz, dx, dz, ahead);
+            float lo0, hi0, lo1, hi1;
+            bool w0 = wall_across(plan, mx - dx * (back + 25.0f), mz - dz * (back + 25.0f), -dz, dx, lo0, hi0);
+            bool w1 = wall_across(plan, mx + dx * (ahead + 25.0f), mz + dz * (ahead + 25.0f), -dz, dx, lo1, hi1);
+            if (w0 || w1) {
+                float lo = w0 && w1 ? std::fmax(lo0, lo1) : w0 ? lo0 : lo1, hi = w0 && w1 ? std::fmin(hi0, hi1) : w0 ? hi0 : hi1;
+                if (hi - lo >= 20.0f) {
+                    mx += -dz * (lo + hi) * 0.5f;
+                    mz += dx * (lo + hi) * 0.5f;
+                    thick = hi - lo;
+                }
+            }
+        }
+        ImVec2 a = v.at(mx - dx * back, mz - dz * back), b = v.at(mx + dx * ahead, mz + dz * ahead);
+        float w = std::fmax(3.0f, v.s * thick);
         dl->AddLine(a, b, palette.outline, w + 2.0f);
         dl->AddLine(a, b, c, w);
         break;
@@ -702,12 +761,6 @@ void draw_icon(ImDrawList *dl, const View &v, const PortAutomapMarker &m, float 
         ImVec2 a(p.x, p.y - k), b(p.x + k * 0.85f, p.y + k * 0.6f), c(p.x - k * 0.85f, p.y + k * 0.6f);
         dl->AddTriangleFilled(a, b, c, palette.trap);
         dl->AddTriangle(a, b, c, palette.outline, 1.0f);
-        break;
-    }
-    case PORT_AUTOMAP_MARK_SECRET: {
-        float k = r * 0.7f;
-        dl->AddRectFilled(ImVec2(p.x - k, p.y - k * 0.4f), ImVec2(p.x + k, p.y + k * 0.4f), palette.secret);
-        dl->AddRect(ImVec2(p.x - k, p.y - k * 0.4f), ImVec2(p.x + k, p.y + k * 0.4f), palette.outline, 0.0f, 0, 1.0f);
         break;
     }
     case PORT_AUTOMAP_MARK_SWITCH: {
@@ -797,10 +850,21 @@ bool exit_on_level(const PortAutomapPlan *p, const PortAutomapMarker &m) {
     return !any;
 }
 
+// a door drawn along its leaf (m.x, m.z its one end)
+bool is_leaf(const PortAutomapMarker &m) {
+    return (m.kind == PORT_AUTOMAP_MARK_DOOR || m.kind == PORT_AUTOMAP_MARK_LOCKED_DOOR || m.kind == PORT_AUTOMAP_MARK_SECRET) &&
+           m.length > 0.0f;
+}
+
 bool on_level_shown(const PortAutomapPlan *p, const PortAutomapMarker &m) {
     if (m.kind == PORT_AUTOMAP_MARK_EXIT)
         return exit_on_level(p, m);
-    int i = (int)std::floor((m.x - p->x0) / PORT_AUTOMAP_CELL), j = (int)std::floor((m.z - p->z0) / PORT_AUTOMAP_CELL);
+    float x = m.x, z = m.z;
+    if (is_leaf(m)) {
+        x += std::cos(m.angle) * m.length * 0.5f;
+        z += std::sin(m.angle) * m.length * 0.5f;
+    }
+    int i = (int)std::floor((x - p->x0) / PORT_AUTOMAP_CELL), j = (int)std::floor((z - p->z0) / PORT_AUTOMAP_CELL);
     if (i < 0 || j < 0 || i >= p->width || j >= p->height)
         return true;
     size_t cell = (size_t)j * p->width + i;
@@ -841,7 +905,7 @@ void draw_markers(ImDrawList *dl, const PortAutomapPlan *p, const View &v, ImVec
             if (q.x < c0.x - pad || q.y < c0.y - pad || q.x > c1.x + pad || q.y > c1.y + pad)
                 continue;
             int start = dl->VtxBuffer.Size;
-            draw_icon(dl, v, m, r);
+            draw_icon(dl, v, m, r, p);
             if (!on_level)
                 for (int k = start; k < dl->VtxBuffer.Size; k++) {
                     ImU32 &c = dl->VtxBuffer[k].col;
@@ -882,7 +946,7 @@ int pick_marker(const PortAutomapPlan *p, const View &v, ImVec2 mouse, float rea
                         mouse.y <= std::fmax(a.y, b.y);
             d = over ? best * 0.99f : FLT_MAX;
         } else {
-            if ((m.kind == PORT_AUTOMAP_MARK_DOOR || m.kind == PORT_AUTOMAP_MARK_LOCKED_DOOR) && m.length > 0.0f)
+            if (is_leaf(m))
                 p = v.at(m.x + std::cos(m.angle) * m.length * 0.5f, m.z + std::sin(m.angle) * m.length * 0.5f);
             d = (p.x - mouse.x) * (p.x - mouse.x) + (p.y - mouse.y) * (p.y - mouse.y);
         }
@@ -1232,6 +1296,21 @@ void draw_full(const PortAutomapPlayer &own, ImVec2 g0, ImVec2 g1) {
     if (!centred) {
         centre_x = (x0 + x1) * 0.5f;
         centre_z = (z0 + z1) * 0.5f;
+    }
+    // KF4_AUTOMAP_ZOOM=zoom,x,z: the test pictures of the full map that close, centred there
+    static int test_zoom_read;
+    static float test_zoom, test_zoom_x, test_zoom_z;
+    if (!test_zoom_read) {
+        test_zoom_read = 1;
+        if (const char *t = std::getenv("KF4_AUTOMAP_ZOOM"))
+            if (std::sscanf(t, "%f,%f,%f", &test_zoom, &test_zoom_x, &test_zoom_z) != 3)
+                test_zoom = 0.0f;
+    }
+    if (shot_open && test_zoom > 0.0f) {
+        zoom = test_zoom;
+        centre_x = test_zoom_x;
+        centre_z = test_zoom_z;
+        centred = true;
     }
     View v;
     v.o = ImVec2(area_x + area_w * 0.5f, area_y + area_h * 0.5f);
