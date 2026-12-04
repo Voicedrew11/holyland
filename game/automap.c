@@ -907,14 +907,19 @@ static void object_floor_triangle(const float a[3], const float b[3], const floa
     if (length < 1e-3f || fabsf(n[1]) / length < OBJECT_FLAT) {
         return;
     }
-    raster(a, b, c, object_floor_cell, context);
+    if (context != NULL) { /* object_floors for the plan's bounds */
+        grow_bounds(a, b, c, effect, context);
+        return;
+    }
+    raster(a, b, c, object_floor_cell, NULL);
 }
 
 static u32 file_object_state(int i);
 
 /* the floors of the objects of the plan's source: a slot's objects as they stand, or a map file's in the browsed
-   state (browse_prepare) where the file places them */
-static void object_floors(const PlanSource *source) {
+   state (browse_prepare) where the file places them; drawn into the plan, or with `bounds` grown by them (a room
+   can be an object standing beyond the records' floors: The King's Throne, Upper's Hall of Wands) */
+static void object_floors(const PlanSource *source, Bounds *bounds) {
     int i;
 
     if (source->file == NULL) {
@@ -922,7 +927,7 @@ static void object_floors(const PlanSource *source) {
             const MapObject *o = &map_slot_objects[source->slot][i];
 
             if (object_has_floor(o)) {
-                mesh_triangles(o->model, 1, object_floor_triangle, NULL);
+                mesh_triangles(o->model, 1, object_floor_triangle, bounds);
             }
         }
         return;
@@ -946,7 +951,7 @@ static void object_floors(const PlanSource *source) {
                 continue;
             }
             file_matrix((const uint8_t *)src, 1, m);
-            file_mesh_triangles(f, at, m, none, 1, object_floor_triangle, NULL);
+            file_mesh_triangles(f, at, m, none, 1, object_floor_triangle, bounds);
         }
     }
 }
@@ -996,6 +1001,7 @@ static void build_plan(const PlanSource *source, int map, float x, float z) {
     plan.map = map;
     source_triangles(source, 1, grow_bounds, &bounds);
     source_triangles(source, 5, grow_bounds, &bounds);
+    object_floors(source, &bounds);
     if (!bounds.any) {
         bounds.x0 = bounds.x1 = x;
         bounds.z0 = bounds.z1 = z;
@@ -1034,7 +1040,7 @@ static void build_plan(const PlanSource *source, int map, float x, float z) {
     source_triangles(source, 5, floor_triangle, &kind);
     kind = PORT_AUTOMAP_POISON; /* the hazards, sorted by effect */
     source_triangles(source, 4, floor_triangle, &kind);
-    object_floors(source);
+    object_floors(source, NULL);
     source_triangles(source, 0, wall_triangle, NULL);
     source_triangles(source, 2, wall_triangle, NULL);
     mark_far();
