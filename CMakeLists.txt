@@ -1554,11 +1554,20 @@ target_include_directories(kf4_gsn_vram PUBLIC port/gs/shared)
 add_library(kf4_key_pictures STATIC port/gs/shared/key_pictures.cpp port/gs/shared/key_letters.cpp)
 target_include_directories(kf4_key_pictures PUBLIC port/gs/shared)
 set_target_properties(kf4_key_pictures PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+# the Japanese disc's letters drawn again (port/gs/shared/full_letters.h, made by tools/make_full_letters.py), carried
+# in the game
+add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/full_letters_blob.cpp
+    COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_SOURCE_DIR}/port/gs/shared/full_letters.zst
+            -DOUT=${CMAKE_BINARY_DIR}/full_letters_blob.cpp -DNAME=full_letters_zst
+            -P ${CMAKE_SOURCE_DIR}/cmake/binary_array.cmake
+    DEPENDS ${CMAKE_SOURCE_DIR}/port/gs/shared/full_letters.zst ${CMAKE_SOURCE_DIR}/cmake/binary_array.cmake
+    COMMENT "The Japanese letters" VERBATIM)
 add_library(kf4_pc_textures STATIC port/gs/shared/pcr_textures.cpp port/gs/shared/finer_pictures.cpp
-            port/gs/shared/font_sheet.cpp port/gs/shared/text_pictures.cpp port/gs/shared/button_pictures.cpp
-            port/gs/shared/mip_chain.cpp)
+            port/gs/shared/font_sheet.cpp port/gs/shared/full_letters.cpp ${CMAKE_BINARY_DIR}/full_letters_blob.cpp
+            port/gs/shared/text_pictures.cpp port/gs/shared/button_pictures.cpp port/gs/shared/mip_chain.cpp)
 target_include_directories(kf4_pc_textures PUBLIC port/gs/shared)
-target_link_libraries(kf4_pc_textures PUBLIC kf4_gsn_vram kf4_key_pictures)
+target_include_directories(kf4_pc_textures PRIVATE third_party/libchdr/deps/zstd-1.5.7)
+target_link_libraries(kf4_pc_textures PUBLIC kf4_gsn_vram kf4_key_pictures PRIVATE kf4_chdr)
 set_target_properties(kf4_pc_textures PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 # against the same uploads written into a 4 MB VRAM with gsn_vram.c in order
 add_executable(pcr_textures_test tests/pcr_textures_test.cpp)

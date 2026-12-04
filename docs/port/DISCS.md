@@ -75,8 +75,10 @@ program draws them. `ReleaseText_FitMessageFont` (end of `Message_Init`) and `Re
   out (logged) otherwise. `files/` apply on any disc (docs/port/MODS.md).
 - The menu and launcher font (`HolylandMincho.ttf`, `tools/make_menu_font.py`) has Latin-1 and Latin Extended-A and
   every character of JIS X 0208 (kana, full-width forms, 6,355 kanji): about 4.5 MB. IPA P Mincho has no `Ÿ`.
-- The sharp in-game font (`--font sharp`, Graphics, Font) knows the North American sheets' cells only; on the
-  European and Japanese discs it finds none and draws the disc's own letters, as `--font ps2` does.
+- The sharp in-game font (`--font sharp`, Graphics, Font) knows every disc's sheets (`port/gs/shared/font_sheet.cpp`,
+  each set by a hash of its cells). The Japanese sheet's kana, kanji and full-width signs are drawn again from IPA P
+  Mincho (`port/gs/shared/full_letters.zst`, by `tools/make_full_letters.py`); which character each of its cells holds
+  was read by eye and checked against the menus' words and font.txc's messages (`tools/jp_font_cells.py`).
 - Words the North American program writes itself (the Item menu's "Owned", the Status rows) stay English: the
   European program has them per language, and Japanese in its own, but ours is the North American one's.
 - Save states record the disc's serial and the language played, and load only with the same (the text and fonts are in
