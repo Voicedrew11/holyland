@@ -70,6 +70,7 @@ void sceVu0RotMatrixZ(void *dst, void *src, float angle);
 void sceVu0TransMatrix(void *dst, void *src, void *translation);
 void sceVu0MulMatrix(void *dst, void *m0, void *m1);
 extern GameStatus game_status;
+extern EventRunner view_ray_status;
 extern EntitySpawnInfo *map_spawn_infos[2];
 extern s16 *map_item_model_kinds[2];
 extern char *entity_params;
@@ -1385,6 +1386,12 @@ static int reveal_bit(int i, int j, int n) {
    (MapObject_UpdateOpenDoor), so their state alone does not say it. */
 #define FOUND_DOOR 0x80
 
+/* Remains, a grave or something to look at that the player has used (searched, examined: the press the
+   object's handler takes, MapObject_UpdateItemHolder, MapObject_UpdateExaminable, or its use script) is
+   remembered the same way, so that the map shows it checked whether it held anything or not: another bit of
+   `seen` in the cell of its placement (note_checked) */
+#define CHECKED 0x40
+
 static uint8_t *found_door_cell(const MapObjectUnk08 *src) {
     int i, j;
 
@@ -1987,6 +1994,11 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
             (emptied || port_automap.items)) {
             m->flags |= PORT_AUTOMAP_MARK_DONE;
         }
+        /* used by the player (CHECKED), or emptied (a save from before the bit): checked, full or not */
+        if (mark == PORT_AUTOMAP_MARK_REMAINS && (emptied || ((found = found_door_cell(src)) != NULL && (*found & CHECKED)))) {
+            m->flags |= PORT_AUTOMAP_MARK_DONE;
+            add_line(m->text, sizeof(m->text), "(checked)");
+        }
         break;
     case PORT_AUTOMAP_MARK_SAVE:
         add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("Save point")));
@@ -2036,6 +2048,10 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
 
             message_text(src->kind_param_0 != 0 ? src->kind_param_0 : name_id, said, sizeof(said));
             add_line(m->text, sizeof(m->text), said[0] ? said : port_own_text(OWN_WORD("Something to look at")));
+        }
+        if ((found = found_door_cell(src)) != NULL && (*found & CHECKED)) {
+            m->flags |= PORT_AUTOMAP_MARK_DONE;
+            add_line(m->text, sizeof(m->text), "(checked)");
         }
         break;
     case PORT_AUTOMAP_MARK_LADDER: add_line(m->text, sizeof(m->text), name[0] ? name : port_own_text(OWN_WORD("Ladder"))); break;
@@ -2098,6 +2114,33 @@ static const AutomapScriptWorld *live_script_world(int slot, const MapTables *t)
         entity_flags[i] = (u32)entity_pool[slot][i].flags;
     }
     return &w;
+}
+
+/* The player's use of the map object he faces, as its handler takes it (game_status.bit1 with
+   view_ray_status.current on it: MapObject_UpdateItemHolder, MapObject_UpdateExaminable; Interact_FindTarget
+   clears bit1 when it starts the object's use script instead, which then runs): remains, graves and things to
+   look at are marked CHECKED. Called at the end of the game's frame (Quick_PollGame), after the objects' updates,
+   with bit1 as they saw it */
+static void note_checked(int slot) {
+    const MapObject *o = (const MapObject *)view_ray_status.current;
+    uint8_t *cell;
+    ptrdiff_t i;
+
+    if (o == NULL || slot < 0 || plan.map < 0) {
+        return;
+    }
+    i = o - map_slot_objects[slot];
+    if (i < 0 || i >= map_object_counts[slot] || o->definition == NULL || o->source == NULL ||
+        (o->definition->kind != 3 && o->definition->kind != 11) ||
+        (!game_status.bit1 && !(o->source->use_script != 0 && Script_IsRunning(o->source->use_script)))) {
+        return;
+    }
+    cell = found_door_cell(o->source);
+    if (cell != NULL && !(*cell & CHECKED)) {
+        *cell |= CHECKED;
+        plan.version++;
+        port_automap_mark_dirty();
+    }
 }
 
 static void object_markers(int slot) {
@@ -3922,6 +3965,7 @@ void Automap_Poll(void) {
             pending_object_key = key;
         }
     }
+    note_checked(slot); /* (in play or not: the pickup a use starts takes the game out of play that frame) */
     polled_vblank = port_vblank_count();
     polls++;
     player.x = player_state.position.x;

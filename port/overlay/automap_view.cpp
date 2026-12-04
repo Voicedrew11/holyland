@@ -826,7 +826,7 @@ void draw_icon(ImDrawList *dl, const View &v, const PortAutomapMarker &m, float 
     }
     case PORT_AUTOMAP_MARK_EXAMINE: {
         float k = r * 0.45f;
-        dl->AddCircleFilled(p, k, palette.stone, 10);
+        dl->AddCircleFilled(p, k, done ? col(95, 95, 95) : palette.stone, 10); // (done: looked at already)
         dl->AddCircle(p, k, palette.outline, 10, 1.0f);
         break;
     }
@@ -1180,6 +1180,8 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float widt
         entry(palette.barrel, port_own_text("Barrel, pot, box"), 3);
     if (any_marker(PORT_AUTOMAP_MARK_REMAINS))
         entry(palette.bone, port_own_text("Bones, grave"), 3);
+    if (any_marker(PORT_AUTOMAP_MARK_REMAINS, PORT_AUTOMAP_MARK_DONE))
+        entry(col(150, 145, 130), "Bones, grave (checked)", 3);
     if (any_marker(PORT_AUTOMAP_MARK_SAVE))
         entry(palette.save, port_own_text("Save point"), 0);
     if (any_marker(PORT_AUTOMAP_MARK_SWITCH))
@@ -1190,6 +1192,8 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float widt
         entry(palette.passage, port_own_text("Symbol of passage"), 2);
     if (any_marker(PORT_AUTOMAP_MARK_EXAMINE))
         entry(palette.stone, port_own_text("Something to look at"), 3);
+    if (any_marker(PORT_AUTOMAP_MARK_EXAMINE, PORT_AUTOMAP_MARK_DONE))
+        entry(col(95, 95, 95), "Something to look at (checked)", 3);
     entry(palette.person, port_own_text("Person"), 3);
     if (any_marker(PORT_AUTOMAP_MARK_PERSON, PORT_AUTOMAP_MARK_ABSENT))
         entry(palette.person, port_own_text("Person, not here now"), 4);
