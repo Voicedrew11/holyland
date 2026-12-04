@@ -68,6 +68,7 @@ void sceVu0RotMatrixX(void *dst, void *src, float angle);
 void sceVu0RotMatrixY(void *dst, void *src, float angle);
 void sceVu0RotMatrixZ(void *dst, void *src, float angle);
 void sceVu0TransMatrix(void *dst, void *src, void *translation);
+void sceVu0MulMatrix(void *dst, void *m0, void *m1);
 extern GameStatus game_status;
 extern EntitySpawnInfo *map_spawn_infos[2];
 extern s16 *map_item_model_kinds[2];
@@ -2898,6 +2899,201 @@ static int file_door_leaf(const MapFile *f, const MapObjectUnk08 *src, float lea
     return mesh_leaf(px, py, pz, (int)point_count, m, leaf);
 }
 
+/* where the file's object model or motion `index` starts (what: 0 the plain models, 1 the jointed ones, 2 the
+   motions): they follow each other from `at` (a model file and then its texture block, each giving its size
+   first; a motion file, sized by walking its motions), as Map_BuildModels walks them: one that no object of the
+   map uses (file_block_used) is not stepped over (its retail bug), so the next one is read from where it starts;
+   0: not in the file */
+static int file_block_used(const MapFile *f, int i, int what);
+static uint32_t file_object_block(const MapFile *f, uint32_t at, int count, int index, int what) {
+    const uint8_t *d = f->data;
+    int i;
+
+    for (i = 0; i < count; i++) {
+        if (i == index) {
+            return at + 0x10 <= f->size ? at : 0;
+        }
+        if (!file_block_used(f, i, what)) {
+            continue;
+        }
+        if (what == 2) {
+            uint32_t n, k, end;
+
+            if (at + 0x10 > f->size) {
+                return 0;
+            }
+            n = file_u32(d + at + 4);
+            end = at + 0x10 + n * 16;
+            for (k = 0; k < n && end + 4 <= f->size; k++) {
+                end += file_u32(d + end);
+            }
+            at = end;
+        } else {
+            if (at + 4 > f->size) {
+                return 0;
+            }
+            at += file_u32(d + at);
+            if (at + 4 > f->size) {
+                return 0;
+            }
+            at += file_u32(d + at);
+        }
+    }
+    return 0;
+}
+
+/* whether an object of the file uses plain model (kind 0), jointed model (1) or motion (2) i, as Map_BuildModels
+   asks */
+static int file_block_used(const MapFile *f, int i, int what) {
+    int j;
+
+    for (j = 0; j < f->header->object_count; j++) {
+        const MapObjectUnk08 *o = (const MapObjectUnk08 *)(f->objects + j * 0x80);
+        const MapObjectUnk04 *od = (const MapObjectUnk04 *)&map_object_defs[o->def_index * 0x80];
+        u32 word = *(const u32 *)od;
+
+        if (od->model_index == 0xFFFF) {
+            continue;
+        }
+        if (what == 2 ? (word & 0x200) && o->motion_index == i : ((word & 0x100) != 0) == what && o->model_index == i) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* A door with no collision mesh (kinds 1, 2, 17) from the file: its outline's bone points (door_outline_leaf) as
+   the game places them when the door rests shut (Model_UpdateBonePoints, Model_UpdateSkinnedBonePoints: each
+   anchor's offset through its part's matrix, then the object's). A part's matrix: ModelMatrix_BuildPartLocal of
+   the pose of its closed animation's first key (MapObject_StartDoor starts animation 4; ModelMotion_Load) or,
+   with no motion, of the plain model file's rest pose, times its parents' (Model_MultiplyChildMatrices) */
+static int file_outline_leaf(const MapFile *f, const MapObjectUnk08 *src, const MapObjectUnk04 *def, float leaf[4]) {
+    static const int box[] = {0, 1, 2, 3}, double_door[] = {0, 1, 6, 7};
+    const int *points = def->kind == 2 ? double_door : box;
+    const uint8_t *d = f->data;
+    int jointed = (*(const u32 *)def & 0x100) != 0, animated = (*(const u32 *)def & 0x200) != 0;
+    uint32_t model, motion = 0, file, anchors, levels = 0;
+    float m[16], px[4], pz[4], pm[32][16];
+    int a, k, part, part_count, parent[32];
+
+    if (def->model_index == 0xFFFF) {
+        return 0;
+    }
+    model = file_object_block(f, (uint32_t)(jointed ? f->header->skinned_object_model_offset : f->header->object_model_offset),
+                              jointed ? f->header->skinned_object_model_count : f->header->plain_object_model_count,
+                              src->model_index, jointed);
+    if (model == 0) {
+        return 0;
+    }
+    part_count = d[model + 4] | d[model + 5] << 8;
+    anchors = model + (jointed ? 0x10 : file_u32(d + model + 0x0C));
+    if (anchors == model || anchors + 32 * 16 > f->size || (!jointed && model + 0x10 + (uint32_t)part_count * 0x30 > f->size)) {
+        return 0;
+    }
+    if (animated) {
+        uint32_t n, at, anim = def->anims[4].anim;
+
+        file = file_object_block(f, (uint32_t)f->header->object_motion_offset, f->header->object_motion_count, src->motion_index,
+                                 2);
+        if (file == 0 || (n = file_u32(d + file + 4)) <= anim) {
+            return 0;
+        }
+        at = file + 0x10 + n * 16;
+        for (k = 0; k < (int)anim && at + 4 <= f->size; k++) {
+            at += file_u32(d + at);
+        }
+        if (at + 0x10 > f->size) {
+            return 0;
+        }
+        motion = at;
+        part_count = d[motion + 0x0E];
+        levels = motion + 0x10;
+        if (levels + (uint32_t)part_count * 16 > f->size) {
+            return 0;
+        }
+    }
+    if (part_count > 32) {
+        part_count = 32;
+    }
+    for (part = 0; part < part_count; part++) {
+        parent[part] = -1;
+    }
+    for (part = 0; part < part_count; part++) {
+        float position[4] = {0.0f, 0.0f, 0.0f, 1.0f}, turn[3] = {0.0f, 0.0f, 0.0f}, scale[3] = {1.0f, 1.0f, 1.0f};
+
+        if (animated) {
+            const uint8_t *level = d + levels + 16 * part;
+            uint32_t keys = file_u32(level + 8), vectors = motion + file_u32(d + motion + 4);
+            int child = level[3], sibling;
+
+            /* the parts hanging off this one: its first child, then that child's siblings */
+            while (child != 0 && child < part_count && parent[child] < 0) {
+                parent[child] = part;
+                sibling = d[levels + 16 * child + 4];
+                child = sibling;
+            }
+            if (keys != 0 && motion + keys + 0x12 <= f->size) {
+                const uint8_t *key = d + motion + keys;
+                uint32_t at[3] = {vectors + 12u * (key[4] | key[5] << 8), vectors + 12u * (key[10] | key[11] << 8),
+                                  vectors + 12u * (key[16] | key[17] << 8)};
+
+                if (at[0] + 12 > f->size || at[1] + 12 > f->size || at[2] + 12 > f->size) {
+                    return 0;
+                }
+                for (k = 0; k < 3; k++) {
+                    position[k] = file_f32(d + at[0] + 4 * k);
+                    turn[k] = file_f32(d + at[1] + 4 * k);
+                    scale[k] = file_f32(d + at[2] + 4 * k);
+                }
+            }
+        } else if (!jointed) {
+            const uint8_t *p = d + model + 0x10 + 0x30 * part;
+
+            for (k = 0; k < 3; k++) {
+                position[k] = file_f32(p + 4 * k);
+                turn[k] = file_f32(p + 0x0C + 4 * k);
+                scale[k] = file_f32(p + 0x18 + 4 * k);
+            }
+        }
+        sceVu0UnitMatrix(pm[part]);
+        pm[part][0] = scale[0];
+        pm[part][5] = scale[1];
+        pm[part][10] = scale[2];
+        sceVu0RotMatrixX(pm[part], pm[part], turn[0]);
+        sceVu0RotMatrixZ(pm[part], pm[part], turn[2]);
+        sceVu0RotMatrixY(pm[part], pm[part], turn[1]);
+        sceVu0TransMatrix(pm[part], pm[part], position);
+    }
+    /* times the parents', in the parts' order as Model_MultiplyChildMatrices goes */
+    for (part = 0; part < part_count; part++) {
+        if (parent[part] >= 0) {
+            sceVu0MulMatrix(pm[part], pm[parent[part]], pm[part]);
+        }
+    }
+    file_matrix((const uint8_t *)src, 1, m);
+    for (a = 0; a < 4; a++) {
+        const uint8_t *anchor = d + anchors + 16 * points[a];
+        float point[3], local[3];
+        int bone = anchor[12];
+
+        for (k = 0; k < 3; k++) {
+            point[k] = file_f32(anchor + 4 * k);
+        }
+        if (bone == 0xFF) {
+            local[0] = local[1] = local[2] = 0.0f;
+        } else if (bone < part_count) {
+            for (k = 0; k < 3; k++) {
+                local[k] = point[0] * pm[bone][k] + point[1] * pm[bone][4 + k] + point[2] * pm[bone][8 + k] + pm[bone][12 + k];
+            }
+        } else {
+            return 0;
+        }
+        px[a] = local[0] * m[0] + local[1] * m[4] + local[2] * m[8] + m[12];
+        pz[a] = local[0] * m[2] + local[1] * m[6] + local[2] * m[10] + m[14];
+    }
+    return quad_leaf(px, pz, &leaf[0], &leaf[1], &leaf[2], &leaf[3]);
+}
+
 /* KF4_AUTOMAP_DUMP=DIR: the browsed map's markers into DIR/automap_browse_NNN.txt, as dump_markers writes them,
    then its objects in use and its spawns with the state they were shown by */
 static void dump_browsed(const AutomapScriptWorld *w, const MapTables *t, int slot, int visited) {
@@ -3087,7 +3283,7 @@ static void browse_markers(const MapFile *f, int map) {
         if (!(bw.object_state[i] & MAP_OBJECT_IN_USE)) {
             continue;
         }
-        has_leaf = is_door(def->kind) && file_door_leaf(f, src, leaf);
+        has_leaf = is_door(def->kind) && (file_door_leaf(f, src, leaf) || file_outline_leaf(f, src, def, leaf));
         object_marker(&bw.t, i, def, src, bw.object_state[i], src->position.x, src->position.y, src->position.z,
                       has_leaf ? leaf : NULL);
     }
