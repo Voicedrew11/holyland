@@ -112,6 +112,7 @@ struct Cache {
     std::vector<uint8_t> level; // 1: what the cell shows is of the slice
     std::vector<int16_t> shown_y; // the height of what the cell shows (NO_Y: nothing)
     int x0, z0, x1, z1;         // what is drawn, in cells (x1 < x0: nothing)
+    int py = 0;                 // the height of the level shown
 } cache;
 
 // ---- The cells ------------------------------------------------------------------------------------------
@@ -219,6 +220,7 @@ void rebuild_cache(const PortAutomapPlan *p, int py, long long seed_cell) {
     cache.x0 = p->width;
     cache.z0 = p->height;
     cache.x1 = cache.z1 = -1;
+    cache.py = py;
     std::vector<uint8_t> slice = slice_of(p, seed_cell, py);
     std::vector<int8_t> shown(cells, -1);
     for (int j = 0; j < p->height; j++) {
@@ -551,7 +553,7 @@ std::string first_line(const char *s) {
 // a way into another map: the cells where this map's floor meets the other's, hatched white, a small marker
 // in their middle, and its name on the full map
 void draw_exit(ImDrawList *dl, const PortAutomapPlan *p, const View &v, const PortAutomapMarker &m, ImVec2 c0, ImVec2 c1,
-               bool full, float ts) {
+               bool full, bool on_level, float ts) {
     ImVec2 a = v.at(m.x, m.z), b = v.at(m.x + m.length, m.z + m.depth);
     ImVec2 lo(std::fmin(a.x, b.x), std::fmin(a.y, b.y)), hi(std::fmax(a.x, b.x), std::fmax(a.y, b.y));
     if (hi.x < c0.x || lo.x > c1.x || hi.y < c0.y || lo.y > c1.y)
@@ -589,13 +591,13 @@ void draw_exit(ImDrawList *dl, const PortAutomapPlan *p, const View &v, const Po
     // a small marker in the middle of the way: an arrow-like diamond, white
     {
         ImVec2 mid((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f);
-        float d = full ? 6.0f : 3.5f;
+        float d = full ? 6.0f : 3.5f, k = on_level ? 1.0f : 0.4f;
         dl->AddQuadFilled(ImVec2(mid.x, mid.y - d), ImVec2(mid.x + d, mid.y), ImVec2(mid.x, mid.y + d), ImVec2(mid.x - d, mid.y),
-                          palette.exit);
+                          fade(palette.exit, k));
         dl->AddQuad(ImVec2(mid.x, mid.y - d), ImVec2(mid.x + d, mid.y), ImVec2(mid.x, mid.y + d), ImVec2(mid.x - d, mid.y),
-                    palette.outline, 1.0f);
+                    fade(palette.outline, k), 1.0f);
     }
-    if (full) {
+    if (full && on_level) { // (another level's way: faint, unlabelled, as its floor is)
         std::string label = first_line(m.text);
         ImVec2 ext = ImGui::GetFont()->CalcTextSizeA(ts, FLT_MAX, 0.0f, label.c_str());
         ImVec2 at((lo.x + hi.x - ext.x) * 0.5f, hi.y + 3.0f);
@@ -773,38 +775,66 @@ void draw_icon(ImDrawList *dl, const View &v, const PortAutomapMarker &m, float 
 }
 
 // whether a marker is on the level shown: its cell shows the slice, at about the marker's height
+// whether a marker is of the level shown: its floor drawn in full there, and near the level's own height (a slice
+// can climb stairs to a floor a storey up, SLICE_BAND, whose marks are that floor's). Those of other levels (a
+// passage above or under, PgUp / PgDn on the full map) are drawn faint, under the level's own, with no label,
+// and cannot be pointed at or clicked, on the minimap and the full map alike
+const int MARK_LEVEL = 450;
+
+bool exit_on_level(const PortAutomapPlan *p, const PortAutomapMarker &m) {
+    int i0 = (int)std::floor((m.x - p->x0) / PORT_AUTOMAP_CELL), i1 = (int)std::ceil((m.x + m.length - p->x0) / PORT_AUTOMAP_CELL);
+    int j0 = (int)std::floor((m.z - p->z0) / PORT_AUTOMAP_CELL), j1 = (int)std::ceil((m.z + m.depth - p->z0) / PORT_AUTOMAP_CELL);
+    bool any = false;
+    for (int j = j0 < 0 ? 0 : j0; j < j1 && j < p->height; j++)
+        for (int i = i0 < 0 ? 0 : i0; i < i1 && i < p->width; i++) {
+            size_t cell = (size_t)j * p->width + i;
+            if (!cache.open[cell])
+                continue;
+            any = true;
+            if (cache.level[cell] && std::abs(cache.shown_y[cell] - (int)m.y) <= 400)
+                return std::abs((int)m.y - cache.py) <= MARK_LEVEL;
+        }
+    return !any;
+}
+
 bool on_level_shown(const PortAutomapPlan *p, const PortAutomapMarker &m) {
+    if (m.kind == PORT_AUTOMAP_MARK_EXIT)
+        return exit_on_level(p, m);
     int i = (int)std::floor((m.x - p->x0) / PORT_AUTOMAP_CELL), j = (int)std::floor((m.z - p->z0) / PORT_AUTOMAP_CELL);
     if (i < 0 || j < 0 || i >= p->width || j >= p->height)
         return true;
     size_t cell = (size_t)j * p->width + i;
     if (cache.colours[cell] == 0)
         return true; // nothing drawn there: no level to tell
-    return cache.level[cell] && std::abs(cache.shown_y[cell] - (int)m.y) <= 400;
+    return cache.level[cell] && std::abs(cache.shown_y[cell] - (int)m.y) <= 400 && std::abs((int)m.y - cache.py) <= MARK_LEVEL;
 }
 
 void draw_markers(ImDrawList *dl, const PortAutomapPlan *p, const View &v, ImVec2 c0, ImVec2 c1, bool full, float r, float ts) {
     const PortAutomapMarker *list = shown_list;
     int count = shown_count;
-    for (int i = 0; i < count; i++)
-        if (list[i].kind == PORT_AUTOMAP_MARK_EXIT)
-        {
+    // the ways, other levels' first
+    for (int pass = 0; pass < 2; pass++)
+        for (int i = 0; i < count; i++) {
+            if (list[i].kind != PORT_AUTOMAP_MARK_EXIT || on_level_shown(p, list[i]) != (pass == 1))
+                continue;
             // one label for the joins to the same map that lie close together
             bool labelled = false;
             for (int k = 0; k < i && full; k++)
                 if (list[k].kind == PORT_AUTOMAP_MARK_EXIT && first_line(list[k].text) == first_line(list[i].text) &&
-                    std::fabs(list[k].x - list[i].x) < 2500.0f && std::fabs(list[k].z - list[i].z) < 2500.0f)
+                    std::fabs(list[k].x - list[i].x) < 2500.0f && std::fabs(list[k].z - list[i].z) < 2500.0f &&
+                    on_level_shown(p, list[k]))
                     labelled = true;
-            draw_exit(dl, p, v, list[i], c0, c1, full && !labelled, ts);
+            draw_exit(dl, p, v, list[i], c0, c1, full && !labelled, pass == 1, ts);
         }
-    for (int pass = 0; pass < 2; pass++)
+    // the others: other levels' first (faint, under the level's own), then the level's; people and enemies over the rest
+    for (int pass = 0; pass < 4; pass++)
         for (int i = 0; i < count; i++) {
             const PortAutomapMarker &m = list[i];
             if (m.kind == PORT_AUTOMAP_MARK_EXIT)
                 continue;
-            // people and enemies over the rest
             bool top = m.kind == PORT_AUTOMAP_MARK_PERSON || m.kind == PORT_AUTOMAP_MARK_ENEMY;
-            if (top != (pass == 1))
+            bool on_level = on_level_shown(p, m);
+            if ((on_level ? 2 : 0) + (top ? 1 : 0) != pass)
                 continue;
             ImVec2 q = v.at(m.x, m.z);
             float pad = 4.0f * r + m.length * v.s;
@@ -812,7 +842,7 @@ void draw_markers(ImDrawList *dl, const PortAutomapPlan *p, const View &v, ImVec
                 continue;
             int start = dl->VtxBuffer.Size;
             draw_icon(dl, v, m, r);
-            if (!on_level_shown(p, m))
+            if (!on_level)
                 for (int k = start; k < dl->VtxBuffer.Size; k++) {
                     ImU32 &c = dl->VtxBuffer[k].col;
                     c = (c & 0x00FFFFFFu) | ((ImU32)((float)(c >> 24) * 0.4f) << 24);
@@ -835,13 +865,15 @@ void draw_player(ImDrawList *dl, const View &v, const PortAutomapPlayer &player,
 }
 
 // the marker under the mouse: the nearest within reach (pixels), or a way whose stretch it is over; -1 none
-int pick_marker(const View &v, ImVec2 mouse, float reach) {
+int pick_marker(const PortAutomapPlan *p, const View &v, ImVec2 mouse, float reach) {
     const PortAutomapMarker *list = shown_list;
     int count = shown_count;
     float best = reach * reach;
     int bi = -1;
     for (int i = 0; i < count; i++) {
         const PortAutomapMarker &m = list[i];
+        if (!on_level_shown(p, m))
+            continue; // (another level's: PgUp / PgDn shows it)
         ImVec2 p = v.at(m.x, m.z);
         float d;
         if (m.kind == PORT_AUTOMAP_MARK_EXIT) {
@@ -863,8 +895,8 @@ int pick_marker(const View &v, ImVec2 mouse, float reach) {
 }
 
 // the marker under the mouse, labelled beside it
-void draw_hover(ImDrawList *dl, const View &v, ImVec2 mouse, ImVec2 g0, ImVec2 g1, float ts, float reach) {
-    int bi = pick_marker(v, mouse, reach);
+void draw_hover(ImDrawList *dl, const PortAutomapPlan *p, const View &v, ImVec2 mouse, ImVec2 g0, ImVec2 g1, float ts, float reach) {
+    int bi = pick_marker(p, v, mouse, reach);
     if (bi < 0)
         return;
     const char *label = shown_list[bi].text;
@@ -1271,7 +1303,7 @@ void draw_full(const PortAutomapPlayer &own, ImVec2 g0, ImVec2 g1) {
     }
     float reach = std::fmax(12.0f, r * 1.4f);
     if (inside)
-        draw_hover(dl, v, mouse, g0, g1, ts, reach);
+        draw_hover(dl, p, v, mouse, g0, g1, ts, reach);
 
     text(dl, ImVec2(g0.x + gh * 0.04f, g0.y + gh * 0.02f), ts * 1.4f, col(240, 220, 170), player.title);
     char sub[256];
@@ -1304,7 +1336,7 @@ void draw_full(const PortAutomapPlayer &own, ImVec2 g0, ImVec2 g1) {
         }
     }
     if (click && inside) {
-        int bi = pick_marker(v, mouse, reach);
+        int bi = pick_marker(p, v, mouse, reach);
         if (bi >= 0)
             browse_way(shown_list[bi]);
     }

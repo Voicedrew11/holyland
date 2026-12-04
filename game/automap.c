@@ -1361,6 +1361,10 @@ static void walked(void) {
 }
 
 /* ---- Markers --------------------------------------------------------------------------------------- */
+/* whether the floor at a marker (within two cells, at its height) is explored: a marker is not shown before.
+   Its height: a floor a storey above or below (two layers of a cell, or a cell beside) is not its floor */
+#define SEEN_HEIGHT 350
+
 static int seen_near(float x, float y, float z) {
     int i, j, di, dj;
 
@@ -1377,7 +1381,7 @@ static int seen_near(float x, float y, float z) {
             if (ci < 0 || cj < 0 || ci >= plan.width || cj >= plan.height) {
                 continue;
             }
-            n = layer_near(ci, cj, (int)y, 600);
+            n = layer_near(ci, cj, (int)y, SEEN_HEIGHT);
             if (n >= 0 && (seen[(size_t)cj * plan.width + ci] & (1u << n))) {
                 return 1;
             }
