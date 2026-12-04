@@ -846,6 +846,8 @@ static void describe_carried(PortStatsMenu *m, int item) {
     case 5: /* MapObject_UseItem, on the object in front of the player */
         switch (item) {
         case 102: /* Icon of Fire */
+        case 103: /* Icon of Water: use_mode 1, but its altar's item script takes it (AddItem -1) */
+        case 149: /* Idol of Sorrow: the same */
             item_line(m, "Quest item");
             break;
         case 104: /* Release Rock (the pedestal keeps it) */
@@ -856,8 +858,11 @@ static void describe_carried(PortStatsMenu *m, int item) {
         case 107: /* Binding Crown */
             item_line(m, "Used but retrievable key");
             break;
+        case 130: /* Black Eye: use_mode 1, but the item script takes one each use, several in turn */
+            item_line(m, "Consumed key (several needed)");
+            break;
         default:
-            item_line(m, d->use_mode == 0 ? "Use it facing what it is for (used up)" : "Use it facing what it is for");
+            item_line(m, d->use_mode == 0 ? "Key item (consumed)" : "Key item");
             break;
         }
         return;
