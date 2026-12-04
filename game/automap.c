@@ -1845,6 +1845,27 @@ static int door_use_opens(const AutomapScriptWorld *w, int i, const MapObjectUnk
            Automap_ScriptSignalsOn(w, src->use_script, i);
 }
 
+/* An examinable (kind 11: it only shows a message or a sign) that is a grave or remains all the same: param/obj.prm
+   has the same model or the same name for a holder of bones (kind 3: bones and graves, MapObject_UpdateItemHolder).
+   Map 097's graveyard has both kinds of the same "Gravestone"; they are drawn alike, as remains, so that the mark
+   says what it is and not whether it holds something */
+static int remains_like(const MapObjectUnk04 *def) {
+    int name = (s16)(def->definition_flags & 0xFFFF), k;
+
+    if (def->kind != 11) {
+        return 0;
+    }
+    for (k = 0; k < (int)(0x14000 / 0x80); k++) {
+        const MapObjectUnk04 *d = (const MapObjectUnk04 *)&map_object_defs[k * 0x80];
+
+        if (d->kind == 3 && ((def->model_index != 0xFFFF && d->model_index == def->model_index) ||
+                             (name > 0 && (s16)(d->definition_flags & 0xFFFF) == name))) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* the marker of map object i: its definition and placement, its state (MapObject.state_flags), where it is, and
    its door's leaf when it is a door whose leaf is known (x0, z0, x1, z1) */
 static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, const MapObjectUnk08 *src, u32 state,
@@ -1881,7 +1902,7 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
     case 3: mark = PORT_AUTOMAP_MARK_REMAINS; break;
     case 4: mark = PORT_AUTOMAP_MARK_CHEST; break;
     case 7: case 8: case 30: mark = PORT_AUTOMAP_MARK_SWITCH; break;
-    case 11: mark = PORT_AUTOMAP_MARK_EXAMINE; break;
+    case 11: mark = remains_like(def) ? PORT_AUTOMAP_MARK_REMAINS : PORT_AUTOMAP_MARK_EXAMINE; break;
     case 12: mark = PORT_AUTOMAP_MARK_PASSAGE; break;
     case 13: case 19: mark = PORT_AUTOMAP_MARK_PEDESTAL; break;
     case 14: mark = PORT_AUTOMAP_MARK_LIFT; break;
@@ -1957,9 +1978,9 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
         /* The item it holds comes out when the player uses it (bones and graves, MapObject_UpdateItemHolder,
            when no use script takes the press; a container only shows its name) or breaks it (definition flag
            0x800, MapObject_UpdateBreakingItemHolder: the containers; no bones or grave can be broken). */
-        put_out = (mark == PORT_AUTOMAP_MARK_REMAINS && src->use_script == 0) || (*(const u32 *)def & 0x800)
+        put_out = kind != 11 && ((mark == PORT_AUTOMAP_MARK_REMAINS && src->use_script == 0) || (*(const u32 *)def & 0x800))
                       ? item_put_out(t, src->kind_param_0)
-                      : 0;
+                      : 0; /* (an examinable's parameter is a message: it holds nothing) */
         /* drawn as done (faded) once the player has taken what it held, or, with the items cheat, when it holds
            nothing to take: without the cheat a full one and an empty one look the same, as the game shows them */
         if (!contents(m, t, src, name, put_out != 0 ? src->kind_param_0 : 0, put_out, 0, emptied, 1) &&
