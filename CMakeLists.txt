@@ -202,6 +202,9 @@ add_library(kf4_port STATIC
     port/platform/mouse_lead.c
     port/platform/screen_vblank.c
     port/platform/disc.c
+    port/platform/disc_release.c
+    port/platform/disc_fixes.c
+    port/platform/own_text.cpp port/platform/own_glyphs.cpp port/platform/own_text_played.cpp
     port/platform/mods.c
     port/platform/mod_api.c
     port/platform/mod_hooks.c
@@ -264,6 +267,7 @@ target_include_directories(kf4_port PRIVATE third_party/cjson)
 include(cmake/libchdr.cmake) # CHD disc images (port/platform/disc_image.c)
 kf4_add_libchdr(${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(kf4_port PRIVATE kf4_chdr)
+set_target_properties(kf4_port PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON) # (Apple clang defaults to an older standard)
 # mod packages (.hlmod) and the mods folder's waiting changes (port/include/port/mods_install.h): C++17, the launcher
 # may build it too
 enable_language(CXX)
@@ -563,7 +567,7 @@ if(KF4_USE_PARALLEL_GS AND EXISTS ${CMAKE_SOURCE_DIR}/third_party/parallel-gs/Gr
         include(cmake/rmlui.cmake)
         set(KF4_UI_RES ${CMAKE_SOURCE_DIR}/port/ui/res)
         file(GLOB_RECURSE KF4_UI_FILES CONFIGURE_DEPENDS RELATIVE ${KF4_UI_RES}
-             ${KF4_UI_RES}/*.rml ${KF4_UI_RES}/*.rcss ${KF4_UI_RES}/*.ttf ${KF4_UI_RES}/*.alpha)
+             ${KF4_UI_RES}/*.rml ${KF4_UI_RES}/*.rcss ${KF4_UI_RES}/*.ttf ${KF4_UI_RES}/*.alpha ${KF4_UI_RES}/*.rgba)
         list(SORT KF4_UI_FILES)
         list(TRANSFORM KF4_UI_FILES PREPEND ${KF4_UI_RES}/ OUTPUT_VARIABLE KF4_UI_FILE_PATHS)
         add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/ui_assets.cpp
@@ -571,7 +575,7 @@ if(KF4_USE_PARALLEL_GS AND EXISTS ${CMAKE_SOURCE_DIR}/third_party/parallel-gs/Gr
                     -DOUT=${CMAKE_BINARY_DIR}/ui_assets.cpp -P ${CMAKE_SOURCE_DIR}/cmake/ui_assets.cmake
             DEPENDS ${KF4_UI_FILE_PATHS} ${CMAKE_SOURCE_DIR}/cmake/ui_assets.cmake
             COMMENT "The player menu's files" VERBATIM)
-        add_library(kf4_player_ui STATIC port/ui/player_ui.cpp port/ui/menu_model.cpp port/ui/settings_rows.cpp port/ui/mods_rows.cpp
+        add_library(kf4_player_ui STATIC port/ui/player_ui.cpp port/ui/menu_model.cpp port/ui/settings_rows.cpp port/ui/mods_rows.cpp port/ui/disc_choice.cpp port/platform/disc_check.cpp port/platform/disc_list.cpp
                     port/ui/setting_row.cpp port/ui/rows_rml.cpp port/ui/setup_pages.cpp port/ui/setup_model.cpp
                     port/ui/setup_view.cpp port/ui/ui_render.cpp port/ui/ui_ties.cpp port/ui/game_menu_art.cpp
                     port/ui/pad_glyphs.cpp port/ui/key_glyphs.cpp port/ui/emulator_saves.cpp
@@ -771,6 +775,10 @@ target_sources(game_data PRIVATE game/hands.c game/hands_cross.c game/hands_put.
 # the Recollection page scrolling a long text (game/recollection_scroll.c; ui.patch)
 target_sources(game_data PRIVATE game/recollection_scroll.c)
 target_sources(game_data PRIVATE game/menu_sounds.c)
+# Smith Job Timers: the smith's Receive list with the time left (game/smith_jobs.c; ui.patch)
+target_sources(game_data PRIVATE game/smith_jobs.c)
+# the font layout of the disc's release (game/release_text.h; ui.patch)
+target_sources(game_data PRIVATE game/release_text.c)
 # the mods' plugins (port/include/port/mod_api.h, modding/include/holyland_mod.h): the game's side of their events
 target_sources(game_data PRIVATE game/mod_events.c)
 target_sources(game_data PRIVATE game/arachnophobia.c game/arachnophobia_picture.c game/arachnophobia_billboard.c) # Arachnophobia mode (game/arachnophobia.h)
@@ -986,6 +994,44 @@ if(KF4_TESTS)
     add_test(NAME file_replace COMMAND file_replace_test ${CMAKE_CURRENT_BINARY_DIR})
 endif()
 
+# The releases' table and the data fixes (port/platform/disc_release.c, disc_fixes.c; docs/port/DISCS.md)
+add_executable(disc_release_test tests/disc_release_test.c port/platform/disc_release.c port/platform/disc_fixes.c)
+target_include_directories(disc_release_test PRIVATE port/include)
+if(NOT WIN32)
+    target_compile_options(disc_release_test PRIVATE -Wall -Wextra -Wshadow)
+endif()
+if(KF4_TESTS)
+    add_test(NAME disc_release COMMAND disc_release_test)
+endif()
+
+# Holyland's own words in each language and the game font's codes (port/platform/own_text.cpp, own_glyphs.cpp), and
+# every word in the code translated in every language (tools/own_text.py check)
+add_executable(own_text_test tests/own_text_test.cpp port/platform/own_text.cpp port/platform/own_glyphs.cpp)
+target_include_directories(own_text_test PRIVATE port/include)
+set_target_properties(own_text_test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+if(NOT WIN32)
+    target_compile_options(own_text_test PRIVATE -Wall -Wextra -Wshadow)
+endif()
+if(KF4_TESTS)
+    add_test(NAME own_text COMMAND own_text_test)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND AND EXISTS ${CMAKE_SOURCE_DIR}/launcher) # (a release's source has no launcher/)
+        add_test(NAME own_text_complete COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/own_text.py check)
+    endif()
+endif()
+
+# The discs the player added, in launcher.json (port/platform/disc_list.cpp, port/include/port/disc_list.hpp)
+add_executable(disc_list_test tests/disc_list_test.cpp port/platform/disc_list.cpp port/platform/disc_release.c
+               port/platform/file_replace.c third_party/cjson/cJSON.c)
+target_include_directories(disc_list_test PRIVATE port/include third_party/cjson)
+set_target_properties(disc_list_test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+if(NOT WIN32)
+    target_compile_options(disc_list_test PRIVATE -Wall -Wextra -Wshadow)
+endif()
+if(KF4_TESTS)
+    add_test(NAME disc_list COMMAND disc_list_test)
+endif()
+
 # The screen shaders' grid and names (port/platform/screen_shader.c, port/include/port/screen_shader.h)
 add_executable(screen_shader_test tests/screen_shader_test.c port/platform/screen_shader.c)
 target_include_directories(screen_shader_test PRIVATE port/include)
@@ -1042,7 +1088,7 @@ endif()
 
 # Mods (port/platform/mods.c): the text code, the rebuilt message table and name records, and a small extracted
 # disc whose KF4.DAT members a mods folder replaces, read back as the game reads them (with port/platform/disc.c)
-add_executable(mods_test tests/mods_test.c port/platform/mods.c port/platform/disc.c port/platform/disc_image.c
+add_executable(mods_test tests/mods_test.c port/platform/mods.c port/platform/disc.c port/platform/disc_release.c port/platform/disc_image.c
                port/platform/iso9660.c port/platform/signs.c third_party/cjson/cJSON.c)
 target_include_directories(mods_test PRIVATE port/include third_party/cjson)
 target_link_libraries(mods_test PRIVATE kf4_mods_install kf4_chdr Threads::Threads)
@@ -1450,6 +1496,21 @@ if(KF4_TESTS)
     add_test(NAME flash_ring COMMAND flash_ring_test)
 endif()
 
+# The pictures' thread's copy of ImGui's draw lists (port/platform/kept_overlay.hpp): never one naming textures ImGui
+# has destroyed since
+if(TARGET imgui)
+    add_executable(kept_overlay_test tests/kept_overlay_test.cpp)
+    target_include_directories(kept_overlay_test PRIVATE port/platform)
+    target_link_libraries(kept_overlay_test PRIVATE imgui)
+    set_target_properties(kept_overlay_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    if(NOT MSVC)
+        target_compile_options(kept_overlay_test PRIVATE -Wall -Wextra -Wshadow)
+    endif()
+    if(KF4_TESTS)
+        add_test(NAME kept_overlay COMMAND kept_overlay_test)
+    endif()
+endif()
+
 # The GIF front end (port/gs/shared/pcr_gif.cpp; the PC and scene renderers'): GIF packets into events, no VRAM, no drawing
 add_library(kf4_pc_gif STATIC port/gs/shared/pcr_gif.cpp port/gs/shared/known_uploads.cpp)
 target_include_directories(kf4_pc_gif PUBLIC port/gs/pc port/gs/shared PRIVATE port/include)
@@ -1539,11 +1600,20 @@ target_include_directories(kf4_gsn_vram PUBLIC port/gs/shared)
 add_library(kf4_key_pictures STATIC port/gs/shared/key_pictures.cpp port/gs/shared/key_letters.cpp)
 target_include_directories(kf4_key_pictures PUBLIC port/gs/shared)
 set_target_properties(kf4_key_pictures PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+# the Japanese disc's letters drawn again (port/gs/shared/full_letters.h, made by tools/make_full_letters.py), carried
+# in the game
+add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/full_letters_blob.cpp
+    COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_SOURCE_DIR}/port/gs/shared/full_letters.zst
+            -DOUT=${CMAKE_BINARY_DIR}/full_letters_blob.cpp -DNAME=full_letters_zst
+            -P ${CMAKE_SOURCE_DIR}/cmake/binary_array.cmake
+    DEPENDS ${CMAKE_SOURCE_DIR}/port/gs/shared/full_letters.zst ${CMAKE_SOURCE_DIR}/cmake/binary_array.cmake
+    COMMENT "The Japanese letters" VERBATIM)
 add_library(kf4_pc_textures STATIC port/gs/shared/pcr_textures.cpp port/gs/shared/finer_pictures.cpp
-            port/gs/shared/font_sheet.cpp port/gs/shared/text_pictures.cpp port/gs/shared/button_pictures.cpp
-            port/gs/shared/mip_chain.cpp)
+            port/gs/shared/font_sheet.cpp port/gs/shared/full_letters.cpp ${CMAKE_BINARY_DIR}/full_letters_blob.cpp
+            port/gs/shared/text_pictures.cpp port/gs/shared/button_pictures.cpp port/gs/shared/mip_chain.cpp)
 target_include_directories(kf4_pc_textures PUBLIC port/gs/shared)
-target_link_libraries(kf4_pc_textures PUBLIC kf4_gsn_vram kf4_key_pictures)
+target_include_directories(kf4_pc_textures PRIVATE third_party/libchdr/deps/zstd-1.5.7)
+target_link_libraries(kf4_pc_textures PUBLIC kf4_gsn_vram kf4_key_pictures PRIVATE kf4_chdr)
 set_target_properties(kf4_pc_textures PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 # against the same uploads written into a 4 MB VRAM with gsn_vram.c in order
 add_executable(pcr_textures_test tests/pcr_textures_test.cpp)

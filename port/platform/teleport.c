@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "port/own_text.h"
 #include "port/platform.h"
 #include "port/quicksave.h"
 #include "port/teleport.h"
@@ -24,70 +25,70 @@ static const struct {
     int map;
     const char *name;
 } map_names[] = {
-    {0, "Village Ruins"},
-    {2, "Miner's Cemetery"},
-    {4, "East Valley"},
-    {5, "Catacombs (Giant Spider's Lair)"},
-    {6, "The King's Throne, Upper"},
-    {7, "The King's Throne, Lower"},
-    {8, "Upper Mines"},
-    {9, "Lower Mines"},
-    {11, "The Armory"},
-    {12, "The Ancient City Exterior"},
-    {13, "The Holy Forest"},
-    {14, "The Heart of the Forest"},
-    {15, "The Ancient City, Level 3, West"},
-    {16, "South Cliffs"},
-    {17, "The Forge"},
-    {18, "The Forge"},
-    {19, "The Forge"},
-    {20, "The Earth Folks' Village"},
-    {21, "The Ocean Fortress"},
-    {22, "The Queen's Palace"},
-    {23, "The Widda Queen's Lair"},
-    {24, "The Cavern of Lava"},
-    {25, "The Fire Lord's Domain"},
-    {26, "Cliff Passage"},
-    {27, "Ocean Shore"},
-    {28, "Seabed Cave"},
-    {29, "The Underground Canal"},
-    {30, "The Passage of Light"},
-    {31, "North Cliffs"},
-    {32, "The Egg Mines"},
-    {33, "The Mansion of Howling Winds, Exterior"},
-    {34, "The Mansion of Howling Winds, Interior"},
-    {35, "The Guardian's Room"},
-    {36, "The Underground Jail"},
-    {37, "The Old Battlefield"},
-    {38, "The Dark Sanctuary"},
-    {39, "The Dark Reality, Entrance"},
-    {40, "The Dark Reality, Conclusion"},
-    {41, "The King's Throne, Alcoves"},
-    {42, "The Sanctuary of Light"},
-    {43, "The Queen's Palace, Catacombs"},
-    {44, "The Snake Dens"},
-    {95, "Upper and Lower Underground Graveyard"},
-    {96, "The Shop"},
-    {97, "Icon of Healing"},
-    {98, "Palace of Oath Interior"},
-    {99, "Palace of Oath Exterior"},
-    {100, "The Ancient City, Level 3, Central Tower"},
-    {101, "The Ancient City, Level 3, North"},
-    {102, "The Ancient City, Level 3, East"},
-    {103, "The Ancient City, Level 3, East Catacombs"},
-    {104, "The Ancient City, Level 3, South, Craftsman's Room"},
-    {105, "The Ancient City, Level 3, South"},
-    {106, "The Ancient City, Level 3, South, Widda Areas"},
-    {107, "The Ancient City, Level 2, Central Tower"},
-    {108, "The Ancient City, Level 2, South"},
-    {109, "The Ancient City, Level 2, West"},
-    {110, "The Ancient City, Level 2, West, Sorcerer's Area"},
-    {111, "The Ancient City, Level 2, North"},
-    {112, "The Ancient City, Level 1, Central Tower"},
-    {113, "The Ancient City, Level 1, West"},
-    {114, "The Ruins of the Dark Folk"},
-    {115, "The Ancient City, Level 1 and 2, East"},
-    {116, "The Treasury"},
+    {0, OWN_WORD("Village Ruins")},
+    {2, OWN_WORD("Miner's Cemetery")},
+    {4, OWN_WORD("East Valley")},
+    {5, OWN_WORD("Catacombs (Giant Spider's Lair)")},
+    {6, OWN_WORD("The King's Throne, Upper")},
+    {7, OWN_WORD("The King's Throne, Lower")},
+    {8, OWN_WORD("Upper Mines")},
+    {9, OWN_WORD("Lower Mines")},
+    {11, OWN_WORD("The Armory")},
+    {12, OWN_WORD("The Ancient City Exterior")},
+    {13, OWN_WORD("The Holy Forest")},
+    {14, OWN_WORD("The Heart of the Forest")},
+    {15, OWN_WORD("The Ancient City, Level 3, West")},
+    {16, OWN_WORD("South Cliffs")},
+    {17, OWN_WORD("The Forge")},
+    {18, OWN_WORD("The Forge")},
+    {19, OWN_WORD("The Forge")},
+    {20, OWN_WORD("The Earth Folks' Village")},
+    {21, OWN_WORD("The Ocean Fortress")},
+    {22, OWN_WORD("The Queen's Palace")},
+    {23, OWN_WORD("The Widda Queen's Lair")},
+    {24, OWN_WORD("The Cavern of Lava")},
+    {25, OWN_WORD("The Fire Lord's Domain")},
+    {26, OWN_WORD("Cliff Passage")},
+    {27, OWN_WORD("Ocean Shore")},
+    {28, OWN_WORD("Seabed Cave")},
+    {29, OWN_WORD("The Underground Canal")},
+    {30, OWN_WORD("The Passage of Light")},
+    {31, OWN_WORD("North Cliffs")},
+    {32, OWN_WORD("The Egg Mines")},
+    {33, OWN_WORD("The Mansion of Howling Winds, Exterior")},
+    {34, OWN_WORD("The Mansion of Howling Winds, Interior")},
+    {35, OWN_WORD("The Guardian's Room")},
+    {36, OWN_WORD("The Underground Jail")},
+    {37, OWN_WORD("The Old Battlefield")},
+    {38, OWN_WORD("The Dark Sanctuary")},
+    {39, OWN_WORD("The Dark Reality, Entrance")},
+    {40, OWN_WORD("The Dark Reality, Conclusion")},
+    {41, OWN_WORD("The King's Throne, Alcoves")},
+    {42, OWN_WORD("The Sanctuary of Light")},
+    {43, OWN_WORD("The Queen's Palace, Catacombs")},
+    {44, OWN_WORD("The Snake Dens")},
+    {95, OWN_WORD("Upper and Lower Underground Graveyard")},
+    {96, OWN_WORD("The Shop")},
+    {97, OWN_WORD("Icon of Healing")},
+    {98, OWN_WORD("Palace of Oath Interior")},
+    {99, OWN_WORD("Palace of Oath Exterior")},
+    {100, OWN_WORD("The Ancient City, Level 3, Central Tower")},
+    {101, OWN_WORD("The Ancient City, Level 3, North")},
+    {102, OWN_WORD("The Ancient City, Level 3, East")},
+    {103, OWN_WORD("The Ancient City, Level 3, East Catacombs")},
+    {104, OWN_WORD("The Ancient City, Level 3, South, Craftsman's Room")},
+    {105, OWN_WORD("The Ancient City, Level 3, South")},
+    {106, OWN_WORD("The Ancient City, Level 3, South, Widda Areas")},
+    {107, OWN_WORD("The Ancient City, Level 2, Central Tower")},
+    {108, OWN_WORD("The Ancient City, Level 2, South")},
+    {109, OWN_WORD("The Ancient City, Level 2, West")},
+    {110, OWN_WORD("The Ancient City, Level 2, West, Sorcerer's Area")},
+    {111, OWN_WORD("The Ancient City, Level 2, North")},
+    {112, OWN_WORD("The Ancient City, Level 1, Central Tower")},
+    {113, OWN_WORD("The Ancient City, Level 1, West")},
+    {114, OWN_WORD("The Ruins of the Dark Folk")},
+    {115, OWN_WORD("The Ancient City, Level 1 and 2, East")},
+    {116, OWN_WORD("The Treasury")},
 };
 
 typedef struct {
@@ -432,7 +433,7 @@ static void read_places(MapEntry *m) {
     m->places[0].position[1] = lef(data + 0x64);
     m->places[0].position[2] = lef(data + 0x68);
     m->places[0].heading = lef(data + 0x6C);
-    snprintf(m->places[0].label, sizeof(m->places[0].label), "start");
+    snprintf(m->places[0].label, sizeof(m->places[0].label), "%s", port_own_text(OWN_WORD("start")));
     m->place_count = 1;
 
     records = le16(data + 0x3C);
@@ -459,7 +460,7 @@ static void read_places(MapEntry *m) {
             }
         }
         if (found) {
-            snprintf(label, sizeof(label), "item %u", (unsigned)i);
+            snprintf(label, sizeof(label), port_own_text(OWN_WORD("item %u")), (unsigned)i);
             take(m, &hazards, x, best, z, label);
         }
     }
@@ -481,7 +482,7 @@ static void read_places(MapEntry *m) {
             if (area(tri) < 200.0 * 200.0) {
                 break;
             }
-            snprintf(label, sizeof(label), "floor %d", tri->record);
+            snprintf(label, sizeof(label), port_own_text(OWN_WORD("floor %d")), tri->record);
             take(m, &hazards, (tri->p[0][0] + tri->p[1][0] + tri->p[2][0]) / 3,
                  (tri->p[0][1] + tri->p[1][1] + tri->p[2][1]) / 3, (tri->p[0][2] + tri->p[1][2] + tri->p[2][2]) / 3,
                  label);

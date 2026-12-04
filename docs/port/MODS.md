@@ -128,7 +128,9 @@ is not in the archive is reported and left out.
 - `items`: the names in `param/item_nam.prm`, by item number (at most 22 characters).
 - `spells`: the names in `param/magic.prm`, by record number (at most 23 characters).
 
-Text is UTF-8 and drawn with the US font: printable ASCII. `\n` starts a new line; the game breaks lines only
+Text is UTF-8 and drawn with the US font: printable ASCII. It applies only when the disc plays English (the
+North American disc, or the European one in English: docs/port/DISCS.md); in another language the disc's font has
+other letters at those codes, so `text.json` is left out and the log says so. `files/` apply on any disc. `\n` starts a new line; the game breaks lines only
 there (the menus word-wrap item and spell descriptions themselves), so a mod wraps its own text. `{num3}` is the
 game's number argument (a 3-digit amount, as in "{num3} gold obtained"); `{numN}`, `{nN}` and `{cN}` are the
 other codes of `Message_Format`. Typographic quotes, dashes and the ellipsis become their ASCII look-alikes;

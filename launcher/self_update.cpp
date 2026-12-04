@@ -1,6 +1,8 @@
 // Updating Holyland in place (self_update.h)
 #include "self_update.h"
 
+#include "port/own_text.h" // OWN_WORD
+
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -106,7 +108,7 @@ fs::path update_from_delta(const Platform &platform, const Installation &install
     char expected[65];
     if (!delta || !update_sums_lookup(sums.c_str(), delta->name.c_str(), expected))
         return {}; // none from this version: too old, or a release made before deltas
-    progress.stage("Downloading " + delta->name);
+    progress.stage(OWN_WORD("Downloading the update"));
     std::string why = platform.http_download(delta->url, to, kUpdateMaxBytes, user_agent,
                                              [&progress](std::uint64_t done, std::uint64_t total) {
                                                  return progress.bytes(done, total);
@@ -118,7 +120,7 @@ fs::path update_from_delta(const Platform &platform, const Installation &install
         std::fprintf(stderr, "[update] the delta did not download (%s); the whole file instead\n", why.c_str());
         return {};
     }
-    progress.stage("Making the update from " + delta->name);
+    progress.stage(OWN_WORD("Making the update"));
     Installation::Made made = installation.made_from_delta(to, whole_sha256);
     remove_quietly(to);
     if (made.update.empty())
@@ -135,50 +137,53 @@ Installation::Made fetch_checked_update(const Platform &platform, const Installa
                                         std::string_view installed_version, std::string_view user_agent,
                                         UpdateProgress &progress) {
     auto failed = [](std::string why) { return Installation::Made{{}, std::move(why)}; };
-    progress.stage("Asking GitHub about " + std::string(tag));
+    progress.stage(OWN_WORD("Asking GitHub about the release"));
     auto release = platform.http_get(source.release_url, user_agent, kAnswerTimeoutMs);
     if (!release)
-        return failed("GitHub could not be reached (no network?).");
+        return failed(OWN_WORD("GitHub could not be reached (no network?)."));
     std::string suffix(installation.asset_suffix());
     auto asset = pick(*release, tag, suffix.c_str(), source);
     auto sums_asset = pick(*release, tag, UPDATE_SUMS_ASSET, source);
     auto signature_asset = pick(*release, tag, UPDATE_SIGNATURE_ASSET, source);
     if (!asset)
-        return failed("The release " + std::string(tag) + " has no file for this computer (" + suffix + ").");
+        return failed(std::string(OWN_WORD("The release has no file for this computer.")) + "\n" + std::string(tag) +
+                      " (" + suffix + ")");
     if (!sums_asset || !signature_asset)
-        return failed("The release " + std::string(tag) + " is not signed, so it cannot be installed from here.");
+        return failed(std::string(OWN_WORD("The release is not signed, so it cannot be installed from here.")) + "\n" +
+                      std::string(tag));
 
-    progress.stage("Checking the release's signature");
+    progress.stage(OWN_WORD("Checking the release's signature"));
     fs::path to = installation.download_path();
     fs::path small = to;
     small += ".sums";
     auto sums = fetch_small(platform, sums_asset->url, small, user_agent);
     auto signature = fetch_small(platform, signature_asset->url, small, user_agent);
     if (!sums || !signature)
-        return failed("The release's list of checksums could not be downloaded.");
+        return failed(OWN_WORD("The release's list of checksums could not be downloaded."));
     if (!signed_by(source.key, *sums, *signature))
-        return failed("The release's signature is not good: it was not made by Holyland's release key. Nothing was changed.");
+        return failed(OWN_WORD("The release's signature is not good: it was not made by Holyland's release key. "
+                               "Nothing was changed."));
     char expected[65];
     if (!update_sums_lookup(sums->c_str(), asset->name.c_str(), expected))
-        return failed("The release's checksums do not list " + asset->name + ".");
+        return failed(std::string(OWN_WORD("The release's checksums do not list its file.")) + "\n" + asset->name);
 
     fs::path from_delta = update_from_delta(platform, installation, source, *release, tag, installed_version, *asset,
                                             *sums, expected, user_agent, progress);
     if (!from_delta.empty())
         return {from_delta, {}};
 
-    progress.stage("Downloading " + asset->name);
+    progress.stage(OWN_WORD("Downloading the update"));
     std::string why = platform.http_download(asset->url, to, kUpdateMaxBytes, user_agent,
                                              [&progress](std::uint64_t done, std::uint64_t total) {
                                                  return progress.bytes(done, total);
                                              });
     if (!why.empty())
-        return failed("The download stopped: " + why);
+        return failed(std::string(OWN_WORD("The download stopped.")) + "\n" + why);
 
-    progress.stage("Checking the download");
+    progress.stage(OWN_WORD("Checking the download"));
     if (file_sha256(to) != expected) {
         remove_quietly(to);
-        return failed("The download is not the release's file (its checksum differs). Nothing was changed.");
+        return failed(OWN_WORD("The download is not the release's file (its checksum differs). Nothing was changed."));
     }
     return {to, {}};
 }
@@ -211,7 +216,7 @@ UpdateRun::View UpdateRun::view() const {
 
 std::string UpdateRun::install(const std::vector<std::string> &args) {
     if (view().state != State::ready)
-        return "The update is not ready.";
+        return OWN_WORD("The update is not ready.");
     if (thread_.joinable())
         thread_.join();
     std::string why = installation_.replace_and_start(update_, args);

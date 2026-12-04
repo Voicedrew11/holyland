@@ -33,7 +33,17 @@ int failures = 0;
     } while (0)
 
 constexpr uint32_t k = button_picture_scale;
-constexpr size_t sheet = 0; // (the table's sheet of buttons, 128 x 64)
+// The table's picture of that name for the USA disc (the table has every disc's: tools/make_button_pictures.py)
+size_t us_picture(std::string_view name) {
+    for (size_t i = 0; i < std::size(data::pictures); i++) {
+        if (name == data::pictures[i].name && std::string_view(data::pictures[i].discs).find(" SLUS-20318 en ") !=
+                                                   std::string_view::npos) {
+            return i;
+        }
+    }
+    return 0;
+}
+const size_t sheet = us_picture("sheet"); // (the sheet of buttons, 128 x 64)
 constexpr uint32_t width = 128, height = 64;
 constexpr uint32_t body_grey = 60, opaque = 0x80;
 
@@ -146,7 +156,7 @@ void test_unlisted_cells_enlarged() {
 
 // The hints' sheet is not quite clear round its buttons: its faint background stays round a redrawn one
 void test_faint_background_kept() {
-    constexpr size_t hints = 1;
+    const size_t hints = us_picture("hints");
     const data::Picture &p = data::pictures[hints];
     CHECK(p.button_count > 0);
     if (p.button_count == 0) {
@@ -187,7 +197,7 @@ void test_others_left_alone() {
     std::vector<uint32_t> fine(size_t(width) * k * height * k, 0);
     CHECK(!draw_buttons(texture, flat_sheet(), fine, looks_of(ButtonStyle::playstation)));
     CHECK(std::all_of(fine.begin(), fine.end(), [](uint32_t v) { return v == 0; }));
-    FinerAsked asked{true, looks_of(ButtonStyle::xbox)};
+    FinerAsked asked{true, looks_of(ButtonStyle::xbox), "SLUS-20318 en"};
     std::vector<uint32_t> clut(256);
     CHECK(finer_picture(texture, flat_sheet(), std::span<const uint32_t, 256>(clut.data(), 256), asked).colours.empty());
     // (nothing asked: no picture may be finer)
@@ -299,9 +309,11 @@ void test_hint_drawn_round() {
     const std::array<float, face_button_count> ones = {1, 1, 1, 1};
     std::array<HintPart, hint_part_count> parts{};
     const HintSprite confirm = {28704, 30752, 34144, 34400, 191, 320.5f, 128, 160};
-    CHECK(hint_parts(confirm, ones, parts) == 0); // (its cross within 2% of round: drawn as it is)
+    CHECK(hint_parts(confirm, ones, "SLUS-20318 en", parts) == 0); // (its cross within 2% of round: drawn as it is)
     const HintSprite keys = {32800, 34848, 34144, 34400, 323, 445.5f, 95, 129};
-    CHECK(hint_parts(keys, ones, parts) == hint_part_count);
+    CHECK(hint_parts(keys, ones, "SLES-50920 de", parts) == hint_part_count); // (the German sheet: the same cells)
+    CHECK(hint_parts(keys, ones, "SLUS-99999 en", parts) == 0);              // (a sheet not in the table: as it is)
+    CHECK(hint_parts(keys, ones, "SLUS-20318 en", parts) == hint_part_count);
     const float round_width = float(data::cell) * 2 * 256 / 34; // (screen x for the cell, round)
     CHECK(std::abs(parts[1].x1 - parts[1].x0 - round_width) < 0.01f);
     CHECK(parts[1].u0 == 323 && parts[1].u1 == 323 + float(data::cell)); // (the square's own cell, not a key's)

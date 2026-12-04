@@ -68,6 +68,7 @@ enum {
     PORT_AUTOMAP_HURT,   /* effect 5 and others: 1 HP a frame and wears what is worn (acid) */
     PORT_AUTOMAP_DEATH,  /* effect 0: falling onto it kills (the void under the map, deep water) */
 };
+#define PORT_AUTOMAP_SOLIDS 4 /* the wall spans a cell with no floor keeps (PortAutomapPlan.solid_top) */
 #define PORT_AUTOMAP_WALL 1   /* layer flag: a wall rises from this floor here */
 #define PORT_AUTOMAP_WALKED 2 /* layer flag: the player has stood here */
 #define PORT_AUTOMAP_FAR 4    /* layer flag: a DEATH layer far from any floor: not drawn */
@@ -83,7 +84,9 @@ typedef struct {
     float x0, z0;       /* the corner of cell (0, 0): cell (i, j) covers x0 + i * CELL ... */
     int width, height;  /* cells */
     const PortAutomapLayer *layers; /* width * height * PORT_AUTOMAP_LAYERS, the layers of each cell from the highest */
-    const int16_t *solid_top, *solid_bottom; /* cells with no floor: the wall there, top and bottom y (NO_Y: none) */
+    /* cells with no floor: the walls there, up to PORT_AUTOMAP_SOLIDS spans of each cell, top and bottom y
+       (cell * PORT_AUTOMAP_SOLIDS + k; NO_Y: no more) */
+    const int16_t *solid_top, *solid_bottom;
     const uint8_t *seen;                     /* width * height: a bit per layer seen */
     unsigned version;   /* changes whenever any of it does */
 } PortAutomapPlan;
@@ -105,12 +108,13 @@ enum {
     PORT_AUTOMAP_MARK_PERSON,
     PORT_AUTOMAP_MARK_ENEMY,
     PORT_AUTOMAP_MARK_TRAP,      /* shooters and pitfalls */
-    PORT_AUTOMAP_MARK_SECRET,    /* walls that fade away */
+    PORT_AUTOMAP_MARK_SECRET,    /* walls that fade away, hidden doors not opened yet */
     PORT_AUTOMAP_MARK_SWITCH,
     PORT_AUTOMAP_MARK_PEDESTAL,  /* pedestals and guide stone markers */
     PORT_AUTOMAP_MARK_PASSAGE,   /* symbols of passage (where the wands take you) */
     PORT_AUTOMAP_MARK_LADDER,
     PORT_AUTOMAP_MARK_LIFT,      /* sinking platforms */
+    PORT_AUTOMAP_MARK_HIDDEN_DOOR, /* a hidden door the player has opened: drawn as a door, in its own colour */
     PORT_AUTOMAP_MARK_KINDS
 };
 #define PORT_AUTOMAP_MARK_DONE 1   /* opened, emptied, pressed */
@@ -122,6 +126,8 @@ enum {
                                        browsed map an enemy's place: drawn faint */
 #define PORT_AUTOMAP_MARK_GIVEN 64  /* an item out of sight that the story hands over (a script's pickup): drawn faint */
 #define PORT_AUTOMAP_MARK_BROWSE 128 /* a way into a map the full map can show (port_automap_browse): clicked, it does */
+#define PORT_AUTOMAP_MARK_WALL 512  /* a hidden door not found yet whose doorway the fog shows: drawn as the wall it
+                                       looks like, not pointable */
 #define PORT_AUTOMAP_MARK_MAYBE 256 /* on a browsed map: there only by a chance roll as the player walks in: drawn faint */
 
 typedef struct {

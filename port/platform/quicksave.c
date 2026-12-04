@@ -52,6 +52,7 @@
 #include "port/quick_info.h"
 #include "port/mod_api.h"
 #include "port/quicksave.h"
+#include "port/own_text.h"
 #include "port/savestate.h"
 #include "port/settings.h"
 
@@ -80,7 +81,7 @@ typedef struct {
 } Request;
 
 static Request request;
-static char message[512] = "no quick save taken or loaded yet";
+static char message[512] = "";
 static PortQuickInfo expected; /* what the last load should give */
 
 typedef struct {
@@ -102,7 +103,7 @@ static void set_message(const char *fmt, ...) {
     uint32_t mode = port_host_float_begin(); /* (printf rounds as MXCSR says) */
 
     va_start(args, fmt);
-    vsnprintf(text, sizeof(text), fmt, args);
+    vsnprintf(text, sizeof(text), port_own_text(fmt), args); /* (shown: in the language played) */
     va_end(args);
     port_host_float_end(mode);
     if (strcmp(text, message) != 0) {
@@ -112,7 +113,7 @@ static void set_message(const char *fmt, ...) {
 }
 
 const char *port_quick_message(void) {
-    return message;
+    return message[0] != 0 ? message : port_own_text(OWN_WORD("no quick save taken or loaded yet"));
 }
 
 int port_quick_slot(void) {
@@ -160,11 +161,11 @@ static void target_path(char *out, size_t size, const Request *r, int create) {
 
 static void request_name(char *out, size_t size, const Request *r) {
     if (r->kind == PORT_QUICK_TELEPORT) {
-        snprintf(out, size, "to map %03d (%s)", r->map, r->label);
+        snprintf(out, size, port_own_text(OWN_WORD("to map %03d (%s)")), r->map, port_own_text(r->label));
     } else if (r->path != NULL) {
         snprintf(out, size, "%s", r->path);
     } else {
-        snprintf(out, size, "quick save %d", r->slot);
+        snprintf(out, size, port_own_text(OWN_WORD("quick save %d")), r->slot);
     }
 }
 
@@ -201,18 +202,18 @@ static uint64_t hash_bytes(uint64_t h, const uint8_t *data, size_t size) {
 /* Checks a header: NULL, or why the file is not one this program reads */
 static const char *check_header(const uint8_t *h, uint32_t *image_size, uint32_t *info_size) {
     if (memcmp(h, QUICK_MAGIC, 8) != 0) {
-        return "it is not a quick save";
+        return OWN_WORD("it is not a quick save");
     }
     if (get32(h + 8) != QUICK_VERSION || get32(h + 12) != QUICK_HEADER_SIZE) {
-        return "it is a quick save of another version of the format";
+        return OWN_WORD("it is a quick save of another version of the format");
     }
     if (get32(h + 16) != QUICK_IMAGE_MAGIC) {
-        return "its save image is of another version of the game";
+        return OWN_WORD("its save image is of another version of the game");
     }
     *image_size = get32(h + 20);
     *info_size = get32(h + 24);
     if (*image_size < 0x100 || *image_size > QUICK_IMAGE_MAX || *info_size < QUICK_INFO_SIZE_MIN || *info_size > 0x10000) {
-        return "the file is damaged";
+        return OWN_WORD("the file is damaged");
     }
     return NULL;
 }
@@ -227,22 +228,22 @@ static uint8_t *read_file(const char *path, size_t *size, PortQuickInfo *info, c
 
     *why = NULL;
     if (file == NULL) {
-        *why = "there is no such quick save";
+        *why = OWN_WORD("there is no such quick save");
         return NULL;
     }
     if (fread(header, sizeof(header), 1, file) != 1) {
-        *why = "it is not a quick save";
+        *why = OWN_WORD("it is not a quick save");
     } else {
         *why = check_header(header, &image_size, &info_size);
     }
     if (*why == NULL) {
         body = malloc((size_t)info_size + image_size);
         if (body == NULL) {
-            *why = "out of memory";
+            *why = OWN_WORD("out of memory");
         } else if (fread(body, 1, (size_t)info_size + image_size, file) != (size_t)info_size + image_size) {
-            *why = "the file is cut short";
+            *why = OWN_WORD("the file is cut short");
         } else if (hash_bytes(0xCBF29CE484222325ull, body, (size_t)info_size + image_size) != get64(header + 32)) {
-            *why = "the file is damaged (its hash does not match)";
+            *why = OWN_WORD("the file is damaged (its hash does not match)");
         }
     }
     fclose(file);
@@ -254,7 +255,7 @@ static uint8_t *read_file(const char *path, size_t *size, PortQuickInfo *info, c
     image = malloc(image_size);
     if (image == NULL) {
         free(body);
-        *why = "out of memory";
+        *why = OWN_WORD("out of memory");
         return NULL;
     }
     memcpy(image, body + info_size, image_size);
@@ -289,10 +290,6 @@ int port_quick_file_info(const char *path, PortQuickInfo *info) {
 }
 
 /* ---- Requests --------------------------------------------------------------------------------- */
-static const char *verb(int kind) {
-    return kind == PORT_QUICK_SAVE ? "save" : kind == PORT_QUICK_LOAD ? "load" : "teleport";
-}
-
 static void ask(int kind, int slot, const char *path, int patient) {
     char name[1100];
 
@@ -302,7 +299,9 @@ static void ask(int kind, int slot, const char *path, int patient) {
     request.patient = patient;
     request.asked_at = port_vblank_count();
     request_name(name, sizeof(name), &request);
-    set_message("%s %s asked for", kind == PORT_QUICK_SAVE ? "saving" : kind == PORT_QUICK_LOAD ? "loading" : "teleporting",
+    set_message(kind == PORT_QUICK_SAVE   ? OWN_WORD("saving %s asked for")
+                : kind == PORT_QUICK_LOAD ? OWN_WORD("loading %s asked for")
+                                          : OWN_WORD("teleporting %s asked for"),
                 name);
 }
 
@@ -350,11 +349,18 @@ void port_quick_refuse(const char *why) {
     char name[1100];
 
     request_name(name, sizeof(name), &request);
+    why = port_own_text(why);
     if (request.patient) {
-        set_message("waiting to %s %s: %s", verb(request.kind), name, why);
+        set_message(request.kind == PORT_QUICK_SAVE   ? OWN_WORD("waiting to save %s: %s")
+                    : request.kind == PORT_QUICK_LOAD ? OWN_WORD("waiting to load %s: %s")
+                                                      : OWN_WORD("waiting to teleport %s: %s"),
+                    name, why);
         return;
     }
-    set_message("cannot %s %s now: %s", verb(request.kind), name, why);
+    set_message(request.kind == PORT_QUICK_SAVE   ? OWN_WORD("cannot save %s now: %s")
+                : request.kind == PORT_QUICK_LOAD ? OWN_WORD("cannot load %s now: %s")
+                                                  : OWN_WORD("cannot teleport %s now: %s"),
+                name, why);
     request.kind = PORT_QUICK_NONE;
 }
 
@@ -365,9 +371,10 @@ void port_quick_vblank(void) {
 
     if (request.kind != PORT_QUICK_NONE && !request.patient && vblank - request.asked_at > REQUEST_VBLANKS) {
         port_quick_refuse(request.kind == PORT_QUICK_SAVE
-                              ? "not in play (a menu, the map or a loading screen; quick saves are taken in play)"
-                              : "the game cannot load from here (quick loads are taken in play and on the title "
-                                "screen)");
+                              ? OWN_WORD("not in play (a menu, the map or a loading screen; quick saves are taken "
+                                         "in play)")
+                              : OWN_WORD("the game cannot load from here (quick loads are taken in play and on the "
+                                         "title screen)"));
     }
     if (request.kind == PORT_QUICK_NONE && save_at_next < save_at_count && save_at[save_at_next].vblank <= vblank) {
         ask(PORT_QUICK_SAVE, save_at[save_at_next].slot, save_at[save_at_next].path, 1);
@@ -433,7 +440,7 @@ int port_quick_write(const uint8_t *image, size_t size, const PortQuickInfo *gam
     request_name(name, sizeof(name), &request);
     request.kind = PORT_QUICK_NONE;
     if (size < 0x100 || size > QUICK_IMAGE_MAX || get32(image) != QUICK_IMAGE_MAGIC) {
-        set_message("cannot save %s: the game's save image is not as expected", name);
+        set_message(OWN_WORD("cannot save %s: the game's save image is not as expected"), name);
         return 0;
     }
     stamped.time = (int64_t)time(NULL);
@@ -451,7 +458,7 @@ int port_quick_write(const uint8_t *image, size_t size, const PortQuickInfo *gam
     state_beside(state, sizeof(state), path);
     remove(state); /* (none yet is fine) never left older than the image */
     if (!write_quick_file(path, header, info, image, size)) {
-        set_message("cannot write %s", path);
+        set_message(OWN_WORD("cannot write %s"), path);
         return 0;
     }
     port_automap_quick_saved(path); /* the automap mod: the explored maps kept with the save */
@@ -466,7 +473,7 @@ int port_quick_write(const uint8_t *image, size_t size, const PortQuickInfo *gam
                "(origin %d, %s)", name, stamped.map_tag, stamped.position[0], stamped.position[1], stamped.position[2],
                stamped.rotation[1], stamped.rotation[0], stamped.hp, stamped.mp, stamped.neighbour_map & 0xFFFF,
                stamped.neighbour_origin, stamped.neighbour_set_up ? "set up" : "read");
-    set_message("saved %s: map %02X, level %d, HP %d/%d", name, stamped.map_tag, stamped.level, stamped.hp,
+    set_message(OWN_WORD("saved %s: map %02X, level %d, HP %d/%d"), name, stamped.map_tag, stamped.level, stamped.hp,
                 stamped.hp_max);
     return 1;
 }
@@ -480,7 +487,7 @@ uint8_t *port_quick_read(size_t *size, PortQuickInfo *info) {
     target_path(path, sizeof(path), &request, 0);
     image = read_file(path, size, info, &why);
     if (image == NULL) {
-        set_message("cannot load %s: %s", name, why);
+        set_message(OWN_WORD("cannot load %s: %s"), name, port_own_text(why));
         request.kind = PORT_QUICK_NONE;
         return NULL;
     }
@@ -524,7 +531,7 @@ int port_quick_load_exact(void) {
     port_hands_quick_loading(path); /* the hands mod: the save's hands brought back */
     port_state_request_load_file(state);
     port_event("quick load of %s: its exact state", name);
-    set_message("loaded %s: map %02X, level %d, HP %d/%d", name, info.map_tag, info.level, info.hp, info.hp_max);
+    set_message(OWN_WORD("loaded %s: map %02X, level %d, HP %d/%d"), name, info.map_tag, info.level, info.hp, info.hp_max);
     return 1;
 }
 
@@ -534,11 +541,11 @@ void port_quick_loaded(int ok) {
     request_name(name, sizeof(name), &request);
     request.kind = PORT_QUICK_NONE;
     if (!ok) {
-        set_message("cannot load %s: the game's check of its save image failed", name);
+        set_message(OWN_WORD("cannot load %s: the game's check of its save image failed"), name);
         return;
     }
     port_event("quick load of %s: the game restarts from its save image", name);
-    set_message("loading %s: map %02X, level %d", name, expected.map_tag, expected.level);
+    set_message(OWN_WORD("loading %s: map %02X, level %d"), name, expected.map_tag, expected.level);
 }
 
 void port_quick_teleported(const PortQuickInfo *info) {
@@ -549,7 +556,7 @@ void port_quick_teleported(const PortQuickInfo *info) {
     expected = *info;
     port_event("teleport %s: pos %.2f,%.2f,%.2f heading %.3f: the game restarts on that map", name, info->position[0],
                info->position[1], info->position[2], info->rotation[1]);
-    set_message("teleporting %s", name);
+    set_message(OWN_WORD("teleporting %s"), name);
 }
 
 void port_quick_moved(const float position[3]) {
@@ -571,9 +578,10 @@ void port_quick_placed(const PortQuickInfo *now) {
                now->mp, exact ? " (as saved)" : near ? " (a step from where it was saved)" : " (not where it was saved)");
     port_gs_interp_cut_reset();
     if (near) {
-        set_message("loaded: map %02X, level %d, HP %d/%d", now->map_tag, now->level, now->hp, now->hp_max);
+        set_message(OWN_WORD("loaded: map %02X, level %d, HP %d/%d"), now->map_tag, now->level, now->hp, now->hp_max);
     } else {
-        set_message("loaded, but the player is at map %02X %.1f,%.1f,%.1f, not map %02X %.1f,%.1f,%.1f", now->map_tag,
+        set_message(OWN_WORD("loaded, but the player is at map %02X %.1f,%.1f,%.1f, not map %02X %.1f,%.1f,%.1f"),
+                    now->map_tag,
                     now->position[0], now->position[1], now->position[2], expected.map_tag, expected.position[0],
                     expected.position[1], expected.position[2]);
     }

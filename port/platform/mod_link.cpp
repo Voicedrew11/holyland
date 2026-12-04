@@ -1,5 +1,6 @@
 // A mod from its page on verdite.org (port/include/port/mod_link.hpp)
 #include "port/mod_link.hpp"
+#include "port/own_text.h" // OWN_WORD
 
 #include <cstdio>
 #include <cstdlib>
@@ -146,12 +147,13 @@ ModSource mod_source() {
 std::optional<ModEntry> checked_mod_entry(std::string_view id, const std::string &text, const std::string &signature,
                                           const ModSource &source, std::string &why) {
     if (!signed_by(source.key, text, signature)) {
-        why = "The mod's listing is not signed by verdite.org's mod list, so it was not trusted. Nothing was installed.";
+        why = OWN_WORD("The mod's listing is not signed by verdite.org's mod list, so it was not trusted. Nothing was "
+                       "installed.");
         return std::nullopt;
     }
     cJSON *root = cJSON_ParseWithLength(text.data(), text.size());
     if (root == nullptr) {
-        why = "The mod's listing could not be read.";
+        why = OWN_WORD("The mod's listing could not be read.");
         return std::nullopt;
     }
     ModEntry entry;
@@ -167,17 +169,17 @@ std::optional<ModEntry> checked_mod_entry(std::string_view id, const std::string
     cJSON_Delete(root);
 
     if (game != kGame) {
-        why = "This mod is for another game (" + (game.empty() ? std::string("none named") : game) + "), not Holyland.";
+        why = std::string(OWN_WORD("This mod is for another game, not Holyland.")) + (game.empty() ? "" : "\n" + game);
     } else if (entry.id != id) {
-        why = "The site answered with another mod's listing (" + entry.id + ").";
+        why = std::string(OWN_WORD("The site answered with another mod's listing.")) + "\n" + entry.id;
     } else if (entry.url.compare(0, source.download_prefix.size(), source.download_prefix) != 0) {
-        why = "The mod's download is not at an address Holyland takes (" + entry.url + ").";
+        why = std::string(OWN_WORD("The mod's download is not at an address Holyland takes.")) + "\n" + entry.url;
     } else if (!is_sha256(entry.sha256)) {
-        why = "The mod's listing has no checksum for its download.";
+        why = OWN_WORD("The mod's listing has no checksum for its download.");
     } else if (!(bytes >= 1 && bytes <= double(kModMaxBytes))) {
-        why = "The mod's download is too large, or its size is not given.";
+        why = OWN_WORD("The mod's download is too large, or its size is not given.");
     } else if (entry.folder.empty()) {
-        why = "The mod's listing does not say which folder it installs.";
+        why = OWN_WORD("The mod's listing does not say which folder it installs.");
     } else {
         entry.size_bytes = std::uint64_t(bytes);
         if (entry.name.empty())
@@ -189,36 +191,37 @@ std::optional<ModEntry> checked_mod_entry(std::string_view id, const std::string
 
 FetchedMod fetch_checked_mod(const ModDownload &download, const ModSource &source, std::string_view id,
                              const fs::path &to, const fs::path &mods_folder, ModFetchProgress &progress) {
-    progress.stage("Reading the mod's listing");
+    progress.stage(OWN_WORD("Reading the mod's listing"));
     std::string base = source.site + std::string(id) + "/";
     fs::path through = to;
     through += ".small";
     auto text = fetch_small(download, base + "entry.json", through, progress);
     if (!text)
-        return failed("verdite.org could not be reached, or it does not list this mod (" + std::string(id) + ").");
+        return failed(OWN_WORD("verdite.org could not be reached, or it does not list this mod."));
     auto signature = fetch_small(download, base + "entry.json.sig", through, progress);
     if (!signature)
-        return failed("The mod's listing is not signed yet. The site signs new and changed mods within half an "
-                      "hour; try again then.");
+        return failed(OWN_WORD("The mod's listing is not signed yet. The site signs new and changed mods within "
+                               "half an hour; try again then."));
     FetchedMod fetched;
     auto entry = checked_mod_entry(id, *text, *signature, source, fetched.why);
     if (!entry)
         return fetched;
     fetched.entry = *entry;
 
-    progress.stage("Downloading " + entry->name);
+    progress.stage(OWN_WORD("Downloading")); // (the page's heading names the mod)
     std::string why = download(entry->url, to, entry->size_bytes, [&progress](std::uint64_t done, std::uint64_t total) {
         return progress.bytes(done, total);
     });
     if (!why.empty()) {
         remove_quietly(to);
-        return failed("The download stopped: " + why);
+        return failed(std::string(OWN_WORD("The download stopped.")) + "\n" + why); // (a line each: translated whole)
     }
 
-    progress.stage("Checking the download");
+    progress.stage(OWN_WORD("Checking the download"));
     if (file_sha256(to) != entry->sha256) {
         remove_quietly(to);
-        return failed("The download is not the file the site lists (its checksum differs). Nothing was installed.");
+        return failed(
+            OWN_WORD("The download is not the file the site lists (its checksum differs). Nothing was installed."));
     }
     std::string download_text = to.u8string();
     std::string mods_text = mods_folder.u8string();
@@ -229,8 +232,8 @@ FetchedMod fetch_checked_mod(const ModDownload &download, const ModSource &sourc
     }
     if (entry->folder != fetched.about.id) {
         remove_quietly(to);
-        return failed("The package's folder (" + std::string(fetched.about.id) + ") is not the one the site lists (" +
-                      entry->folder + ").");
+        return failed(std::string(OWN_WORD("The package's folder is not the one the site lists.")) + "\n" +
+                      fetched.about.id + " / " + entry->folder);
     }
     fetched.package = to;
     return fetched;

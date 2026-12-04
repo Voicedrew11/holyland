@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <span>
+#include <string>
 #include <vector>
 
 #include "button_pictures.h"
@@ -25,6 +26,7 @@ struct FinerPicture {
 struct FinerAsked {
     bool sharp_font = false; // (the font sheets and word pictures: GSN_FONT_SHARP)
     ButtonLooks buttons;     // (the controller's buttons: GSN_GLYPHS_*)
+    std::string disc;        // (the disc and language played, "SLES-50920 de": whose words and letters are drawn)
 
     bool operator==(const FinerAsked &) const = default;
     // A hash of all of it, for a texture's key (0 when nothing is asked)

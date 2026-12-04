@@ -16,6 +16,8 @@ div, h2, p {
 
 body {
 	display: block;
+	/* Japanese has no spaces to break a line at: a word too long for its line breaks where it must */
+	word-break: break-word;
 	font-family: Mincho;
 	font-weight: normal;
 	font-size: 17dp;
@@ -305,6 +307,26 @@ label {
 	flex: 1;
 }
 
+/* A choice's picture before its words (settings_rows.hpp's choice_picture): the Language row's flags, each in a slot
+   as wide as the widest (the UK's, 2:1) so the words after them line up */
+choicepicture {
+	display: inline-block;
+	width: 40dp;
+	text-align: left;
+	vertical-align: middle;
+	position: relative;
+	top: -1dp;
+}
+
+choicepicture img {
+	height: 16dp;
+}
+
+value choicepicture {
+	width: auto; /* (beside the chosen one alone: no slot) */
+	margin-right: 8dp;
+}
+
 value {
 	display: block;
 	text-align: right;
@@ -364,18 +386,49 @@ note {
 }
 
 /* ---- A binding's slots: two keys and a controller button ----------------------------------------------------------- */
+/* the action's name in a column as wide as the longest name ("Flash recorder: the last pictures (debug)", about 320dp)
+   with the slots right after it; narrower only if the window's rows cannot hold it (down to 170dp, the name then ending
+   in dots) */
+row.binding {
+	padding-left: 0;
+	padding-right: 0; /* (the last slot ends with the headings' lines) */
+}
+
 row.binding label {
+	flex: 0 1 360dp;
+	box-sizing: border-box;
+	line-height: 34dp; /* (the row's height: its glow as tall as other rows') */
+	min-width: 170dp;
+	padding: 0 10dp 0 15dp;
 	white-space: nowrap;
 	overflow: hidden;
+	text-overflow: "..."; /* (not the font's ellipsis: its Mincho dots sit mid-line) */
+}
+
+/* the focused binding's glow is on its name, fading out where the slots begin (the chosen slot is lit on its own) */
+row.binding.focused,
+body.game-art row.binding.focused {
+	decorator: none;
+}
+
+row.binding.focused label {
+	decorator: horizontal-gradient(#a8c4e830 #a8c4e800);
+}
+
+body.game-art row.binding.focused label {
+	decorator: ninepatch(soft-box-outer, soft-box-inner, 8dp 90dp 8dp 36dp);
+	image-color: #a8c4e838;
 }
 
 row.binding.changed label {
 	color: #e4ecf6;
 }
 
+/* a key's slot as wide as the widest key's picture (Space: 3 U, 84dp at slot keycap's 28dp a U; key_pictures.h) */
 slot {
 	display: block;
-	width: 92dp;
+	flex-shrink: 0;
+	width: 88dp;
 	margin-left: 4dp;
 	padding: 2dp 4dp;
 	text-align: center;
@@ -384,6 +437,12 @@ slot {
 	border: 1dp #22272f;
 	white-space: nowrap;
 	overflow: hidden;
+	text-overflow: "..."; /* (not the font's ellipsis: its Mincho dots sit mid-line) */
+}
+
+/* the controller's slot holds one button's picture */
+slot.pad {
+	width: 48dp;
 }
 
 slot.empty {
@@ -434,6 +493,16 @@ choice.highlighted {
 }
 
 /* ---- Help ---------------------------------------------------------------------------------------------------------- */
+/* a page whose rows share one help (Key Bindings) has it under its title instead (player_ui.cpp: heading_rml) */
+body.no-help #help {
+	display: none;
+}
+
+/* the rows (their headings' lines too) as wide as a binding's name and slots, not the whole width the help left */
+body.no-help #rows {
+	max-width: 648dp;
+}
+
 #help {
 	width: 280dp;
 	padding: 26dp 22dp 0 20dp;
@@ -736,6 +805,24 @@ body.setup #help {
 	letter-spacing: 0;
 	color: #8790a0;
 	margin-top: 8dp;
+}
+
+/* (body.no-help) the page's help under its title, and the focused row's own under that: a line kept even when empty,
+   so the rows stay put */
+body.no-help #heading {
+	margin-bottom: 10dp;
+}
+
+body.no-help #heading intro {
+	max-width: 638dp; /* (body.no-help #rows' width but their scrollbar's: the words end with the table) */
+	font-size: 14dp;
+	margin-top: 6dp;
+}
+
+body.no-help #heading intro.row-help {
+	min-height: 20dp;
+	margin-top: 2dp;
+	color: #b4bccb;
 }
 
 /* the steps: those not reached yet dim, the current one lit (tab.selected) */

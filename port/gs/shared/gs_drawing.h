@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "device.hpp"
@@ -94,6 +95,11 @@ public:
     virtual void set_2d(int mode) = 0;
     virtual void set_font(int font) = 0;
     virtual void set_glyphs(const GsnGlyphs &glyphs) = 0;
+    // The disc and language played ("SLES-50920 de": port_disc_played), whose pictures the redrawn words and letters
+    // are; set once, before the first vblank
+    virtual void set_disc(std::string_view disc) {
+        (void)disc;
+    }
     // The scale last set drawn with from here on, not from the next vblank (a screen the game draws as fields begun
     // before the display shows it: pcr.cpp's field_screen_begins). False when the drawing waits for the vblank.
     virtual bool scale_now() {

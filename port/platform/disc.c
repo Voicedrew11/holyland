@@ -28,6 +28,8 @@
 #endif
 
 #include "port/disc_image.h"
+#include "port/disc_members.h"
+#include "port/disc_release.h"
 #include "port/host.h"
 #include "port/iso9660.h"
 #include "port/platform.h"
@@ -66,6 +68,13 @@ static int replacement_count;
 static uint32_t archive_lsn;   /* KF4.DAT's first sector (0: not found) */
 static uint32_t virtual_end;   /* the sector after the last replacement's (0: none yet) */
 static void patch_archive_table(uint32_t lsn, uint32_t sectors, unsigned char *buffer);
+
+/* the archive played from (port/include/port/disc_release.h): the game's "\DATA\KF4.DAT" and movies are read as
+   its; archive.path NULL until port_disc_open has chosen */
+static DiscArchive archive;
+static const DiscRelease *release; /* NULL: a release not in the table */
+static PortDiscInfo disc_info;
+static char disc_boot[32];
 
 static char *copy_string(const char *s) {
     size_t n = strlen(s) + 1;
@@ -270,7 +279,59 @@ static int compare_lsn(const void *a, const void *b) {
     return x->is_member - y->is_member;
 }
 
-void port_disc_open(const char *path) {
+/* the disc's SYSTEM.CNF read whole (at most 4 KB) into text; its size, 0 when it has none */
+static size_t read_system_cnf(char *text, size_t size) {
+    unsigned char sectors[2 * DISC_SECTOR_SIZE];
+    uint32_t lsn, file_size;
+
+    if (!port_disc_find("\\SYSTEM.CNF", &lsn, &file_size) || file_size == 0 || !port_disc_read(lsn, 2, sectors)) {
+        return 0;
+    }
+    if (file_size > size) {
+        file_size = (uint32_t)size;
+    }
+    if (file_size > sizeof(sectors)) {
+        file_size = sizeof(sectors);
+    }
+    memcpy(text, sectors, file_size);
+    return file_size;
+}
+
+static int disc_has_file(const char *path, void *context) {
+    (void)context;
+    return port_disc_find(path, NULL, NULL);
+}
+
+/* Chooses the archive to play from: the one in the language asked for, else English, else the disc's first */
+static int choose_archive(const char *language_code) {
+    DiscArchive archives[DISC_LANGUAGE_COUNT];
+    DiscLanguage wanted = DISC_LANGUAGE_ENGLISH;
+    char system_cnf[4096];
+    size_t size = read_system_cnf(system_cnf, sizeof(system_cnf));
+    int count;
+
+    disc_boot_of(system_cnf, size, disc_boot, sizeof(disc_boot));
+    count = disc_archives_of(disc_boot, disc_has_file, NULL, archives);
+    if (count == 0) {
+        return 0;
+    }
+    if (language_code != NULL && language_code[0] != 0 && !disc_language_from_code(language_code, &wanted)) {
+        fprintf(stderr, "[disc] no language \"%s\": English if the disc has it\n", language_code);
+    }
+    archive = disc_archive_choose(archives, count, wanted);
+    release = disc_release_by_boot(disc_boot);
+    disc_info.boot = disc_boot;
+    disc_info.serial = release != NULL ? release->serial : "";
+    disc_info.region = release != NULL ? release->region : "";
+    disc_info.language = archive.language;
+    disc_info.languages = 0;
+    for (int i = 0; i < count; i++) {
+        disc_info.languages |= 1u << archives[i].language;
+    }
+    return 1;
+}
+
+void port_disc_open(const char *path, const char *language) {
     struct stat info;
 
     if (path == NULL) {
@@ -285,13 +346,41 @@ void port_disc_open(const char *path) {
     } else {
         open_image(path);
     }
-    if (!port_disc_find("\\SYSTEM.CNF", NULL, NULL) || !port_disc_find("\\DATA\\KF4.DAT", NULL, NULL)) {
-        PORT_FATAL("%s is not King's Field IV's disc (no SYSTEM.CNF or DATA\\KF4.DAT)", path);
+    if (!port_disc_find("\\SYSTEM.CNF", NULL, NULL) || !choose_archive(language)) {
+        PORT_FATAL("%s is not King's Field IV's disc (no SYSTEM.CNF, or no DATA\\KF4.DAT)", path);
     }
     list_archive();
     qsort(files, (size_t)file_count, sizeof(DiscFile), compare_lsn);
     fprintf(stderr, "[disc] %s: %s, %d files and archive members\n", path, image ? disc_image_format(image) : "folder",
             file_count);
+    fprintf(stderr, "[disc] %s (%s%s%s), playing %s from %s\n", disc_boot[0] ? disc_boot : "no SYSTEM.CNF boot",
+            disc_info.serial[0] ? disc_info.region : "a release Holyland does not know",
+            disc_info.serial[0] ? " release " : "", disc_info.serial, disc_language_name(archive.language),
+            archive.path);
+}
+
+const char *port_disc_played(void) {
+    static char played[32];
+    const PortDiscInfo *info = port_disc_info();
+
+    snprintf(played, sizeof(played), "%s %s", info->serial != NULL ? info->serial : "",
+             disc_language_code((DiscLanguage)info->language));
+    return played;
+}
+
+const PortDiscInfo *port_disc_info(void) {
+    return &disc_info;
+}
+
+int port_disc_has_member(const char *name) {
+    char listed_form[0x40];
+    size_t i;
+
+    for (i = 0; name[i] != 0 && i + 1 < sizeof(listed_form); i++) {
+        listed_form[i] = name[i] == '\\' ? '/' : name[i];
+    }
+    listed_form[i] = 0;
+    return port_disc_find_member(listed_form, NULL, NULL);
 }
 
 /* Compares an ISO 9660 path with a listed one: any case, '/' or '\', the version (";1") left out. */
@@ -312,9 +401,15 @@ static int same_path(const char *wanted, const char *listed) {
     }
 }
 
-int port_disc_find(const char *path, uint32_t *lsn, uint32_t *size) {
+int port_disc_find(const char *game_path, uint32_t *lsn, uint32_t *size) {
+    char path[256];
     int i;
 
+    if (archive.path != NULL) {
+        disc_archive_path(release, &archive, game_path, path, sizeof(path));
+    } else {
+        snprintf(path, sizeof(path), "%s", game_path);
+    }
     for (i = 0; i < file_count; i++) {
         if (!files[i].is_member && same_path(path, files[i].path)) {
             if (lsn) {

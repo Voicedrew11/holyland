@@ -37,6 +37,7 @@
 #include "profiler_charts.hpp"
 #include "profiler_overlay.hpp"
 #include "rows_rml.hpp"
+#include "disc_choice.hpp"
 #include "settings_rows.hpp"
 #include "setup_model.hpp"
 #include "setup_view.hpp"
@@ -47,6 +48,8 @@
 
 #include "../overlay/update_badge.h"
 
+#include "port/game_restart.h"
+#include "port/own_text.h"
 #include "port/mod_api.h" // the mods' pages (modding/include/holyland_mod.h)
 #include "port/mod_link_request.hpp"
 
@@ -99,7 +102,7 @@ std::string building_now() {
         return {};
     }
     char text[64];
-    std::snprintf(text, sizeof(text), "Preparing shaders... %d%%", done * 100 / total);
+    std::snprintf(text, sizeof(text), port_own_text("Preparing shaders... %d%%"), done * 100 / total);
     return text;
 }
 
@@ -163,6 +166,7 @@ struct Menu {
     // what each part of the page was last given, so RmlUi lays out again only what changed
     std::string tabs_rml, heading_rml, version_rml, rows_rml, help_rml, prompts_rml, hint_rml, notice_rml, building_rml;
     bool body_setup = false; // the document's body.setup, as last set
+    bool body_no_help = false; // body.no-help (a page with an intro in place of the help column), as last set
     int scrolled_row = -2; // the row last scrolled into view
     bool scroll_wanted = false;
     Device device = Device::keyboard;
@@ -372,6 +376,10 @@ void end_setup() {
     port_settings_changed();
     menu.model.open_at(0);
     set_open(false);
+    if (ui::language_restart_due()) {
+        std::fprintf(stderr, "[ui] setup chose another of the disc's languages: starting again in it\n");
+        ui::language_restart(); // (on the chosen language's disc; the settings saved first; does not return)
+    }
 }
 
 void press(ui::MenuInput input) {
@@ -531,17 +539,46 @@ std::string tabs_rml() {
     return out;
 }
 
+// The section's title; on a page whose rows share one help (SettingTab::intro), that help under it, and a line for
+// what the help column would have said of the focused row beyond it: its own help (Reset to Defaults) or that it was
+// changed. The line is always there, so the rows do not move as the focus does.
 std::string heading_rml() {
     const ui::SettingTab &tab = menu.rows.tab(menu.model.tab());
     std::string out;
     escaped(out, tab.title != nullptr ? tab.title() : tab.name);
+    if (tab.intro == nullptr) {
+        return out;
+    }
+    std::string_view intro = tab.intro;
+    out += "<intro>";
+    for (char c : intro) {
+        if (c == '\n') {
+            out += ' '; // (the help's paragraphs run on as one)
+        } else {
+            escaped(out, std::string_view(&c, 1));
+        }
+    }
+    out += "</intro><intro class=\"row-help\">";
+    int row = menu.model.row();
+    if (row >= 0) {
+        const ui::SettingRow &r = menu.rows.row(menu.model.tab(), row);
+        if (r.help != nullptr && r.help[0] != 0 && std::string_view(r.help) != intro) {
+            escaped(out, r.help);
+        } else if (menu.rows.changed_from_default(menu.model.tab(), row)) {
+            out += "Changed from the default.";
+        }
+    }
+    out += "</intro>";
     return out;
 }
 
 std::string version_rml() {
     std::string out;
     if (update_badge_due()) {
-        out += "<update>An update is out: Sound &amp; Menu</update>";
+        // (the section with the Update rows)
+        out += "<update>";
+        escaped(out, port_own_text("An update is out: General"));
+        out += "</update>";
     }
     escaped(out, update_badge_version_line());
     return out;
@@ -591,7 +628,7 @@ std::string prompts_rml() {
     }
     prompt(out, up_down, "Move");
     prompt(out, left_right, "Change");
-    prompt(out, confirm, "Select");
+    prompt(out, confirm, "Confirm");
     prompt(out, sections, "Sections");
     prompt(out, back, on_mods_tab() && ui::mods_tab_in_page() ? "Back" : "Close");
     return out;
@@ -627,7 +664,7 @@ std::string setup_prompts_rml() {
     if (!last) {
         prompt(out, left_right, "Change");
     }
-    prompt(out, confirm, "Select");
+    prompt(out, confirm, "Confirm");
     if (!last) {
         prompt(out, input_rml(PadButton::start, "E"), "Next");
     }
@@ -673,7 +710,14 @@ void write_page() {
         menu.document->SetClass("setup", menu.in_setup);
         menu.body_setup = menu.in_setup;
     }
+    // (kf4.rcss: a page with an intro has no help column, the rows take its width)
+    bool no_help = !menu.in_setup && menu.rows.tab(menu.model.tab()).intro != nullptr;
+    if (menu.body_no_help != no_help) {
+        menu.document->SetClass("no-help", no_help);
+        menu.body_no_help = no_help;
+    }
     set_part("version", menu.version_rml, version_rml());
+    ui::disc_choice_poll(); // (a disc chosen in the file chooser: checked and added)
     if (!menu.in_setup && ui::mods_tab_poll()) {
         follow_mods_tab(); // (a package chosen in the file chooser: its page)
     }
@@ -1078,6 +1122,7 @@ extern "C" void port_player_ui_init(void *sdl_window) {
         return;
     }
     menu.window = static_cast<SDL_Window *>(sdl_window);
+    menu.system.set_language(port_own_language()); // (the disc is open)
     Rml::SetSystemInterface(&menu.system);
     Rml::SetFileInterface(&menu.files);
     menu.recorder.set_images(&menu.images);

@@ -6,6 +6,7 @@
 #define PORT_SCREEN_SHADER_H
 
 #include <stddef.h>
+#include "port/own_text.h" /* OWN_WORD */
 #include <string.h>
 
 #ifdef __cplusplus
@@ -42,11 +43,11 @@ typedef struct {
 
 static inline const PortScreenShader *port_screen_shader(int shader) {
     static const PortScreenShader shaders[PORT_SCREEN_COUNT] = {
-        {"off", "Off"},                 /* PORT_SCREEN_OFF (in the enum's order) */
-        {"scanlines", "Scanlines"},     /* PORT_SCREEN_SCANLINES */
-        {"crt", "CRT"},                 /* PORT_SCREEN_CRT */
-        {"crt_curved", "Curved CRT"},   /* PORT_SCREEN_CRT_CURVED */
-        {"crt_hyllian", "Hyllian CRT"}, /* PORT_SCREEN_CRT_HYLLIAN */
+        {"off", OWN_WORD("Off")},                 /* PORT_SCREEN_OFF (in the enum's order) */
+        {"scanlines", OWN_WORD("Scanlines")},     /* PORT_SCREEN_SCANLINES */
+        {"crt", OWN_WORD("CRT")},                 /* PORT_SCREEN_CRT */
+        {"crt_curved", OWN_WORD("Curved CRT")},   /* PORT_SCREEN_CRT_CURVED */
+        {"crt_hyllian", OWN_WORD("Hyllian CRT")}, /* PORT_SCREEN_CRT_HYLLIAN */
     };
     return shader >= 0 && shader < PORT_SCREEN_COUNT ? &shaders[shader] : NULL;
 }

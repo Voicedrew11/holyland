@@ -33,12 +33,24 @@ struct Button {
 
 struct Picture {
     const char *name;
+    const char *discs; // (each disc and language it is in, as " SLES-50920 de ": spaces round each)
     uint16_t width, height;
     uint64_t hash; // (FNV-1a of its indices, rows top down)
     uint32_t first_button, button_count;
 };
 
 static const Part parts[] = {
+    {PartKind::Ring, 1.688f, 0, {11.953f, 7.250f, 0.000f, 0.000f}, {11.672f, 0.000f, 0.000f, 0.000f}}, // hints circle at 67 69
+    {PartKind::Polygon, 0.000f, 4, {4.155f, 17.502f, 18.757f, 5.410f}, {5.940f, 19.287f, 18.032f, 4.685f}}, // hints cross at 194 69
+    {PartKind::Polygon, 0.000f, 4, {4.420f, 17.678f, 18.933f, 5.675f}, {18.385f, 5.127f, 6.382f, 19.641f}}, // hints cross at 194 69
+    {PartKind::Ring, 1.688f, 0, {11.953f, 7.250f, 0.000f, 0.000f}, {11.672f, 0.000f, 0.000f, 0.000f}}, // hints circle at 323 69
+    {PartKind::Ring, 1.688f, 0, {11.953f, 7.250f, 0.000f, 0.000f}, {11.672f, 0.000f, 0.000f, 0.000f}}, // hints circle at 67 101
+    {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 323 101
+    {PartKind::Polygon, 1.309f, 3, {11.594f, 19.547f, 3.484f, 0.000f}, {4.188f, 18.078f, 18.078f, 0.000f}}, // hints triangle at 67 133
+    {PartKind::Polygon, 0.000f, 4, {4.155f, 17.502f, 18.757f, 5.410f}, {5.940f, 19.287f, 18.032f, 4.685f}}, // hints cross at 194 133
+    {PartKind::Polygon, 0.000f, 4, {4.420f, 17.678f, 18.933f, 5.675f}, {18.385f, 5.127f, 6.382f, 19.641f}}, // hints cross at 194 133
+    {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 323 134
+    {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 67 198
     {PartKind::Polygon, 0.000f, 4, {4.155f, 17.413f, 18.845f, 5.587f}, {6.117f, 19.375f, 17.944f, 4.685f}}, // sheet cross at 0 0
     {PartKind::Polygon, 0.000f, 4, {4.420f, 17.413f, 18.845f, 5.852f}, {18.209f, 5.216f, 6.647f, 19.641f}}, // sheet cross at 0 0
     {PartKind::Ring, 1.656f, 0, {11.984f, 7.234f, 0.000f, 0.000f}, {11.672f, 0.000f, 0.000f, 0.000f}}, // sheet circle at 23 0
@@ -55,27 +67,153 @@ static const Part parts[] = {
     {PartKind::Polygon, 0.000f, 4, {4.420f, 17.678f, 18.933f, 5.675f}, {18.385f, 5.127f, 6.382f, 19.641f}}, // hints cross at 194 133
     {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 323 134
     {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 67 198
+    {PartKind::Ring, 1.688f, 0, {11.953f, 7.250f, 0.000f, 0.000f}, {11.672f, 0.000f, 0.000f, 0.000f}}, // hints circle at 67 69
+    {PartKind::Polygon, 0.000f, 4, {4.155f, 17.502f, 18.757f, 5.410f}, {5.940f, 19.287f, 18.032f, 4.685f}}, // hints cross at 194 69
+    {PartKind::Polygon, 0.000f, 4, {4.420f, 17.678f, 18.933f, 5.675f}, {18.385f, 5.127f, 6.382f, 19.641f}}, // hints cross at 194 69
+    {PartKind::Ring, 1.688f, 0, {11.953f, 7.250f, 0.000f, 0.000f}, {11.672f, 0.000f, 0.000f, 0.000f}}, // hints circle at 323 69
+    {PartKind::Ring, 1.688f, 0, {11.953f, 7.250f, 0.000f, 0.000f}, {11.672f, 0.000f, 0.000f, 0.000f}}, // hints circle at 67 101
+    {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 323 101
+    {PartKind::Polygon, 1.309f, 3, {11.594f, 19.547f, 3.484f, 0.000f}, {4.188f, 18.078f, 18.078f, 0.000f}}, // hints triangle at 67 133
+    {PartKind::Polygon, 0.000f, 4, {4.155f, 17.502f, 18.757f, 5.410f}, {5.940f, 19.287f, 18.032f, 4.685f}}, // hints cross at 194 133
+    {PartKind::Polygon, 0.000f, 4, {4.420f, 17.678f, 18.933f, 5.675f}, {18.385f, 5.127f, 6.382f, 19.641f}}, // hints cross at 194 133
+    {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 323 134
+    {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 67 198
+    {PartKind::Ring, 1.688f, 0, {11.953f, 7.250f, 0.000f, 0.000f}, {11.672f, 0.000f, 0.000f, 0.000f}}, // hints circle at 67 69
+    {PartKind::Polygon, 0.000f, 4, {4.155f, 17.502f, 18.757f, 5.410f}, {5.940f, 19.287f, 18.032f, 4.685f}}, // hints cross at 194 69
+    {PartKind::Polygon, 0.000f, 4, {4.420f, 17.678f, 18.933f, 5.675f}, {18.385f, 5.127f, 6.382f, 19.641f}}, // hints cross at 194 69
+    {PartKind::Ring, 1.688f, 0, {11.953f, 7.250f, 0.000f, 0.000f}, {11.672f, 0.000f, 0.000f, 0.000f}}, // hints circle at 323 69
+    {PartKind::Ring, 1.688f, 0, {11.953f, 7.250f, 0.000f, 0.000f}, {11.672f, 0.000f, 0.000f, 0.000f}}, // hints circle at 67 101
+    {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 323 101
+    {PartKind::Polygon, 1.309f, 3, {11.594f, 19.547f, 3.484f, 0.000f}, {4.188f, 18.078f, 18.078f, 0.000f}}, // hints triangle at 67 133
+    {PartKind::Polygon, 0.000f, 4, {4.155f, 17.502f, 18.757f, 5.410f}, {5.940f, 19.287f, 18.032f, 4.685f}}, // hints cross at 194 133
+    {PartKind::Polygon, 0.000f, 4, {4.420f, 17.678f, 18.933f, 5.675f}, {18.385f, 5.127f, 6.382f, 19.641f}}, // hints cross at 194 133
+    {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 323 134
+    {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 67 198
+    {PartKind::Ring, 1.688f, 0, {11.953f, 7.250f, 0.000f, 0.000f}, {11.672f, 0.000f, 0.000f, 0.000f}}, // hints circle at 67 69
+    {PartKind::Polygon, 0.000f, 4, {4.155f, 17.502f, 18.757f, 5.410f}, {5.940f, 19.287f, 18.032f, 4.685f}}, // hints cross at 194 69
+    {PartKind::Polygon, 0.000f, 4, {4.420f, 17.678f, 18.933f, 5.675f}, {18.385f, 5.127f, 6.382f, 19.641f}}, // hints cross at 194 69
+    {PartKind::Ring, 1.688f, 0, {11.953f, 7.250f, 0.000f, 0.000f}, {11.672f, 0.000f, 0.000f, 0.000f}}, // hints circle at 323 69
+    {PartKind::Ring, 1.688f, 0, {11.953f, 7.250f, 0.000f, 0.000f}, {11.672f, 0.000f, 0.000f, 0.000f}}, // hints circle at 67 101
+    {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 323 101
+    {PartKind::Polygon, 1.309f, 3, {11.594f, 19.547f, 3.484f, 0.000f}, {4.188f, 18.078f, 18.078f, 0.000f}}, // hints triangle at 67 133
+    {PartKind::Polygon, 0.000f, 4, {4.155f, 17.502f, 18.757f, 5.410f}, {5.940f, 19.287f, 18.032f, 4.685f}}, // hints cross at 194 133
+    {PartKind::Polygon, 0.000f, 4, {4.420f, 17.678f, 18.933f, 5.675f}, {18.385f, 5.127f, 6.382f, 19.641f}}, // hints cross at 194 133
+    {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 323 134
+    {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 67 198
+    {PartKind::Ring, 1.688f, 0, {11.953f, 7.250f, 0.000f, 0.000f}, {11.672f, 0.000f, 0.000f, 0.000f}}, // hints circle at 67 69
+    {PartKind::Polygon, 0.000f, 4, {4.155f, 17.502f, 18.757f, 5.410f}, {5.940f, 19.287f, 18.032f, 4.685f}}, // hints cross at 194 69
+    {PartKind::Polygon, 0.000f, 4, {4.420f, 17.678f, 18.933f, 5.675f}, {18.385f, 5.127f, 6.382f, 19.641f}}, // hints cross at 194 69
+    {PartKind::Ring, 1.688f, 0, {11.953f, 7.250f, 0.000f, 0.000f}, {11.672f, 0.000f, 0.000f, 0.000f}}, // hints circle at 323 69
+    {PartKind::Ring, 1.688f, 0, {11.953f, 7.250f, 0.000f, 0.000f}, {11.672f, 0.000f, 0.000f, 0.000f}}, // hints circle at 67 101
+    {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 323 101
+    {PartKind::Polygon, 1.309f, 3, {11.594f, 19.547f, 3.484f, 0.000f}, {4.188f, 18.078f, 18.078f, 0.000f}}, // hints triangle at 67 133
+    {PartKind::Polygon, 0.000f, 4, {4.155f, 17.502f, 18.757f, 5.410f}, {5.940f, 19.287f, 18.032f, 4.685f}}, // hints cross at 194 133
+    {PartKind::Polygon, 0.000f, 4, {4.420f, 17.678f, 18.933f, 5.675f}, {18.385f, 5.127f, 6.382f, 19.641f}}, // hints cross at 194 133
+    {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 323 134
+    {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 67 198
+    {PartKind::Polygon, 0.000f, 4, {4.155f, 17.502f, 18.757f, 5.410f}, {5.940f, 19.287f, 18.032f, 4.685f}}, // hints cross at 67 69
+    {PartKind::Polygon, 0.000f, 4, {4.420f, 17.678f, 18.933f, 5.675f}, {18.385f, 5.127f, 6.382f, 19.641f}}, // hints cross at 67 69
+    {PartKind::Ring, 1.688f, 0, {11.953f, 7.250f, 0.000f, 0.000f}, {11.672f, 0.000f, 0.000f, 0.000f}}, // hints circle at 194 69
+    {PartKind::Polygon, 0.000f, 4, {4.288f, 17.546f, 18.889f, 5.631f}, {5.985f, 19.243f, 17.899f, 4.641f}}, // hints cross at 323 69
+    {PartKind::Polygon, 0.000f, 4, {4.376f, 17.369f, 18.712f, 5.719f}, {18.164f, 5.171f, 6.515f, 19.508f}}, // hints cross at 323 69
+    {PartKind::Polygon, 0.000f, 4, {4.199f, 17.546f, 18.889f, 5.543f}, {5.896f, 19.243f, 17.899f, 4.553f}}, // hints cross at 67 101
+    {PartKind::Polygon, 0.000f, 4, {4.376f, 17.546f, 18.889f, 5.719f}, {18.164f, 4.995f, 6.338f, 19.508f}}, // hints cross at 67 101
+    {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 323 101
+    {PartKind::Polygon, 1.262f, 3, {11.594f, 19.438f, 3.594f, 0.000f}, {4.156f, 18.016f, 18.016f, 0.000f}}, // hints triangle at 67 133
+    {PartKind::Ring, 1.656f, 0, {11.984f, 7.234f, 0.000f, 0.000f}, {11.672f, 0.000f, 0.000f, 0.000f}}, // hints circle at 194 133
+    {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 323 134
+    {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // hints square at 67 198
+    {PartKind::Ring, 1.656f, 0, {11.984f, 7.234f, 0.000f, 0.000f}, {11.672f, 0.000f, 0.000f, 0.000f}}, // sheet circle at 0 0
+    {PartKind::Polygon, 0.000f, 4, {4.288f, 17.546f, 18.889f, 5.631f}, {5.985f, 19.243f, 17.899f, 4.641f}}, // sheet cross at 23 0
+    {PartKind::Polygon, 0.000f, 4, {4.376f, 17.369f, 18.712f, 5.719f}, {18.164f, 5.171f, 6.515f, 19.508f}}, // sheet cross at 23 0
+    {PartKind::Polygon, 1.500f, 4, {4.625f, 18.875f, 18.875f, 4.625f}, {4.500f, 4.500f, 18.500f, 18.500f}}, // sheet square at 46 0
+    {PartKind::Polygon, 0.950f, 3, {11.625f, 19.094f, 3.844f, 0.000f}, {3.281f, 16.875f, 16.875f, 0.000f}}, // sheet triangle at 69 0
 };
 
 static const Button buttons[] = {
-    {"cross", 0, 0, 145, 124, 200, 0, 2}, // sheet
-    {"circle", 23, 0, 148, 77, 77, 2, 1}, // sheet
-    {"square", 46, 0, 182, 102, 174, 3, 1}, // sheet
-    {"triangle", 69, 0, 142, 216, 149, 4, 1}, // sheet
-    {"circle", 67, 69, 141, 95, 79, 5, 1}, // hints
-    {"cross", 194, 69, 137, 157, 189, 6, 2}, // hints
-    {"circle", 323, 69, 141, 95, 79, 8, 1}, // hints
-    {"circle", 67, 101, 141, 95, 79, 9, 1}, // hints
-    {"square", 323, 101, 188, 109, 166, 10, 1}, // hints
-    {"triangle", 67, 133, 119, 184, 135, 11, 1}, // hints
-    {"cross", 194, 133, 137, 157, 189, 12, 2}, // hints
-    {"square", 323, 134, 188, 109, 166, 14, 1}, // hints
-    {"square", 67, 198, 188, 109, 166, 15, 1}, // hints
+    {"circle", 67, 69, 141, 95, 79, 0, 1}, // hints
+    {"cross", 194, 69, 137, 157, 189, 1, 2}, // hints
+    {"circle", 323, 69, 141, 95, 79, 3, 1}, // hints
+    {"circle", 67, 101, 141, 95, 79, 4, 1}, // hints
+    {"square", 323, 101, 188, 109, 166, 5, 1}, // hints
+    {"triangle", 67, 133, 119, 184, 135, 6, 1}, // hints
+    {"cross", 194, 133, 137, 157, 189, 7, 2}, // hints
+    {"square", 323, 134, 188, 109, 166, 9, 1}, // hints
+    {"square", 67, 198, 188, 109, 166, 10, 1}, // hints
+    {"cross", 0, 0, 145, 124, 200, 11, 2}, // sheet
+    {"circle", 23, 0, 148, 77, 77, 13, 1}, // sheet
+    {"square", 46, 0, 182, 102, 174, 14, 1}, // sheet
+    {"triangle", 69, 0, 142, 216, 149, 15, 1}, // sheet
+    {"circle", 67, 69, 141, 95, 79, 16, 1}, // hints
+    {"cross", 194, 69, 137, 157, 189, 17, 2}, // hints
+    {"circle", 323, 69, 141, 95, 79, 19, 1}, // hints
+    {"circle", 67, 101, 141, 95, 79, 20, 1}, // hints
+    {"square", 323, 101, 188, 109, 166, 21, 1}, // hints
+    {"triangle", 67, 133, 119, 184, 135, 22, 1}, // hints
+    {"cross", 194, 133, 137, 157, 189, 23, 2}, // hints
+    {"square", 323, 134, 188, 109, 166, 25, 1}, // hints
+    {"square", 67, 198, 188, 109, 166, 26, 1}, // hints
+    {"circle", 67, 69, 141, 95, 79, 27, 1}, // hints
+    {"cross", 194, 69, 137, 157, 189, 28, 2}, // hints
+    {"circle", 323, 69, 141, 95, 79, 30, 1}, // hints
+    {"circle", 67, 101, 141, 95, 79, 31, 1}, // hints
+    {"square", 323, 101, 188, 109, 166, 32, 1}, // hints
+    {"triangle", 67, 133, 119, 184, 135, 33, 1}, // hints
+    {"cross", 194, 133, 137, 157, 189, 34, 2}, // hints
+    {"square", 323, 134, 188, 109, 166, 36, 1}, // hints
+    {"square", 67, 198, 188, 109, 166, 37, 1}, // hints
+    {"circle", 67, 69, 141, 95, 79, 38, 1}, // hints
+    {"cross", 194, 69, 137, 157, 189, 39, 2}, // hints
+    {"circle", 323, 69, 141, 95, 79, 41, 1}, // hints
+    {"circle", 67, 101, 141, 95, 79, 42, 1}, // hints
+    {"square", 323, 101, 188, 109, 166, 43, 1}, // hints
+    {"triangle", 67, 133, 119, 184, 135, 44, 1}, // hints
+    {"cross", 194, 133, 137, 157, 189, 45, 2}, // hints
+    {"square", 323, 134, 188, 109, 166, 47, 1}, // hints
+    {"square", 67, 198, 188, 109, 166, 48, 1}, // hints
+    {"circle", 67, 69, 141, 95, 79, 49, 1}, // hints
+    {"cross", 194, 69, 137, 157, 189, 50, 2}, // hints
+    {"circle", 323, 69, 141, 95, 79, 52, 1}, // hints
+    {"circle", 67, 101, 141, 95, 79, 53, 1}, // hints
+    {"square", 323, 101, 188, 109, 166, 54, 1}, // hints
+    {"triangle", 67, 133, 119, 184, 135, 55, 1}, // hints
+    {"cross", 194, 133, 137, 157, 189, 56, 2}, // hints
+    {"square", 323, 134, 188, 109, 166, 58, 1}, // hints
+    {"square", 67, 198, 188, 109, 166, 59, 1}, // hints
+    {"circle", 67, 69, 141, 95, 79, 60, 1}, // hints
+    {"cross", 194, 69, 137, 157, 189, 61, 2}, // hints
+    {"circle", 323, 69, 141, 95, 79, 63, 1}, // hints
+    {"circle", 67, 101, 141, 95, 79, 64, 1}, // hints
+    {"square", 323, 101, 188, 109, 166, 65, 1}, // hints
+    {"triangle", 67, 133, 119, 184, 135, 66, 1}, // hints
+    {"cross", 194, 133, 137, 157, 189, 67, 2}, // hints
+    {"square", 323, 134, 188, 109, 166, 69, 1}, // hints
+    {"square", 67, 198, 188, 109, 166, 70, 1}, // hints
+    {"cross", 67, 69, 136, 155, 190, 71, 2}, // hints
+    {"circle", 194, 69, 140, 93, 80, 73, 1}, // hints
+    {"cross", 323, 69, 134, 152, 188, 74, 2}, // hints
+    {"cross", 67, 101, 134, 152, 188, 76, 2}, // hints
+    {"square", 323, 101, 181, 103, 172, 78, 1}, // hints
+    {"triangle", 67, 133, 119, 186, 136, 79, 1}, // hints
+    {"circle", 194, 133, 140, 94, 81, 80, 1}, // hints
+    {"square", 323, 134, 181, 103, 172, 81, 1}, // hints
+    {"square", 67, 198, 181, 103, 172, 82, 1}, // hints
+    {"circle", 0, 0, 148, 77, 77, 83, 1}, // sheet
+    {"cross", 23, 0, 135, 141, 197, 84, 2}, // sheet
+    {"square", 46, 0, 182, 102, 174, 86, 1}, // sheet
+    {"triangle", 69, 0, 142, 216, 149, 87, 1}, // sheet
 };
 
 static const Picture pictures[] = {
-    {"sheet", 128, 64, 0x8a6cfb7851a3a950ull, 0, 4},
-    {"hints", 512, 512, 0x09a9bef688af7d86ull, 4, 9},
+    {"hints", " SLUS-20318 en ", 512, 512, 0x09a9bef688af7d86ull, 0, 9},
+    {"sheet", " SLUS-20318 en  SLES-50920 en  SLES-50920 fr  SLES-50920 de  SLES-50920 it  SLES-50920 es ", 128, 64, 0x8a6cfb7851a3a950ull, 9, 4},
+    {"hints", " SLES-50920 en ", 512, 512, 0x64829617dad7e710ull, 13, 9},
+    {"hints", " SLES-50920 fr ", 512, 512, 0xa3e5c7c21746cdb9ull, 22, 9},
+    {"hints", " SLES-50920 de ", 512, 512, 0x42d8d30ac95841e1ull, 31, 9},
+    {"hints", " SLES-50920 it ", 512, 512, 0x64d9f1d06d9c9d4aull, 40, 9},
+    {"hints", " SLES-50920 es ", 512, 512, 0x7adab22720c12ef4ull, 49, 9},
+    {"hints", " SLPS-25057 ja ", 512, 512, 0x64c2b65a34f9f106ull, 58, 9},
+    {"sheet", " SLPS-25057 ja ", 128, 64, 0x9926de7dce105186ull, 67, 4},
 };
 
 } // namespace pcr::button_pictures_data

@@ -7,10 +7,14 @@
     {
       "id": "game",
       "role": "game",
-      "label": "Your King's Field: The Ancient City disc, the USA release (SLUS-20318): an .iso or .chd image, or the disc's files in a folder.",
+      "label": "Your King's Field IV disc: the North American (SLUS-20318), European (SLES-50920) or Japanese (SLPS-25057) release, as an .iso or .chd image, or the disc's files in a folder.",
       "formats": [{ "type": "file", "extensions": ["iso", "chd"] }, { "type": "folder" }],
-      "check": { "ids": ["SLUS-20318"] },
-      "dumps": [{ "name": "USA", "size": 3464921088, "crc32": "879215a7" }]
+      "check": { "ids": ["SLUS-20318", "SLES-50920", "SLPS-25057"] },
+      "dumps": [
+        { "name": "USA", "size": 3464921088, "crc32": "879215a7" },
+        { "name": "Europe", "size": 4294508544, "crc32": "6ade8fcd" },
+        { "name": "Japan", "size": 3502997504, "crc32": "87edf9db" }
+      ]
     }
   ],
   "start": {

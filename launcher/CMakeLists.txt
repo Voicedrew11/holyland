@@ -27,6 +27,8 @@ endif()
 add_library(launcher_core STATIC
     ${ROOT}/port/platform/data_dir.c
     ${ROOT}/port/platform/disc_image.c
+    ${ROOT}/port/platform/disc_release.c   # the releases the disc may be (port/disc_release.h)
+    ${ROOT}/port/platform/own_text.cpp     # Holyland's own words in the player's language (port/own_text.h)
     ${ROOT}/port/platform/iso9660.c
     ${ROOT}/port/platform/update_notice.c
     ${ROOT}/third_party/cjson/cJSON.c
@@ -42,7 +44,9 @@ add_library(launcher_core STATIC
     build_log.cpp
     crash_report.cpp
     build_local.cpp
-    disc_check.cpp
+    ${ROOT}/port/platform/disc_check.cpp   # is it the player's disc (port/include/port/disc_check.hpp)
+    ${ROOT}/port/platform/disc_list.cpp    # the discs the player added (port/include/port/disc_list.hpp)
+    ${ROOT}/port/platform/file_replace.c   # a file put in place in one step (port/include/port/file_replace.h)
     launcher_files.cpp
     rml_text.cpp
     self_update.cpp

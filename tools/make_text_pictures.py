@@ -3,15 +3,18 @@
 in IPA P Mincho (port/gs/shared/text_pictures.h). Committed: building the port needs neither the font nor the disc,
 only changing the words does.
 
-    python3 tools/make_text_pictures.py --iso path/to/kfiv_us.iso [--font port/ui/res/fonts/HolylandMincho.ttf]
+    python3 tools/make_text_pictures.py --iso kfiv_us.iso [--iso kfiv_pal.iso --iso kfiv_jp.iso]
+                                        [--font port/ui/res/fonts/HolylandMincho.ttf]
 
-Needs Pillow and pycdlib (pip install pillow pycdlib). The disc gives each picture's texels, of which only a hash is
-written (to know the picture when the game sends it); the font gives the letters, written as pictures of text, which
-the IPA Font License (third_party/ipa-fonts/) lets us ship.
+Needs numpy, Pillow (pip install numpy pillow). Each disc gives its pictures' texels, of which only a hash is written
+(to know the picture when the game sends it); the font gives the letters, written as pictures of text, which the IPA
+Font License (third_party/ipa-fonts/) lets us ship. Only the discs given are written: give all three.
 
-The pictures (SLUS-20318):
-- menu/menu.tmx, the menu's: its 21 buttons (256 x 64, a word on a blue glow) and the sheet of button hints
-  (block 1, 512 x 512: ":Back", ":Confirm" and so on beside the controller's buttons, on nothing).
+The pictures, in menu/menu.tmx of each disc and language (docs/port/DISCS.md; each archive has them in other blocks):
+its 21 buttons (256 x 64, a word on a blue glow) and the sheet of button hints (512 x 512: ":Back", ":Confirm" and so
+on beside the controller's buttons, on nothing). The words are the disc's, as they read, except where the European
+disc left a word in English or cut one short (WORDS' notes): those are written in the language. A picture two discs
+share (the European disc reuses some of the USA disc's) has each disc's words; the port picks by the disc played.
 The title's and game over's choices (title/title_menu1-5.tm2, title/gameover_*.tm2) are left as the disc has them:
 their typewriter letters are not the Mincho the rest is redrawn in.
 Each word is given by the part of its picture it is in (a region, in texels) and the rows its capitals stand on;
@@ -33,58 +36,135 @@ CAP = 20 * SCALE  # (the letters' capitals' height, in finer texels: the menu bu
 SUPERSAMPLE = 4  # (each letter drawn this much finer, then averaged: smooth edges)
 STROKE = 2  # (supersampled pixels added round each stroke: IPA P Mincho's hairlines a little firmer)
 
-# (name in KF4.DAT, block of a .tmx or None for a lone picture, background, [(word, region x0 y0 x1 y1, cap top,
-# baseline, alignment)]); rows: the capitals' top row and the row under their foot
+# Each disc's pictures: {disc: (button words by block, hint words by place)}; disc is as port_disc_played names it.
+# A button word is centred on its glow; FIT words (the Japanese disc's) are sized to the game's ink, top to bottom,
+# not to capitals' rows. A hint is (word, column, row[, region's right edge]).
 BUTTON = (0, 10, 256, 56)
-PICTURES = []
-for block, word in [(14, "Load"), (15, "Quit"), (16, "Load Data"), (17, "Settings"), (18, "Key Config"), (19, "Buy"),
-                    (20, "Upgrade"), (21, "Repair"), (22, "Sell"), (23, "Receive"), (24, "Item"), (25, "Save Data"),
-                    (26, "Brightness"), (27, "Magic"), (28, "Equipment"), (29, "Status"), (30, "Keys"),
-                    (31, "Journal"), (32, "Arrange"), (33, "System"), (38, "Exchange")]:
-    PICTURES.append(("menu/menu.tmx", block, "GLOW", [(word, BUTTON, 22, 42, "CENTRE")]))
+US_BUTTONS = {14: "Load", 15: "Quit", 16: "Load Data", 17: "Settings", 18: "Key Config", 19: "Buy", 20: "Upgrade",
+              21: "Repair", 22: "Sell", 23: "Receive", 24: "Item", 25: "Save Data", 26: "Brightness", 27: "Magic",
+              28: "Equipment", 29: "Status", 30: "Keys", 31: "Journal", 32: "Arrange", 33: "System", 38: "Exchange"}
+US_HINTS = [(":Back", 0, 0), (":Back", 0, 1), (":Status", 0, 2), (":Low", 0, 3), (":List", 0, 4),
+            (":Hide/Show", 1, 0), (":Select", 1, 1), (":Confirm", 1, 2), (":High", 1, 3), (":Next Page", 1, 4),
+            (":Back", 2, 0), (":Keys", 2, 1), (":Items", 2, 2)]
 
 
-def hint(word, column, row):
+def hints_of(column0, column1, column2):
+    """the 3 x 5 grid of hints, each column's words top down (None: no hint there)"""
+    out = []
+    for column, words in enumerate((column0, column1, column2)):
+        for row, word in enumerate(words):
+            if word is not None:
+                out.append((word, column, row) if isinstance(word, str) else (word[0], column, row, word[1]))
+    return out
+
+
+WORDS = {
+    "SLUS-20318 en": ("KF4.DAT", 1, US_BUTTONS, US_HINTS),
+    "SLES-50920 en": ("KF4_ENG.DAT", 37, {
+        11: "Load", 12: "Quit", 13: "Load Data", 14: "Settings", 15: "Button Config", 16: "Buy", 17: "Upgrade",
+        18: "Repair", 19: "Sell", 20: "Receive", 21: "Item", 22: "Save Data", 23: "Brightness", 24: "Magic",
+        25: "Equipment", 26: "Status", 27: "Keys", 28: "Diary", 29: "Arrange", 30: "System", 35: "Swap"},
+        hints_of([":Back", ":Back", ":Status", ":Low", ":List"],
+                 [":Hide/Show", ":Select", ":Verify", ":High", ":Next Page"],
+                 [":Back", ":Keys", ":Items"])),
+    # (the disc's "Upg." is English: "Amél."; its ":Sélectione" misspelt)
+    "SLES-50920 fr": ("KF4_FRA.DAT", 22, {
+        1: "Ech.", 2: "Clés", 3: "Amél.", 4: "Cadre", 5: "Ven.", 6: "Statut", 7: "Système", 8: "Sauve data",
+        9: "Magie", 10: "Charge", 11: "Charge data", 12: "Arrête", 13: "Rec.", 14: "Rep.", 15: "Journal",
+        16: "Article", 17: "Equipement", 18: "Ach.", 19: "touche Config", 20: "Eclat", 21: "Arrange"},
+        hints_of([":Arrière", ":Arrière", ":Statut", ":Bas", ":Liste"],
+                 [":Cache/Vue", ":Sélectionne", ":Vérifie", ":Haut", ":Autre page"],
+                 [":Arrière", ":Clés", ":Articles"])),
+    # (the disc's "Quit", ":Hide/Show" and ":Next Page" are English; "Ladung" is a cargo, not loading; its
+    # ":SchlüsselStatut" runs past its hint's sprite)
+    "SLES-50920 de": ("KF4_GER.DAT", 21, {
+        1: "Tauschen", 2: "Schlüssel", 3: "Aufwerten", 4: "Einstellung", 5: "Verkaufen", 6: "Status", 7: "System",
+        8: "Daten speichern", 9: "Magie", 10: "Laden", 11: "Daten laden", 12: "Beenden", 13: "Erhalten",
+        14: "Reparatur", 15: "Tagebuch", 16: "Teile", 17: "Ausrüstung", 18: "Kaufen", 19: "Helligkeit",
+        20: "Einrichten", 39: "Taste Konfig"},
+        hints_of([":Zurück", ":Zurück", ":Zustand", ":Niedrig", ":Liste"],
+                 [":Ein/Aus", ":Auswahl", ":Bestätigen", ":Hoch", ":Weiter"],
+                 [":Zurück", (":Schlüssel", 500), ":Artikel"])),
+    # (the disc's ":Hide/Show" is English)
+    "SLES-50920 it": ("KF4_ITA.DAT", 22, {
+        1: "Cambia", 2: "Chiavi", 3: "Migliora", 4: "Valori definiti", 5: "Vendi", 6: "Stato", 7: "Sistema",
+        8: "Salvaguarda Dati", 9: "Magico", 10: "Caricamento", 11: "Carica Dati", 12: "Esci", 13: "Ricevi",
+        14: "Ripara", 15: "Agenda", 16: "Articolo", 17: "Equipaggio", 18: "Compra", 19: "Tasto Config",
+        20: "Chiarezza", 21: "Preparazione"},
+        hints_of([":Indietro", ":Indietro", ":Stato", ":Basso", ":Lista"],
+                 [":Nascondi", ":Seleziona", ":Verifica", ":Alto", ":Gira Pag."],
+                 [":Indietro", ":Chiavi", ":Articoli"])),
+    # (the disc's "Settings", "Status", ":Status" and ":Select" are English)
+    "SLES-50920 es": ("KF4_SPA.DAT", 21, {
+        1: "Cambiar", 2: "Teclas", 3: "Actualizar", 4: "Opciones", 5: "Vende", 6: "Estado", 7: "Sistema",
+        8: "Grabar data", 9: "Magia", 10: "Cargar", 11: "Cargar data", 12: "Abandonar", 13: "Recibir",
+        14: "Repara", 15: "Diario", 16: "Pieza", 17: "Equipo", 18: "Compra", 19: "Luminosidad", 20: "Arreglar",
+        39: "Botón Config"},
+        hints_of([":Atrás", ":Atrás", ":Estado", ":Bajo", ":Lista"],
+                 [":Esconder/Mostrar", ":Elegir", ":Verificar", ":Alto", ":Prox Pag"],
+                 [":Atrás", ":Teclas", ":Piezas"])),
+    # (its hints are in English capitals on the disc: kept)
+    "SLPS-25057 ja": ("KF4.DAT", 1, {
+        14: "ロードゲーム", 15: "ゲーム終了", 16: "データロード", 17: "オプション設定", 18: "操作キー変更",
+        19: "購入", 20: "強化", 21: "修理", 22: "売却", 23: "受取", 24: "アイテム使用", 25: "データセーブ",
+        26: "輝度設定", 27: "補助魔法詠唱", 28: "装備変更", 29: "詳細ステータス", 30: "キーリスト", 31: "回想",
+        32: "アイテム整理", 33: "システム", 38: "交換"},
+        hints_of([":EXIT", ":CANCEL", ":GUIDE", ":DOWN", ":LIST"],
+                 [":TOGGLE", ":CHANGE", ":OK", ":GAIN", ":TURN PAGE"],
+                 [":QUIT", ":KEY LIST", ":ITEM LIST"])),
+}
+
+
+def hint(word, column, row, right=None):
     x0, x1 = ((88, 190), (215, 322), (343, 440))[column]  # (from each colon to before the next column's buttons)
     baseline = 88 + 32 * row
-    return (word, (x0, baseline - 18, x1, baseline + 5), baseline - 13, baseline, "LEFT")
+    return (word, (x0, baseline - 18, right or x1, baseline + 5), baseline - 13, baseline, "LEFT")
 
 
-PICTURES.append(("menu/menu.tmx", 1, "PLAIN", [
-    hint(":Back", 0, 0), hint(":Back", 0, 1), hint(":Status", 0, 2), hint(":Low", 0, 3), hint(":List", 0, 4),
-    hint(":Hide/Show", 1, 0), hint(":Select", 1, 1), hint(":Confirm", 1, 2), hint(":High", 1, 3),
-    hint(":Next Page", 1, 4),
-    hint(":Back", 2, 0), hint(":Keys", 2, 1), hint(":Items", 2, 2),
-]))
+def is_cjk(word):
+    return any(ord(c) >= 0x3000 for c in word)
 
 
-def read_dat(iso_path, names):
-    import pycdlib
-    iso = pycdlib.PyCdlib()
-    iso.open(iso_path)
-    files = {}
-    with iso.open_file_from_iso(iso_path="/DATA/KF4.DAT;1") as dat:
-        count = struct.unpack_from("<I", dat.read(0x40), 4)[0]
-        table = dat.read(count * 64)
-        for i in range(count):
-            entry = table[i * 64:(i + 1) * 64]
-            name = entry[:52].split(b"\0")[0].decode()
-            size, _, offset = struct.unpack_from("<III", entry, 52)
-            if name in names:
-                dat.seek(offset)
-                files[name] = dat.read(size)
-    iso.close()
-    return files
+def disc_archives(iso_path):
+    """{disc key: archive member reader} of a disc image: make_button_pictures' finding of the archives"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from make_button_pictures import disc_archives as archives_of
+    iso, found = archives_of(iso_path)
+    return {disc: (lambda archive=archive: iso.read(iso.members(archive)[TMX])) for disc, archive in found}
+
+
+TMX = "menu/menu.tmx"
 
 
 def picture(data, block):
-    """(width, height, indices) of a PSMT8 picture: a lone one or a .tmx's block"""
-    at = 0 if block is None else struct.unpack_from("<i", data, 16 + 16 * block)[0]
-    tex0 = struct.unpack_from("<Q", data, at + 16)[0]
-    psm, width, height = (tex0 >> 20) & 0x3F, 1 << ((tex0 >> 26) & 15), 1 << ((tex0 >> 30) & 15)
-    assert psm == 0x13, f"block {block}: PSMT8 expected, {psm:#x}"
-    indices = data[at + 32:at + 32 + width * height]
-    return width, height, indices
+    """(width, height, indices, RGBA colours) of a PSMT8 .tmx block"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from make_button_pictures import sheet_picture
+    width, height, indices, colours = sheet_picture(data, block)
+    return width, height, indices.tobytes(), colours
+
+
+def ink_rows(colours, region):
+    """the first and past-the-last rows of the game's word's ink in a region (text_pictures.cpp's is_ink)"""
+    x0, y0, x1, y1 = region
+    rows = []
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            r, g, b = (int(v) for v in colours[y][x][:3])
+            if min(r, g, b) > 150 and max(r, g, b) - min(r, g, b) < 45:
+                rows.append(y)
+                break
+    return rows[0], rows[-1] + 1
+
+
+def fitted_rows(glyphs, word, top, bottom):
+    """cap top and baseline rows that make the word's ink span rows top to bottom (text_pictures.cpp draws a word's
+    letters (baseline - cap_top) / CAP times their size, the baseline under its row)"""
+    ascent = max(glyphs[c][1] for c in word if glyphs[c][3])
+    descent = max(glyphs[c][3] - glyphs[c][1] for c in word if glyphs[c][3])
+    scale = (bottom - top) * SCALE / (ascent + descent)  # (finer texels a letter's texel)
+    baseline = top + ascent * scale / SCALE
+    return round(baseline - scale * CAP / SCALE), round(baseline)
 
 
 def fnv1a(data):
@@ -143,7 +223,7 @@ def write_header(glyphs, pictures):
         "",
         "// A letter: its picture's place from the pen on the baseline (left; top, rows above it), in finer texels",
         "struct Glyph {",
-        "    char character;",
+        "    char32_t character;",
         "    int16_t left, top;",
         "    uint16_t width, height, advance;",
         "    uint32_t start; // (in coverage)",
@@ -160,6 +240,7 @@ def write_header(glyphs, pictures):
         "};",
         "",
         "struct Picture {",
+        "    const char *discs; // (each disc and language whose picture it is, as \" SLES-50920 de \": spaces round each)",
         "    uint16_t width, height;",
         "    uint64_t hash; // (FNV-1a of its indices, rows top down)",
         "    Background background;",
@@ -170,7 +251,7 @@ def write_header(glyphs, pictures):
     lines.append("static const Glyph glyphs[] = {")
     start = 0
     for ch, (left, top, w, h, adv, _) in glyphs.items():
-        lines.append(f"    {{{ord(ch)}, {left}, {top}, {w}, {h}, {adv}, {start}}}, // {ch!r}")
+        lines.append(f"    {{U'\\x{ord(ch):x}', {left}, {top}, {w}, {h}, {adv}, {start}}}, // {ch}")
         start += w * h
     lines.append("};")
     lines.append("")
@@ -185,8 +266,9 @@ def write_header(glyphs, pictures):
     first = 0
     for p in pictures:
         bg = "Background::Glow" if p["background"] == "GLOW" else "Background::Plain"
-        lines.append(f"    {{{p['width']}, {p['height']}, {p['hash']:#018x}ull, {bg}, {first}, {len(p['words'])}}}, "
-                     f"// {p['name']}" + (f" block {p['block']}" if p["block"] is not None else ""))
+        discs = " " + "  ".join(p["discs"]) + " "
+        lines.append(f"    {{{c_string(discs)}, {p['width']}, {p['height']}, {p['hash']:#018x}ull, {bg}, {first}, "
+                     f"{len(p['words'])}}}, // {p['name']}")
         first += len(p["words"])
     lines.append("};")
     lines.append("")
@@ -195,7 +277,7 @@ def write_header(glyphs, pictures):
     for ch, (_, _, w, h, _, data) in glyphs.items():
         if not data:
             continue
-        lines.append(f"    // {ch!r}")
+        lines.append(f"    // {ch}")
         for row in range(h):
             lines.append("    " + ",".join(str(b) for b in data[row * w:(row + 1) * w]) + ",")
     lines.append("};")
@@ -208,22 +290,48 @@ def write_header(glyphs, pictures):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--iso", required=True)
+    parser.add_argument("--iso", required=True, action="append", help="a disc image (any number)")
     parser.add_argument("--font", default=FONT)
     args = parser.parse_args()
 
-    files = read_dat(args.iso, {p[0] for p in PICTURES})
-    pictures = []
+    readers = {}
+    for iso_path in args.iso:
+        readers.update(disc_archives(iso_path))
     characters = set()
-    for name, block, background, words in PICTURES:
-        width, height, indices = picture(files[name], block)
-        pictures.append({"name": name, "block": block, "background": background, "words": words, "width": width,
-                         "height": height, "hash": fnv1a(indices)})
-        for w in words:
-            characters.update(w[0])
-    hashes = [(p["width"], p["height"], p["hash"]) for p in pictures]
-    assert len(set(hashes)) == len(hashes), "two pictures with the same hash"
+    for _, _, buttons, hints in WORDS.values():
+        for word in list(buttons.values()) + [h[0] for h in hints]:
+            characters.update(word)
     glyphs = letters(args.font, characters)
+
+    pictures, by_key = [], {}
+    for disc, (archive, hints_block, buttons, hints) in WORDS.items():
+        if disc not in readers:
+            print(f"{disc}: no disc given for it, left out")
+            continue
+        tmx = readers[disc]()
+        wanted = [(block, "GLOW", [word]) for block, word in buttons.items()]
+        wanted.append((hints_block, "PLAIN", None))
+        for block, background, words in wanted:
+            width, height, indices, colours = picture(tmx, block)
+            if words is None:
+                placed = [hint(*h) for h in hints]
+            else:
+                word = words[0]
+                if is_cjk(word):
+                    cap_top, baseline = fitted_rows(glyphs, word, *ink_rows(colours, BUTTON))
+                else:
+                    cap_top, baseline = 22, 42
+                placed = [(word, BUTTON, cap_top, baseline, "CENTRE")]
+            h = fnv1a(indices)
+            key = (width, height, h, tuple(placed))
+            if key in by_key:  # (the same picture with the same words on another disc)
+                by_key[key]["discs"].append(disc)
+                continue
+            entry = {"name": f"{TMX} block {block} ({archive})", "discs": [disc], "background": background,
+                     "words": placed, "width": width, "height": height, "hash": h}
+            by_key[key] = entry
+            pictures.append(entry)
+    glyphs = {c: g for c, g in glyphs.items() if any(c in w[0] for p in pictures for w in p["words"])}
     write_header(glyphs, pictures)
     print(f"wrote {OUT} ({len(pictures)} pictures, {len(glyphs)} letters, "
           f"{sum(g[2] * g[3] for g in glyphs.values())} bytes of coverage)")

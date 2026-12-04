@@ -89,13 +89,13 @@ typedef struct {
 } PortStatsSpell;
 
 typedef struct {
-    char text[96];             /* what it does, with the numbers */
+    char text[160];            /* what it does, with the numbers */
     char item[PORT_STATS_NAME]; /* the item (from the game's own names), or "" */
 } PortStatsEffect;
 
 typedef struct {
-    char text[64];
-    char brief[32];            /* the same, short (the timers on screen) */
+    char text[128];
+    char brief[64];            /* the same, short (the timers on screen) */
     int frames;                /* game frames left */
 } PortStatsTimer;
 
@@ -107,7 +107,7 @@ typedef struct {
 #define PORT_STATS_MENU_ITEMS 4    /* Item (use one) */
 #define PORT_STATS_MENU_ARRANGE 5  /* Arrange (everything owned) */
 #define PORT_STATS_MENU_LINES 6
-#define PORT_STATS_MENU_LINE 96
+#define PORT_STATS_MENU_LINE 160
 
 typedef struct {
     int screen;                /* PORT_STATS_MENU_ */

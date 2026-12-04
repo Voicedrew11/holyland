@@ -20,7 +20,7 @@
    feet) and shades floors by their height against his.
 
    The fog of war: rays go out from the player along the floor (a step of at most CLIMB a cell), revealing
-   each layer they cross, stopping at a wall; looking down off a ledge reveals the floor below. The explored
+   each layer they cross, stopping at a wall or a closed door; looking down off a ledge reveals the floor below. The explored
    layers are kept per map, as runs (Automap_Serialize), and saved per save by port/platform/automap.c.
 
    The markers come from the map objects (map_slot_objects, their kind from param/obj.prm), the entities
@@ -40,6 +40,7 @@
 #include "model/model.h"
 #include "player/player.h"
 #include "port/automap.h"
+#include "port/own_text.h"
 #include "script/script.h"
 #include "port/platform.h"
 #include "port/savestate.h"
@@ -67,7 +68,9 @@ void sceVu0RotMatrixX(void *dst, void *src, float angle);
 void sceVu0RotMatrixY(void *dst, void *src, float angle);
 void sceVu0RotMatrixZ(void *dst, void *src, float angle);
 void sceVu0TransMatrix(void *dst, void *src, void *translation);
+void sceVu0MulMatrix(void *dst, void *m0, void *m1);
 extern GameStatus game_status;
+extern EventRunner view_ray_status;
 extern EntitySpawnInfo *map_spawn_infos[2];
 extern s16 *map_item_model_kinds[2];
 extern char *entity_params;
@@ -103,6 +106,7 @@ int Automap_PersonPage(int record);
 #define REACH 3400.0f        /* how far the rays reveal */
 #define RAYS 720
 #define AIR_CELLS 24         /* a ray goes this far over a drop or over nothing before it stops */
+#define SOLIDS PORT_AUTOMAP_SOLIDS
 #define FAR_CELLS 14         /* a DEATH layer this far from any floor is not drawn */
 #define MAX_MAPS 128
 #define MAX_MARKERS 1024
@@ -115,6 +119,8 @@ static uint8_t *seen;
 static uint32_t layout_hash;
 static int built_slot = -1;           /* the slot and records the plan was built from */
 static const char *built_records;
+static float shut_leaves[2][0x200][4];  /* object_door_leaf: each door's leaf as last seen shut, by slot and object */
+static uint8_t shut_leaf_known[2][0x200];
 
 typedef struct {
     int map;
@@ -136,6 +142,7 @@ static int last_reveal_cell = -1;
 static float last_reveal_heading;
 static int polls;
 static int polls_since_build;
+static uint32_t built_object_key, pending_object_key; /* object_floors_key as built, and at the last look */
 
 /* ---- Text ---------------------------------------------------------------------------------------- */
 /* The game's text codes (font.txc, item_nam.prm): 0x08xx is the character xx + 0x20, 0x8000 a line break,
@@ -186,7 +193,7 @@ static void item_name(int item, char *out, size_t size) {
         decode((const u16 *)&item_name_defs[item], 0x30 / 2, out, size);
     }
     if (out[0] == 0) {
-        snprintf(out, size, "item %d", item);
+        snprintf(out, size, port_own_text(OWN_WORD("item %d")), item);
     }
 }
 
@@ -262,7 +269,7 @@ static void person_name(int record, int model, char *out, size_t size) {
         }
     }
     if (out[0] == 0) {
-        snprintf(out, size, "Person");
+        snprintf(out, size, "%s", port_own_text(OWN_WORD("Person")));
     }
 }
 
@@ -673,6 +680,66 @@ static void floor_triangle(const float a[3], const float b[3], const float c[3],
     raster(a, b, c, add_layer, &kind);
 }
 
+/* A cell with no floor keeps the heights its walls fill as up to SOLIDS spans (top, bottom), not as one from the
+   highest to the lowest: a ceiling far above and a ledge's edge below the floor's height are no wall at the
+   height between them, which a ray over the drop must cross. A span joins one it touches (or comes within
+   WALL_LOW of); when they are all taken, the nearest two are made one */
+static void add_solid(int16_t *top, int16_t *bottom, int lo, int hi) {
+    int k, best = -1, gap, best_gap = 0x7FFFFFFF, a, b;
+
+    for (;;) {
+        for (k = 0; k < SOLIDS && top[k] != NO_Y; k++) {
+            if (lo <= bottom[k] + WALL_LOW && hi >= top[k] - WALL_LOW) {
+                break;
+            }
+        }
+        if (k == SOLIDS || top[k] == NO_Y) {
+            break;
+        }
+        /* joined: take it out and add the whole again (it may now touch another) */
+        lo = lo < top[k] ? lo : top[k];
+        hi = hi > bottom[k] ? hi : bottom[k];
+        for (; k + 1 < SOLIDS && top[k + 1] != NO_Y; k++) {
+            top[k] = top[k + 1];
+            bottom[k] = bottom[k + 1];
+        }
+        top[k] = bottom[k] = NO_Y;
+    }
+    for (k = 0; k < SOLIDS && top[k] != NO_Y; k++) {
+    }
+    if (k < SOLIDS) {
+        top[k] = (int16_t)lo;
+        bottom[k] = (int16_t)hi;
+        return;
+    }
+    /* all taken: the new one goes into the span nearest it */
+    for (k = 0; k < SOLIDS; k++) {
+        a = lo > bottom[k] ? lo - bottom[k] : 0;
+        b = top[k] > hi ? top[k] - hi : 0;
+        gap = a > b ? a : b;
+        if (gap < best_gap) {
+            best_gap = gap;
+            best = k;
+        }
+    }
+    top[best] = (int16_t)(lo < top[best] ? lo : top[best]);
+    bottom[best] = (int16_t)(hi > bottom[best] ? hi : bottom[best]);
+}
+
+/* whether a cell's walls (add_solid) stand at height y: a span rises above it by WALL_LOW and reaches down to
+   within WALL_HIGH of it */
+static int solid_at(size_t cell, int y) {
+    const int16_t *top = solid_top + cell * SOLIDS, *bottom = solid_bottom + cell * SOLIDS;
+    int k;
+
+    for (k = 0; k < SOLIDS && top[k] != NO_Y; k++) {
+        if (top[k] < y - WALL_LOW && bottom[k] > y - WALL_HIGH) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* a wall from y lo (its top) to hi (its bottom) in cell (i, j) */
 static void stamp_wall(int i, int j, int lo, int hi) {
     PortAutomapLayer *l;
@@ -695,14 +762,8 @@ static void stamp_wall(int i, int j, int lo, int hi) {
     if (any) {
         return;
     }
-    cell = (size_t)j * plan.width + i;
-    if (solid_top[cell] == NO_Y) {
-        solid_top[cell] = (int16_t)lo;
-        solid_bottom[cell] = (int16_t)hi;
-    } else {
-        solid_top[cell] = (int16_t)(lo < solid_top[cell] ? lo : solid_top[cell]);
-        solid_bottom[cell] = (int16_t)(hi > solid_bottom[cell] ? hi : solid_bottom[cell]);
-    }
+    cell = ((size_t)j * plan.width + i) * SOLIDS;
+    add_solid(solid_top + cell, solid_bottom + cell, lo, hi);
 }
 
 static void wall_cell(int i, int j, float y, void *context) {
@@ -796,11 +857,139 @@ static void mark_far(void) {
     free(d);
 }
 
+/* ---- The map objects' floors -----------------------------------------------------------------------
+   A walkway, a bridge or a lift is a map object, not a record: the player stands on the floor strips of its
+   collision mesh (Collision_StandOnObjects, Collision_StandOnMeshObj) as he stands on the records'. Its floor
+   goes into the plan as the object stands now, where the records have no floor within MERGE of it (the top of a
+   brazier or a pillar standing on a floor is no floor of its own); a raised drawbridge stands upright and so do
+   its floor strips, so only the ones that lie flat count. The plan is built again when an object's floor comes,
+   goes or moves and then stays (object_floors_key, Automap_Poll). */
+#define OBJECT_FLAT 0.7f /* a floor triangle of an object whose normal's y (of 1) is under this stands too steep */
+
+/* whether the player stands on the object by its mesh: in use, reaching out, with floor strips (the box, the
+   double door, the quad and the pitfall are tested otherwise, and the pitfall is a trap). A drawbridge is a
+   pivot switch (kind 30): off it stands raised (its model's turn, so its mesh's too), on it lies down, as its
+   file places it; raised it is no floor (the top of its end is not one the player reaches) */
+static int object_floor_kind(int kind, u32 state) {
+    return kind != 1 && kind != 2 && kind != 17 && kind != 18 && (kind != 30 || (state & MAP_OBJECT_ON));
+}
+
+static int object_has_floor(const MapObject *o) {
+    const CollisionMesh *mesh;
+
+    if (o->definition == NULL || o->model == NULL || !(o->state_flags & MAP_OBJECT_IN_USE) || o->reach_radius <= 0.0f ||
+        !object_floor_kind(o->definition->kind, o->state_flags)) {
+        return 0;
+    }
+    mesh = (const CollisionMesh *)o->model->strips;
+    return mesh != NULL && mesh->point_count >= 4 && mesh->floor_strip_count > 0;
+}
+
+static void object_floor_cell(int i, int j, float y, void *context) {
+    const PortAutomapLayer *l = cell_layers(i, j);
+    int kind = PORT_AUTOMAP_FLOOR, n;
+
+    (void)context;
+    for (n = 0; n < LAYERS && l[n].y != NO_Y; n++) {
+        if (abs(l[n].y - (int)y) < MERGE) {
+            return;
+        }
+    }
+    add_layer(i, j, y, &kind);
+}
+
+static void object_floor_triangle(const float a[3], const float b[3], const float c[3], int effect, void *context) {
+    float u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, v[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+    float n[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+    float length = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+
+    (void)effect;
+    if (length < 1e-3f || fabsf(n[1]) / length < OBJECT_FLAT) {
+        return;
+    }
+    if (context != NULL) { /* object_floors for the plan's bounds */
+        grow_bounds(a, b, c, effect, context);
+        return;
+    }
+    raster(a, b, c, object_floor_cell, NULL);
+}
+
+static u32 file_object_state(int i);
+
+/* the floors of the objects of the plan's source: a slot's objects as they stand, or a map file's in the browsed
+   state (browse_prepare) where the file places them; drawn into the plan, or with `bounds` grown by them (a room
+   can be an object standing beyond the records' floors: The King's Throne, Upper's Hall of Wands) */
+static void object_floors(const PlanSource *source, Bounds *bounds) {
+    int i;
+
+    if (source->file == NULL) {
+        for (i = 0; i < map_object_counts[source->slot]; i++) {
+            const MapObject *o = &map_slot_objects[source->slot][i];
+
+            if (object_has_floor(o)) {
+                mesh_triangles(o->model, 1, object_floor_triangle, bounds);
+            }
+        }
+        return;
+    }
+    {
+        static const float none[3] = {0.0f, 0.0f, 0.0f};
+        const MapFile *f = source->file;
+        int count = f->header->object_count < 0x200 ? f->header->object_count : 0x200;
+
+        for (i = 0; i < count; i++) {
+            const MapObjectUnk08 *src = (const MapObjectUnk08 *)(f->objects + i * 0x80);
+            const MapObjectUnk04 *def = (const MapObjectUnk04 *)&map_object_defs[src->def_index * 0x80];
+            uint32_t at;
+            float m[16];
+
+            if (!(file_object_state(i) & MAP_OBJECT_IN_USE) || !object_floor_kind(def->kind, file_object_state(i)) ||
+                src->collision_mesh_index == 0xFFFF ||
+                src->collision_mesh_index >= f->header->object_collision_count ||
+                (at = file_mesh(f, (uint32_t)f->header->object_collision_offset, src->collision_mesh_index)) == 0 ||
+                file_u32(f->data + at + 0x0C) < 4 || file_f32(f->data + at + 0x10) <= 0.0f) {
+                continue;
+            }
+            file_matrix((const uint8_t *)src, 1, m);
+            file_mesh_triangles(f, at, m, none, 1, object_floor_triangle, bounds);
+        }
+    }
+}
+
+/* what the floors of a slot's objects hang on: which objects have them, the meshes and where they stand */
+static uint32_t object_floors_key(int slot) {
+    uint32_t h = 2166136261u;
+    int i, k;
+
+    for (i = 0; slot >= 0 && i < map_object_counts[slot]; i++) {
+        const MapObject *o = &map_slot_objects[slot][i];
+        const CollisionMesh *mesh;
+        const uint32_t *words;
+
+        if (!object_has_floor(o)) {
+            continue;
+        }
+        mesh = (const CollisionMesh *)o->model->strips;
+        words = (const uint32_t *)o->model->collision_matrix;
+        h = fnv(fnv(h, (uint32_t)i), (uint32_t)(size_t)mesh);
+        for (k = 0; k < 16; k++) {
+            h = fnv(h, words[k]);
+        }
+        words = EE_PTR(const uint32_t *, mesh->points);
+        for (k = 0; k < (int)mesh->point_count * 4; k++) {
+            h = fnv(h, words[k]);
+        }
+    }
+    return h;
+}
+
 static void apply_stored(void);
 static void find_exits(const char *records, int count, const char *origins);
 static void scan_script(const u32 *cursor, const u32 *end);
 static int script_gift(int label, int depth);
 static int script_message(int label);
+
+static int keep_seen; /* build_plan leaves the stored seen state out: rebuild carries the plan's own over */
 
 /* the floor plan of map `map` from `source` into the plan in hand, with the seen state stored for it (the
    ways and the script's links are the caller's) */
@@ -812,6 +1001,7 @@ static void build_plan(const PlanSource *source, int map, float x, float z) {
     plan.map = map;
     source_triangles(source, 1, grow_bounds, &bounds);
     source_triangles(source, 5, grow_bounds, &bounds);
+    object_floors(source, &bounds);
     if (!bounds.any) {
         bounds.x0 = bounds.x1 = x;
         bounds.z0 = bounds.z1 = z;
@@ -829,8 +1019,8 @@ static void build_plan(const PlanSource *source, int map, float x, float z) {
     free(solid_bottom);
     free(seen);
     layers = malloc(cells * LAYERS * sizeof(*layers));
-    solid_top = malloc(cells * sizeof(*solid_top));
-    solid_bottom = malloc(cells * sizeof(*solid_bottom));
+    solid_top = malloc(cells * SOLIDS * sizeof(*solid_top));
+    solid_bottom = malloc(cells * SOLIDS * sizeof(*solid_bottom));
     seen = calloc(cells, 1);
     if (layers == NULL || solid_top == NULL || solid_bottom == NULL || seen == NULL) {
         plan.map = -1;
@@ -841,7 +1031,7 @@ static void build_plan(const PlanSource *source, int map, float x, float z) {
         layers[i].kind = PORT_AUTOMAP_NONE;
         layers[i].flags = 0;
     }
-    for (i = 0; i < (int)cells; i++) {
+    for (i = 0; i < (int)(cells * SOLIDS); i++) {
         solid_top[i] = solid_bottom[i] = NO_Y;
     }
     kind = PORT_AUTOMAP_FLOOR;
@@ -850,6 +1040,7 @@ static void build_plan(const PlanSource *source, int map, float x, float z) {
     source_triangles(source, 5, floor_triangle, &kind);
     kind = PORT_AUTOMAP_POISON; /* the hazards, sorted by effect */
     source_triangles(source, 4, floor_triangle, &kind);
+    object_floors(source, NULL);
     source_triangles(source, 0, wall_triangle, NULL);
     source_triangles(source, 2, wall_triangle, NULL);
     mark_far();
@@ -865,7 +1056,9 @@ static void build_plan(const PlanSource *source, int map, float x, float z) {
     plan.solid_bottom = solid_bottom;
     plan.seen = seen;
     plan.version++;
-    apply_stored();
+    if (!keep_seen) {
+        apply_stored();
+    }
 }
 
 static void build(int slot_index) {
@@ -874,13 +1067,63 @@ static void build(int slot_index) {
 
     built_slot = slot_index;
     built_records = slot->records;
+    memset(shut_leaf_known[slot_index & 1], 0, sizeof(shut_leaf_known[0]));
     build_plan(&source, slot->tag, player_state.position.x, player_state.position.z);
     if (plan.map < 0) {
         return;
     }
     last_reveal_cell = -1;
+    built_object_key = pending_object_key = object_floors_key(slot_index);
     find_exits(slot->records, ((MapSlotUnk08 *)slot->header)->record_count, (const char *)slot->origins);
     scan_script((const u32 *)slot->script, NULL);
+}
+
+/* the plan built again from the same slot (its objects' floors changed), what was seen staying seen: a layer
+   seen or walked before marks the new layer within MERGE of its height in the same cell */
+static void rebuild(int slot_index) {
+    size_t cells = (size_t)plan.width * plan.height, c;
+    int width = plan.width, height = plan.height, n, k;
+    float x0 = plan.x0, z0 = plan.z0;
+    PortAutomapLayer *old = malloc(cells * LAYERS * sizeof(*old));
+    uint8_t *old_seen = malloc(cells);
+
+    if (old == NULL || old_seen == NULL) {
+        free(old);
+        free(old_seen);
+        build(slot_index);
+        return;
+    }
+    memcpy(old, layers, cells * LAYERS * sizeof(*old));
+    memcpy(old_seen, seen, cells);
+    keep_seen = 1;
+    build(slot_index);
+    keep_seen = 0;
+    if (plan.map >= 0 && plan.width == width && plan.height == height && plan.x0 == x0 && plan.z0 == z0) {
+        for (c = 0; c < cells; c++) {
+            PortAutomapLayer *l = &layers[c * LAYERS];
+            const PortAutomapLayer *o = &old[c * LAYERS];
+
+            seen[c] |= (uint8_t)(old_seen[c] & ~((1u << LAYERS) - 1)); /* the bits above the layers' (FOUND_DOOR) */
+            for (n = 0; n < LAYERS && o[n].y != NO_Y; n++) {
+                int seen_bit = (old_seen[c] >> n) & 1, walked = o[n].flags & PORT_AUTOMAP_WALKED, best = -1;
+
+                if (!seen_bit && !walked) {
+                    continue;
+                }
+                for (k = 0; k < LAYERS && l[k].y != NO_Y; k++) {
+                    if (abs(l[k].y - o[n].y) < MERGE && (best < 0 || abs(l[k].y - o[n].y) < abs(l[best].y - o[n].y))) {
+                        best = k;
+                    }
+                }
+                if (best >= 0) {
+                    seen[c] |= (uint8_t)(seen_bit << best);
+                    l[best].flags |= (uint8_t)walked;
+                }
+            }
+        }
+    }
+    free(old);
+    free(old_seen);
 }
 
 /* ---- What has been seen, stored per map ----------------------------------------------------------
@@ -1142,6 +1385,193 @@ static int reveal_bit(int i, int j, int n) {
     return 1;
 }
 
+/* A hidden door the player has opened (seen open, MAP_OBJECT_ON: only the player's use opens one,
+   MapObject_UpdateClosedDoor) is remembered in the fog of war: a bit of `seen` above the layers' bits, in the
+   cell of the door's placement (it slides away from there as it opens), so it is kept per save with the rest
+   of the fog (Automap_Flush) and read by older builds as nothing. The doors close again by themselves
+   (MapObject_UpdateOpenDoor), so their state alone does not say it. */
+#define FOUND_DOOR 0x80
+
+/* Remains, a grave or something to look at that the player has used (searched, examined: the press the
+   object's handler takes, MapObject_UpdateItemHolder, MapObject_UpdateExaminable, or its use script) is
+   remembered the same way, so that the map shows it checked whether it held anything or not: another bit of
+   `seen` in the cell of its placement (note_checked) */
+#define CHECKED 0x40
+
+static uint8_t *found_door_cell(const MapObjectUnk08 *src) {
+    int i, j;
+
+    return seen != NULL && cell_of(src->position.x, src->position.z, &i, &j) ? &seen[(size_t)j * plan.width + i] : NULL;
+}
+
+static int door_leaf(ModelInstance *model, float *x0, float *z0, float *x1, float *z1);
+static int is_door(int kind);
+
+/* whether the box of the last mesh_leaf is a wall's: at least BREAKABLE_LENGTH long and less than half as thick
+   (a breakable wall, not a statue or a pillar that breaks) */
+#define BREAKABLE_LENGTH 150.0f
+static int mesh_leaf_thin;
+
+/* A breakable wall: a piece of scenery (kind 0) the player's blows break (definition flag 0x800, MapObject_Break:
+   step 0xF, then MapObject_UpdateBreaking takes it out of use), whose collision mesh is a wall's (thin: mesh_leaf).
+   Whole, it walls off what is behind it as a closed door does, and the map gives it away no more than a hidden
+   door not found yet (the fog stops short of it, the view draws its gap as the wall beside it); with the secrets
+   cheat it shows in the secrets' colour. Broken, it is out of use: open floor */
+static int breakable_def(const MapObjectUnk04 *def) {
+    return def->kind == 0 && (*(const u32 *)def & 0x800);
+}
+
+static int breakable_wall_leaf(const MapObject *o, float leaf[4]) {
+    if (o->definition == NULL || o->model == NULL || !breakable_def(o->definition) ||
+        !(o->state_flags & MAP_OBJECT_IN_USE) || MAP_OBJECT_BYTES(o)->step == 0xF ||
+        !door_leaf(o->model, &leaf[0], &leaf[1], &leaf[2], &leaf[3])) {
+        return 0;
+    }
+    return mesh_leaf_thin;
+}
+
+/* The closed doors stop the rays: the fog of war is what the player could have seen, and a door is not in the
+   floor plan (it moves), so a doorway is open floor to it. Each closed door's leaf, in cells from the plan's
+   corner, a little longer at both ends; an open one (MAP_OBJECT_ON, as long as it stays open: they close again
+   by themselves) lets them through. Only the doors near the player's height. The leaf: the sliding walls (kind
+   6) have a collision mesh (door_leaf); the others none, the game walls them off with the outline of their
+   bones instead (Collision_PushOutOfObjects: kind 1 Collision_PushOutOfBoxObj, points 0-3; kind 2, a double
+   door, Collision_PushOutOfDoubleDoorObj, points 0, 1, 6 and 7 when closed; kind 17 Collision_PushOutOfQuadObj,
+   0-3), as Model_GetBonePoint gives them (MapObject_RebuildMatrices updates them each frame). */
+/* a door's leaf from its outline, four corners in order round it (px, pz): the middles of its two short sides,
+   so the line along the door through its middle, as wide as the doorway */
+static int quad_leaf(const float px[4], const float pz[4], float *x0, float *z0, float *x1, float *z1) {
+    float side[4], dx, dz;
+    int k, a;
+
+    for (k = 0; k < 4; k++) {
+        dx = px[(k + 1) & 3] - px[k];
+        dz = pz[(k + 1) & 3] - pz[k];
+        side[k] = sqrtf(dx * dx + dz * dz);
+    }
+    a = side[0] + side[2] < side[1] + side[3] ? 0 : 1; /* the short sides: a and a + 2 */
+    *x0 = (px[a] + px[a + 1]) * 0.5f;
+    *z0 = (pz[a] + pz[a + 1]) * 0.5f;
+    *x1 = (px[a + 2] + px[(a + 3) & 3]) * 0.5f;
+    *z1 = (pz[a + 2] + pz[(a + 3) & 3]) * 0.5f;
+    dx = *x1 - *x0;
+    dz = *z1 - *z0;
+    return dx * dx + dz * dz > 100.0f * 100.0f && dx * dx + dz * dz < 3000.0f * 3000.0f;
+}
+
+static int door_outline_leaf(const MapObject *o, float *x0, float *z0, float *x1, float *z1) {
+    static const int box[] = {0, 1, 2, 3}, double_door[] = {0, 1, 6, 7};
+    const int *points = o->definition->kind == 2 ? double_door : box;
+    const ModelInstance *model = o->model;
+    float px[4], pz[4];
+    int a;
+
+    if (model->bone_anchors == NULL || model->bone_positions == NULL) {
+        return 0;
+    }
+    for (a = 0; a < 4; a++) {
+        const Vector4 *p = &model->bone_positions[points[a]];
+
+        if (fabsf(p->x - model->position.x) > 2000.0f || fabsf(p->z - model->position.z) > 2000.0f) {
+            return 0; /* (not worked out yet) */
+        }
+        px[a] = p->x;
+        pz[a] = p->z;
+    }
+    return quad_leaf(px, pz, x0, z0, x1, z1);
+}
+
+/* A door's leaf as the marks and the fog use it: the sliding walls' collision mesh (door_leaf, where it is now:
+   an open one has slid away); the others' outline (door_outline_leaf) as it was when last seen shut, since an
+   open one's bones swing with its leaves (one never seen shut: as it is) */
+
+static int object_door_leaf(int slot, int i, const MapObject *o, float leaf[4]) {
+    if (o->model == NULL || !is_door(o->definition->kind)) {
+        return 0;
+    }
+    if (o->model->strips != NULL) {
+        return door_leaf(o->model, &leaf[0], &leaf[1], &leaf[2], &leaf[3]);
+    }
+    if ((o->state_flags & MAP_OBJECT_ON) && shut_leaf_known[slot][i]) {
+        memcpy(leaf, shut_leaves[slot][i], sizeof(float) * 4);
+        return 1;
+    }
+    if (!door_outline_leaf(o, &leaf[0], &leaf[1], &leaf[2], &leaf[3])) {
+        return 0;
+    }
+    if (!(o->state_flags & MAP_OBJECT_ON)) {
+        memcpy(shut_leaves[slot][i], leaf, sizeof(float) * 4);
+        shut_leaf_known[slot][i] = 1;
+    }
+    return 1;
+}
+
+#define MAX_CLOSED_DOORS 64
+static float closed_doors[MAX_CLOSED_DOORS][5]; /* the leaf, then how far short of it the rays stop */
+static int closed_door_count;
+
+static void find_closed_doors(int slot, int y) {
+    int i;
+
+    closed_door_count = 0;
+    for (i = 0; slot >= 0 && i < map_object_counts[slot] && closed_door_count < MAX_CLOSED_DOORS; i++) {
+        const MapObject *o = &map_slot_objects[slot][i];
+        float x0, z0, x1, z1, dx, dz, length, *d, leaf[4];
+        const uint8_t *found;
+
+        int breakable = 0;
+
+        if (o->definition == NULL || o->source == NULL || o->model == NULL || !(o->state_flags & MAP_OBJECT_IN_USE) ||
+            fabsf(o->model->position.y - (float)y) > 600.0f) {
+            continue;
+        }
+        if (breakable_wall_leaf(o, leaf)) {
+            breakable = 1;
+        } else if ((o->state_flags & MAP_OBJECT_ON) || !is_door(o->definition->kind) || !object_door_leaf(slot, i, o, leaf)) {
+            continue;
+        }
+        x0 = leaf[0];
+        z0 = leaf[1];
+        x1 = leaf[2];
+        z1 = leaf[3];
+        dx = x1 - x0;
+        dz = z1 - z0;
+        length = sqrtf(dx * dx + dz * dz);
+        dx = dx / length * (CELL * 0.5f);
+        dz = dz / length * (CELL * 0.5f);
+        d = closed_doors[closed_door_count++];
+        d[0] = (x0 - dx - plan.x0) / CELL;
+        d[1] = (z0 - dz - plan.z0) / CELL;
+        d[2] = (x1 + dx - plan.x0) / CELL;
+        d[3] = (z1 + dz - plan.z0) / CELL;
+        /* a hidden door not found yet: the rays stop a cell and a half short of it, so that the recess of its
+           doorway is not drawn as a notch in the wall it looks like */
+        d[4] = breakable || ((MAP_OBJECT_DEF_WORD(o) & 0x4000) && (found = found_door_cell(o->source)) != NULL && !(*found & FOUND_DOOR)) ? 1.5f : 0.0f;
+    }
+}
+
+/* how far a ray from (ox, oz) along (dx, dz), in cells, goes before a closed door's leaf: 1e30 none */
+static float closed_door_hit(float ox, float oz, float dx, float dz) {
+    float best = 1e30f;
+    int k;
+
+    for (k = 0; k < closed_door_count; k++) {
+        const float *d = closed_doors[k];
+        float ex = d[2] - d[0], ez = d[3] - d[1], wx = d[0] - ox, wz = d[1] - oz;
+        float denom = dx * ez - dz * ex, t, u;
+
+        if (fabsf(denom) < 1e-6f) {
+            continue;
+        }
+        t = (wx * ez - wz * ex) / denom;
+        u = (wx * dz - wz * dx) / denom;
+        if (t > 0.0f && u >= 0.0f && u <= 1.0f && t - d[4] < best) {
+            best = fmaxf(t - d[4], 0.0f);
+        }
+    }
+    return best;
+}
+
 static int reveal(void) {
     int pi, pj, start, changed = 0, r, di, dj;
     int y0;
@@ -1154,6 +1584,7 @@ static int reveal(void) {
         return 0;
     }
     y0 = cell_layers(pi, pj)[start].y;
+    find_closed_doors(built_slot, y0);
     for (dj = -1; dj <= 1; dj++) {
         for (di = -1; di <= 1; di++) {
             int i = pi + di, j = pj + dj, n;
@@ -1171,7 +1602,7 @@ static int reveal(void) {
         float td_i = fabsf(dx) < 1e-6f ? 1e30f : fabsf(1.0f / dx), td_j = fabsf(dz) < 1e-6f ? 1e30f : fabsf(1.0f / dz);
         float t_i = fabsf(dx) < 1e-6f ? 1e30f : ((dx > 0 ? (float)(i + 1) - ox : ox - (float)i) * td_i);
         float t_j = fabsf(dz) < 1e-6f ? 1e30f : ((dz > 0 ? (float)(j + 1) - oz : oz - (float)j) * td_j);
-        float reach = REACH / CELL;
+        float reach = fminf(REACH / CELL, closed_door_hit(ox, oz, dx, dz));
         int y = y0, air = 0;
 
         while (fminf(t_i, t_j) < reach) {
@@ -1205,7 +1636,7 @@ static int reveal(void) {
                 continue;
             }
             /* a wall with no floor under it, at the height the ray goes */
-            if (solid_top[cell] != NO_Y && solid_top[cell] < y - WALL_LOW && solid_bottom[cell] > y - WALL_HIGH) {
+            if (solid_at(cell, y)) {
                 break;
             }
             /* off a ledge: the floor below is seen; the ray goes on at its height, over it */
@@ -1245,6 +1676,10 @@ static void walked(void) {
 }
 
 /* ---- Markers --------------------------------------------------------------------------------------- */
+/* whether the floor at a marker (within two cells, at its height) is explored: a marker is not shown before.
+   Its height: a floor a storey above or below (two layers of a cell, or a cell beside) is not its floor */
+#define SEEN_HEIGHT 350
+
 static int seen_near(float x, float y, float z) {
     int i, j, di, dj;
 
@@ -1261,7 +1696,7 @@ static int seen_near(float x, float y, float z) {
             if (ci < 0 || cj < 0 || ci >= plan.width || cj >= plan.height) {
                 continue;
             }
-            n = layer_near(ci, cj, (int)y, 600);
+            n = layer_near(ci, cj, (int)y, SEEN_HEIGHT);
             if (n >= 0 && (seen[(size_t)cj * plan.width + ci] & (1u << n))) {
                 return 1;
             }
@@ -1289,7 +1724,7 @@ static void lock_line(char *text, size_t size, int key) {
     char name[64], line[128];
 
     item_name(key, name, sizeof(name));
-    snprintf(line, sizeof(line), "Needs: %s%s", name, item_counts[key] ? " (you have it)" : "");
+    snprintf(line, sizeof(line), port_own_text(OWN_WORD("Needs: %s%s")), name, item_counts[key] ? port_own_text(OWN_WORD(" (you have it)")) : "");
     add_line(text, size, line);
 }
 
@@ -1313,55 +1748,87 @@ static int fixed_item(const MapTables *t, int id, int *taken) {
 /* the contents line: the item (put_out from item_put_out: below 0, it stays where it is for now), else the gold,
    else "Empty" */
 static void holds_line(char *text, size_t size, int item, int gold, int put_out) {
-    static const char *const stays[] = {"", " (stays: you have one)", " (stays: a shop has one)", " (stays: one lies dropped)"};
+    static const char *const stays[] = {"", OWN_WORD(" (stays: you have one)"), OWN_WORD(" (stays: a shop has one)"), OWN_WORD(" (stays: one lies dropped)")};
     char name[64], line[128];
 
     if (item > 0) {
         item_name(item, name, sizeof(name));
-        snprintf(line, sizeof(line), "Holds: %s%s", name, put_out < 0 && put_out >= -3 ? stays[-put_out] : "");
+        snprintf(line, sizeof(line), port_own_text(OWN_WORD("Holds: %s%s")), name, put_out < 0 && put_out >= -3 ? port_own_text(stays[-put_out]) : "");
     } else if (gold > 0) {
-        snprintf(line, sizeof(line), "Holds: %d gold", gold);
+        snprintf(line, sizeof(line), port_own_text(OWN_WORD("Holds: %d gold")), gold);
     } else {
-        snprintf(line, sizeof(line), "Empty");
+        snprintf(line, sizeof(line), "%s", port_own_text(OWN_WORD("Empty")));
     }
     add_line(text, size, line);
 }
 
-/* a door's leaf, top down: the two farthest apart points of its collision mesh, in the world */
+/* a door's leaf, top down, from the points of its collision mesh in its own frame (x, y, z, count) placed by m:
+   the line through the middle of their box along its longer side, in the world (the farthest apart points
+   would run corner to corner across the door's thickness, askew) */
+static int mesh_leaf(const float *x, const float *y, const float *z, int count, const float *m, float leaf[4]) {
+    float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f}, a[3], b[3], dx, dz;
+    int k;
+
+    for (k = 0; k < count; k++) {
+        lo[0] = fminf(lo[0], x[k]);
+        hi[0] = fmaxf(hi[0], x[k]);
+        lo[1] = fminf(lo[1], y[k]);
+        hi[1] = fmaxf(hi[1], y[k]);
+        lo[2] = fminf(lo[2], z[k]);
+        hi[2] = fmaxf(hi[2], z[k]);
+    }
+    if (count < 2) {
+        return 0;
+    }
+    {
+        float along = fmaxf(hi[0] - lo[0], hi[2] - lo[2]), across = fminf(hi[0] - lo[0], hi[2] - lo[2]);
+
+        mesh_leaf_thin = along >= BREAKABLE_LENGTH && across * 2.0f < along;
+    }
+    a[1] = b[1] = (lo[1] + hi[1]) * 0.5f;
+    if (hi[0] - lo[0] >= hi[2] - lo[2]) {
+        a[0] = lo[0];
+        b[0] = hi[0];
+        a[2] = b[2] = (lo[2] + hi[2]) * 0.5f;
+    } else {
+        a[2] = lo[2];
+        b[2] = hi[2];
+        a[0] = b[0] = (lo[0] + hi[0]) * 0.5f;
+    }
+    leaf[0] = a[0] * m[0] + a[1] * m[4] + a[2] * m[8] + m[12];
+    leaf[1] = a[0] * m[2] + a[1] * m[6] + a[2] * m[10] + m[14];
+    leaf[2] = b[0] * m[0] + b[1] * m[4] + b[2] * m[8] + m[12];
+    leaf[3] = b[0] * m[2] + b[1] * m[6] + b[2] * m[10] + m[14];
+    dx = leaf[2] - leaf[0];
+    dz = leaf[3] - leaf[1];
+    return dx * dx + dz * dz > 100.0f * 100.0f && dx * dx + dz * dz < 3000.0f * 3000.0f;
+}
+
 static int door_leaf(ModelInstance *model, float *x0, float *z0, float *x1, float *z1) {
     CollisionMesh *mesh;
     const Vector4 *local;
-    const f32 *m;
-    float px[64], pz[64], best = -1.0f;
-    u32 n, a, b;
+    float x[64], y[64], z[64], leaf[4];
+    u32 n, a;
 
     if (model == NULL || model->strips == NULL) {
         return 0;
     }
     mesh = (CollisionMesh *)model->strips;
     local = EE_PTR(const Vector4 *, mesh->points);
-    m = (const f32 *)model->collision_matrix;
     n = mesh->point_count < 64 ? mesh->point_count : 64;
     for (a = 0; a < n; a++) {
-        const f32 *v = &local[a].x;
-
-        px[a] = v[0] * m[0] + v[1] * m[4] + v[2] * m[8] + m[12];
-        pz[a] = v[0] * m[2] + v[1] * m[6] + v[2] * m[10] + m[14];
+        x[a] = local[a].x;
+        y[a] = local[a].y;
+        z[a] = local[a].z;
     }
-    for (a = 0; a < n; a++) {
-        for (b = a + 1; b < n; b++) {
-            float d = (px[a] - px[b]) * (px[a] - px[b]) + (pz[a] - pz[b]) * (pz[a] - pz[b]);
-
-            if (d > best) {
-                best = d;
-                *x0 = px[a];
-                *z0 = pz[a];
-                *x1 = px[b];
-                *z1 = pz[b];
-            }
-        }
+    if (!mesh_leaf(x, y, z, (int)n, (const f32 *)model->collision_matrix, leaf)) {
+        return 0;
     }
-    return best > 100.0f * 100.0f && best < 3000.0f * 3000.0f;
+    *x0 = leaf[0];
+    *z0 = leaf[1];
+    *x1 = leaf[2];
+    *z1 = leaf[3];
+    return 1;
 }
 
 /* The contents of a chest, bones, a grave or a container, and the ring: `item` the item it puts out
@@ -1395,20 +1862,57 @@ static int contents(PortAutomapMarker *m, const MapTables *t, const MapObjectUnk
     if (item != 0) {
         holds_line(m->text, sizeof(m->text), item, 0, emptied ? 1 : put_out);
         if (emptied) {
-            add_line(m->text, sizeof(m->text), "(taken)");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(taken)")));
         }
     } else if (gold > 0 && !emptied) {
         holds_line(m->text, sizeof(m->text), 0, gold, 0);
     }
     if (gift > 0) {
         item_name(gift, text, sizeof(text));
-        snprintf(line, sizeof(line), "Gives (by its script): %s%s", text, gift_left ? "" : " (taken)");
+        snprintf(line, sizeof(line), port_own_text(OWN_WORD("Gives (by its script): %s%s")), text, gift_left ? "" : port_own_text(OWN_WORD(" (taken)")));
         add_line(m->text, sizeof(m->text), line);
     }
     if (item == 0 && (gold <= 0 || emptied) && gift <= 0 && !emptied) {
-        add_line(m->text, sizeof(m->text), "Empty");
+        add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("Empty")));
     }
     return holds;
+}
+
+/* A closed door with a use script never opens by the player's use itself: Interact_FindTarget starts the script
+   and clears the press (GameStatus.bit1), so MapObject_UpdateClosedDoor never sees it, key or no key. Only the
+   script opens it, when it signals it open (ScriptCmd_SignalMapObject, MapObject_SetDoorOpen): map 005's Altar
+   Key door, whose script opens it once the story's flag says both sockets hold their keys; map 102's portcullis,
+   whose script only says it is shut, is opened by something else. object_marker's state gets this bit for a
+   door whose script opens it now, worked out by running the use script on copies with the game's variables as
+   they are now (door_use_opens); one whose script does not is locked for the player, like a door whose key he
+   lacks */
+#define STATE_USE_OPENS 0x80000000u
+
+static int door_use_opens(const AutomapScriptWorld *w, int i, const MapObjectUnk04 *def, const MapObjectUnk08 *src,
+                          u32 state) {
+    return w != NULL && is_door(def->kind) && !(state & (MAP_OBJECT_EMPTIED | MAP_OBJECT_ON)) && src->use_script != 0 &&
+           Automap_ScriptSignalsOn(w, src->use_script, i);
+}
+
+/* An examinable (kind 11: it only shows a message or a sign) that is a grave or remains all the same: param/obj.prm
+   has the same model or the same name for a holder of bones (kind 3: bones and graves, MapObject_UpdateItemHolder).
+   Map 097's graveyard has both kinds of the same "Gravestone"; they are drawn alike, as remains, so that the mark
+   says what it is and not whether it holds something */
+static int remains_like(const MapObjectUnk04 *def) {
+    int name = (s16)(def->definition_flags & 0xFFFF), k;
+
+    if (def->kind != 11) {
+        return 0;
+    }
+    for (k = 0; k < (int)(0x14000 / 0x80); k++) {
+        const MapObjectUnk04 *d = (const MapObjectUnk04 *)&map_object_defs[k * 0x80];
+
+        if (d->kind == 3 && ((def->model_index != 0xFFFF && d->model_index == def->model_index) ||
+                             (name > 0 && (s16)(d->definition_flags & 0xFFFF) == name))) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* the marker of map object i: its definition and placement, its state (MapObject.state_flags), where it is, and
@@ -1417,19 +1921,45 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
                           float x, float y, float z, const float *leaf) {
     const MapObjectUnk08Words *words = (const MapObjectUnk08Words *)src;
     PortAutomapMarker *m;
-    int kind = def->kind, mark, cheat = 0, done = (state & MAP_OBJECT_ON) != 0, emptied = (state & MAP_OBJECT_EMPTIED) != 0;
+    int kind = def->kind, mark, cheat = 0, wall = 0, done = (state & MAP_OBJECT_ON) != 0, emptied = (state & MAP_OBJECT_EMPTIED) != 0;
     int name_id, put_out;
     char name[64];
     const char *hint;
+    const uint8_t *found;
 
-    switch (kind) {
+    if (breakable_def(def) && leaf != NULL) { /* a breakable wall, whole (breakable_def): a secret */
+        mark = PORT_AUTOMAP_MARK_SECRET;
+        cheat = port_automap.secrets;
+        wall = !cheat;
+        kind = -1;
+    } else switch (kind) {
     case 1: case 2: case 6: case 17:
-        mark = words->kind_param_0 != 0 && !emptied ? PORT_AUTOMAP_MARK_LOCKED_DOOR : PORT_AUTOMAP_MARK_DOOR;
+        /* a hidden door: definition flag 0x4000, the objects Myu's Necklace lights (MapObject_DrawAll; in
+           param/obj.prm only the walls that slide open, kind 6, and one piece of scenery). A secret, through the
+           fog with the secrets cheat only, until the player has opened it (FOUND_DOOR): then a door in its own
+           colour. Without the cheat one not found yet is drawn as the wall it looks like, where the fog shows
+           its doorway (fog seen through it by a build before the closed door stopped the fog) */
+        found = found_door_cell(src);
+        if ((*(const u32 *)def & 0x4000) && !done && (found == NULL || !(*found & FOUND_DOOR))) {
+            mark = PORT_AUTOMAP_MARK_SECRET;
+            cheat = port_automap.secrets;
+            wall = !cheat;
+            break;
+        }
+        if (*(const u32 *)def & 0x4000) {
+            mark = PORT_AUTOMAP_MARK_HIDDEN_DOOR;
+            break;
+        }
+        /* locked: shut, and the player's use does not open it now (a key he lacks, or a use script that does not
+           signal it open: STATE_USE_OPENS); open for good (MAP_OBJECT_ON, the key used) an ordinary door */
+        mark = !done && ((words->kind_param_0 != 0 && !emptied) || src->use_script != 0) && !(state & STATE_USE_OPENS)
+                   ? PORT_AUTOMAP_MARK_LOCKED_DOOR
+                   : PORT_AUTOMAP_MARK_DOOR;
         break;
     case 3: mark = PORT_AUTOMAP_MARK_REMAINS; break;
     case 4: mark = PORT_AUTOMAP_MARK_CHEST; break;
     case 7: case 8: case 30: mark = PORT_AUTOMAP_MARK_SWITCH; break;
-    case 11: mark = PORT_AUTOMAP_MARK_EXAMINE; break;
+    case 11: mark = remains_like(def) ? PORT_AUTOMAP_MARK_REMAINS : PORT_AUTOMAP_MARK_EXAMINE; break;
     case 12: mark = PORT_AUTOMAP_MARK_PASSAGE; break;
     case 13: case 19: mark = PORT_AUTOMAP_MARK_PEDESTAL; break;
     case 14: mark = PORT_AUTOMAP_MARK_LIFT; break;
@@ -1453,21 +1983,32 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
     if (cheat) {
         m->flags |= PORT_AUTOMAP_MARK_CHEAT;
     }
+    if (wall) {
+        m->flags |= PORT_AUTOMAP_MARK_WALL;
+    }
     name_id = (s16)(def->definition_flags & 0xFFFF);
     message_text(name_id, name, sizeof(name));
     switch (mark) {
     case PORT_AUTOMAP_MARK_DOOR:
-    case PORT_AUTOMAP_MARK_LOCKED_DOOR: {
+    case PORT_AUTOMAP_MARK_LOCKED_DOOR:
+    case PORT_AUTOMAP_MARK_HIDDEN_DOOR: {
         if (leaf != NULL) {
             m->x = leaf[0];
             m->z = leaf[1];
             m->angle = atan2f(leaf[3] - leaf[1], leaf[2] - leaf[0]);
             m->length = sqrtf((leaf[2] - leaf[0]) * (leaf[2] - leaf[0]) + (leaf[3] - leaf[1]) * (leaf[3] - leaf[1]));
+        } else {
+            /* (a browsed map's door with no collision mesh: across the way it is turned, its leaf along its own x) */
+            m->angle = -src->rotation.y;
         }
-        add_line(m->text, sizeof(m->text), name[0] ? name : mark == PORT_AUTOMAP_MARK_LOCKED_DOOR ? "Locked door" : "Door");
+        add_line(m->text, sizeof(m->text),
+                 mark == PORT_AUTOMAP_MARK_HIDDEN_DOOR ? port_own_text(OWN_WORD("Hidden door (found)"))
+                 : name[0]                            ? name
+                 : mark == PORT_AUTOMAP_MARK_LOCKED_DOOR ? port_own_text(OWN_WORD("Locked door"))
+                                                         : port_own_text(OWN_WORD("Door")));
         if (done) {
             m->flags |= PORT_AUTOMAP_MARK_DONE;
-            add_line(m->text, sizeof(m->text), "(open)");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(open)")));
         }
         if (mark == PORT_AUTOMAP_MARK_LOCKED_DOOR && port_automap.hints) {
             lock_line(m->text, sizeof(m->text), words->kind_param_0);
@@ -1475,10 +2016,10 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
         break;
     }
     case PORT_AUTOMAP_MARK_CHEST:
-        add_line(m->text, sizeof(m->text), name[0] ? name : "Chest");
+        add_line(m->text, sizeof(m->text), name[0] ? name : port_own_text(OWN_WORD("Chest")));
         if (done) {
             m->flags |= PORT_AUTOMAP_MARK_DONE;
-            add_line(m->text, sizeof(m->text), "(opened)");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(opened)")));
         }
         /* MapObject_UpdateClosedChest: its item when it names one, else its gold */
         put_out = src->kind_param_0 != 0 ? item_put_out(t, src->kind_param_0) : 0;
@@ -1490,40 +2031,61 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
         break;
     case PORT_AUTOMAP_MARK_REMAINS:
     case PORT_AUTOMAP_MARK_CONTAINER:
-        add_line(m->text, sizeof(m->text), name[0] ? name : mark == PORT_AUTOMAP_MARK_CONTAINER ? "Container" : "Remains");
+        add_line(m->text, sizeof(m->text), name[0] ? name : mark == PORT_AUTOMAP_MARK_CONTAINER ? port_own_text(OWN_WORD("Container")) : port_own_text(OWN_WORD("Remains")));
         /* The item it holds comes out when the player uses it (bones and graves, MapObject_UpdateItemHolder,
            when no use script takes the press; a container only shows its name) or breaks it (definition flag
            0x800, MapObject_UpdateBreakingItemHolder: the containers; no bones or grave can be broken). */
-        put_out = (mark == PORT_AUTOMAP_MARK_REMAINS && src->use_script == 0) || (*(const u32 *)def & 0x800)
+        put_out = kind != 11 && ((mark == PORT_AUTOMAP_MARK_REMAINS && src->use_script == 0) || (*(const u32 *)def & 0x800))
                       ? item_put_out(t, src->kind_param_0)
-                      : 0;
-        if (!contents(m, t, src, name, put_out != 0 ? src->kind_param_0 : 0, put_out, 0, emptied, 1)) {
+                      : 0; /* (an examinable's parameter is a message: it holds nothing) */
+        /* drawn as done (faded) once the player has taken what it held, or, with the items cheat, when it holds
+           nothing to take: without the cheat a full one and an empty one look the same, as the game shows them */
+        if (!contents(m, t, src, name, put_out != 0 ? src->kind_param_0 : 0, put_out, 0, emptied, 1) &&
+            (emptied || port_automap.items)) {
             m->flags |= PORT_AUTOMAP_MARK_DONE;
+        }
+        /* used by the player (CHECKED), or emptied (a save from before the bit): checked, full or not */
+        if (mark == PORT_AUTOMAP_MARK_REMAINS && (emptied || ((found = found_door_cell(src)) != NULL && (*found & CHECKED)))) {
+            m->flags |= PORT_AUTOMAP_MARK_DONE;
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(checked)")));
         }
         break;
     case PORT_AUTOMAP_MARK_SAVE:
-        add_line(m->text, sizeof(m->text), "Save point");
+        add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("Save point")));
         message_text(src->kind_param_0, name, sizeof(name));
         add_line(m->text, sizeof(m->text), name);
         break;
     case PORT_AUTOMAP_MARK_SWITCH:
-        add_line(m->text, sizeof(m->text), name[0] ? name : "Switch");
+        add_line(m->text, sizeof(m->text), name[0] ? name : port_own_text(OWN_WORD("Switch")));
         if (done) {
             m->flags |= PORT_AUTOMAP_MARK_DONE;
-            add_line(m->text, sizeof(m->text), "(on)");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(on)")));
         }
         break;
     case PORT_AUTOMAP_MARK_TRAP:
-        add_line(m->text, sizeof(m->text), kind == 16 ? "Trap: it shoots" : "Trap: the floor opens");
+        add_line(m->text, sizeof(m->text), kind == 16 ? port_own_text(OWN_WORD("Trap: it shoots")) : port_own_text(OWN_WORD("Trap: the floor opens")));
         break;
     case PORT_AUTOMAP_MARK_SECRET:
-        add_line(m->text, sizeof(m->text), "Hidden: a wall or object that appears or fades away");
+        if (kind != 31) { /* a hidden door: drawn as a door is, along its leaf */
+            if (leaf != NULL) {
+                m->x = leaf[0];
+                m->z = leaf[1];
+                m->angle = atan2f(leaf[3] - leaf[1], leaf[2] - leaf[0]);
+                m->length = sqrtf((leaf[2] - leaf[0]) * (leaf[2] - leaf[0]) + (leaf[3] - leaf[1]) * (leaf[3] - leaf[1]));
+            }
+            if (!wall) {
+                add_line(m->text, sizeof(m->text), kind < 0 ? port_own_text(OWN_WORD("Breakable wall: blows break it"))
+                                                            : port_own_text(OWN_WORD("Hidden door: a wall that opens")));
+            }
+            break;
+        }
+        add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("Hidden: a wall or object that appears or fades away")));
         break;
     case PORT_AUTOMAP_MARK_PASSAGE:
-        add_line(m->text, sizeof(m->text), name[0] ? name : "Symbol of passage");
+        add_line(m->text, sizeof(m->text), name[0] ? name : port_own_text(OWN_WORD("Symbol of passage")));
         break;
     case PORT_AUTOMAP_MARK_PEDESTAL:
-        add_line(m->text, sizeof(m->text), name[0] ? name : kind == 19 ? "Marker" : "Pedestal");
+        add_line(m->text, sizeof(m->text), name[0] ? name : kind == 19 ? port_own_text(OWN_WORD("Marker")) : port_own_text(OWN_WORD("Pedestal")));
         if (kind == 13 && emptied) {
             m->flags |= PORT_AUTOMAP_MARK_DONE;
         }
@@ -1531,17 +2093,21 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
     case PORT_AUTOMAP_MARK_EXAMINE:
         /* what examining it shows (MapObject_StartExaminable): a sign picture, or a message */
         if (words->kind_param_1 != 0) {
-            add_line(m->text, sizeof(m->text), "Sign");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("Sign")));
         } else {
             char said[160];
 
             message_text(src->kind_param_0 != 0 ? src->kind_param_0 : name_id, said, sizeof(said));
-            add_line(m->text, sizeof(m->text), said[0] ? said : "Something to look at");
+            add_line(m->text, sizeof(m->text), said[0] ? said : port_own_text(OWN_WORD("Something to look at")));
+        }
+        if ((found = found_door_cell(src)) != NULL && (*found & CHECKED)) {
+            m->flags |= PORT_AUTOMAP_MARK_DONE;
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(checked)")));
         }
         break;
-    case PORT_AUTOMAP_MARK_LADDER: add_line(m->text, sizeof(m->text), name[0] ? name : "Ladder"); break;
-    case PORT_AUTOMAP_MARK_LIFT: add_line(m->text, sizeof(m->text), name[0] ? name : "Moving platform"); break;
-    default: add_line(m->text, sizeof(m->text), name[0] ? name : "Object"); break;
+    case PORT_AUTOMAP_MARK_LADDER: add_line(m->text, sizeof(m->text), name[0] ? name : port_own_text(OWN_WORD("Ladder"))); break;
+    case PORT_AUTOMAP_MARK_LIFT: add_line(m->text, sizeof(m->text), name[0] ? name : port_own_text(OWN_WORD("Moving platform"))); break;
+    default: add_line(m->text, sizeof(m->text), name[0] ? name : port_own_text(OWN_WORD("Object"))); break;
     }
     hint = Automap_ObjectHint(plan.map, i);
     if (hint != NULL) {
@@ -1553,7 +2119,7 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
     if (port_automap.hints) {
         char line[32];
 
-        snprintf(line, sizeof(line), "(object #%d)", i);
+        snprintf(line, sizeof(line), port_own_text(OWN_WORD("(object #%d)")), i);
         add_line(m->text, sizeof(m->text), line);
     }
 }
@@ -1562,20 +2128,103 @@ static int is_door(int kind) {
     return kind == 1 || kind == 2 || kind == 6 || kind == 17;
 }
 
+/* the map in a slot as the script runs see it (AutomapScriptWorld): its script (no end known: a run stops at
+   the label that ends it, as scan_script does), its objects' and spawns' live state; its fixed items and
+   records are left out */
+static const AutomapScriptWorld *live_script_world(int slot, const MapTables *t) {
+    static AutomapScriptWorld w;
+    static u32 entity_flags[0x80], object_state[0x200];
+    int i;
+
+    memset(&w, 0, sizeof(w));
+    memset(w.spawn_by_id, 0xFF, sizeof(w.spawn_by_id));
+    memset(w.object_by_id, 0xFF, sizeof(w.object_by_id));
+    memset(w.item_by_id, 0xFF, sizeof(w.item_by_id));
+    memset(w.record_by_prop, 0xFF, sizeof(w.record_by_prop));
+    w.script = (const u32 *)map_slots[slot].script;
+    if (w.script == NULL) {
+        return NULL;
+    }
+    w.script_end = w.script + 0x100000;
+    w.map = map_slots[slot].tag;
+    w.object_count = map_object_counts[slot] < 0x200 ? map_object_counts[slot] : 0x200;
+    w.object_state = object_state;
+    for (i = 0; i < w.object_count; i++) {
+        const MapObject *o = &map_slot_objects[slot][i];
+        int id = o->source != NULL ? o->source->spawn_flags.bytes[2] : 0;
+
+        object_state[i] = (u32)o->state_flags;
+        if (id != 0 && w.object_by_id[id] < 0) {
+            w.object_by_id[id] = (s16)i;
+        }
+    }
+    w.spawn_count = t->spawn_count < 0x80 ? t->spawn_count : 0x80;
+    w.entity_flags = entity_flags;
+    for (i = 0; i < w.spawn_count; i++) {
+        w.spawn_by_id[(t->spawns[i].spawn_flags >> 32) & 0xFF] = (s16)i;
+        entity_flags[i] = (u32)entity_pool[slot][i].flags;
+    }
+    return &w;
+}
+
+/* The player's use of the map object he faces, as its handler takes it (game_status.bit1 with
+   view_ray_status.current on it: MapObject_UpdateItemHolder, MapObject_UpdateExaminable; Interact_FindTarget
+   clears bit1 when it starts the object's use script instead, which then runs): remains, graves and things to
+   look at are marked CHECKED. Called at the end of the game's frame (Quick_PollGame), after the objects' updates,
+   with bit1 as they saw it */
+static void note_checked(int slot) {
+    const MapObject *o = (const MapObject *)view_ray_status.current;
+    uint8_t *cell;
+    ptrdiff_t i;
+
+    if (o == NULL || slot < 0 || plan.map < 0) {
+        return;
+    }
+    i = o - map_slot_objects[slot];
+    if (i < 0 || i >= map_object_counts[slot] || o->definition == NULL || o->source == NULL ||
+        (o->definition->kind != 3 && o->definition->kind != 11) ||
+        (!game_status.bit1 && !(o->source->use_script != 0 && Script_IsRunning(o->source->use_script)))) {
+        return;
+    }
+    cell = found_door_cell(o->source);
+    if (cell != NULL && !(*cell & CHECKED)) {
+        *cell |= CHECKED;
+        plan.version++;
+        port_automap_mark_dirty();
+    }
+}
+
 static void object_markers(int slot) {
     MapTables t = map_tables(slot);
     int count = map_object_counts[slot], i;
+    const AutomapScriptWorld *world = NULL;
 
     for (i = 0; i < count; i++) {
         MapObject *o = &map_slot_objects[slot][i];
         float leaf[4];
         int has_leaf;
+        u32 state;
 
         if (o->definition == NULL || o->source == NULL || !(o->state_flags & MAP_OBJECT_IN_USE)) {
             continue;
         }
-        has_leaf = is_door(o->definition->kind) && door_leaf(o->model, &leaf[0], &leaf[1], &leaf[2], &leaf[3]);
-        object_marker(&t, i, o->definition, o->source, (u32)o->state_flags,
+        has_leaf = breakable_def(o->definition) ? breakable_wall_leaf(o, leaf) : object_door_leaf(slot, i, o, leaf);
+        if (is_door(o->definition->kind) && (MAP_OBJECT_DEF_WORD(o) & 0x4000) && (o->state_flags & MAP_OBJECT_ON)) {
+            uint8_t *cell = found_door_cell(o->source);
+
+            if (cell != NULL && !(*cell & FOUND_DOOR)) {
+                *cell |= FOUND_DOOR; /* a hidden door opened: found */
+                plan.version++;
+            }
+        }
+        state = (u32)o->state_flags;
+        if (is_door(o->definition->kind) && o->source->use_script != 0 && world == NULL) {
+            world = live_script_world(slot, &t);
+        }
+        if (door_use_opens(world, i, o->definition, o->source, state)) {
+            state |= STATE_USE_OPENS;
+        }
+        object_marker(&t, i, o->definition, o->source, state,
                       o->model != NULL ? o->model->position.x : o->source->position.x,
                       o->model != NULL ? o->model->position.y : o->source->position.y,
                       o->model != NULL ? o->model->position.z : o->source->position.z, has_leaf ? leaf : NULL);
@@ -1635,17 +2284,17 @@ static PortAutomapMarker *person_marker(int i, const EntitySpawnInfo *si, const 
         return NULL;
     }
     if (p->entity_type == 81) {
-        snprintf(name, sizeof(name), "Dog");
+        snprintf(name, sizeof(name), "%s", port_own_text(OWN_WORD("Dog")));
     } else {
         person_name(si->type_id, p->model_number, name, sizeof(name));
     }
     add_line(m->text, sizeof(m->text), name);
     if (later) {
         m->flags |= PORT_AUTOMAP_MARK_CHEAT | PORT_AUTOMAP_MARK_ABSENT;
-        add_line(m->text, sizeof(m->text), "(not here now: at another time in the story)");
+        add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(not here now: at another time in the story)")));
     }
     if (port_automap.hints) {
-        snprintf(line, sizeof(line), "(spawn #%d, chr %d)", i, si->type_id);
+        snprintf(line, sizeof(line), port_own_text(OWN_WORD("(spawn #%d, chr %d)")), i, si->type_id);
         add_line(m->text, sizeof(m->text), line);
     }
     return m;
@@ -1720,14 +2369,14 @@ static void entity_markers(int slot) {
             if (creature != NULL) {
                 add_line(m->text, sizeof(m->text), creature);
             } else {
-                snprintf(line, sizeof(line), "Creature (#%d)", record);
+                snprintf(line, sizeof(line), port_own_text(OWN_WORD("Creature (#%d)")), record);
                 add_line(m->text, sizeof(m->text), line);
             }
-            snprintf(line, sizeof(line), "HP %d / %d", e->hit_points, p->hit_points);
+            snprintf(line, sizeof(line), port_own_text(OWN_WORD("HP %d / %d")), e->hit_points, p->hit_points);
             add_line(m->text, sizeof(m->text), line);
             if (port_automap.items && p->drop_item != 0xFFFF && p->drop_item != 0 && p->drop_chance > 0) {
                 item_name(p->drop_item, name, sizeof(name));
-                snprintf(line, sizeof(line), "May drop: %s (%d%%)", name, p->drop_chance);
+                snprintf(line, sizeof(line), port_own_text(OWN_WORD("May drop: %s (%d%%)")), name, p->drop_chance);
                 add_line(m->text, sizeof(m->text), line);
             }
         }
@@ -1958,19 +2607,19 @@ static void item_marker(const MapTables *t, int item, const MapItemDef *def, flo
             const EntityParams *p = spawn_params(si);
 
             if (p->entity_type == 81) {
-                snprintf(name, sizeof(name), "Dog");
+                snprintf(name, sizeof(name), "%s", port_own_text(OWN_WORD("Dog")));
             } else {
                 person_name(si->type_id, p->model_number, name, sizeof(name));
             }
-            snprintf(line, sizeof(line), by_item ? "(not on the ground: given when an item is used on %s)"
-                                                 : "(not on the ground: given by %s)",
+            snprintf(line, sizeof(line), by_item ? port_own_text(OWN_WORD("(not on the ground: given when an item is used on %s)"))
+                                                 : port_own_text(OWN_WORD("(not on the ground: given by %s)")),
                      name);
             add_line(m->text, sizeof(m->text), line);
         } else {
-            add_line(m->text, sizeof(m->text), "(not on the ground: given by an event)");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(not on the ground: given by an event)")));
         }
     } else {
-        add_line(m->text, sizeof(m->text), def != NULL ? "(lies here)" : "(dropped)");
+        add_line(m->text, sizeof(m->text), def != NULL ? port_own_text(OWN_WORD("(lies here)")) : port_own_text(OWN_WORD("(dropped)")));
     }
     add_line(m->text, sizeof(m->text), note);
 }
@@ -2039,11 +2688,21 @@ static void neighbour_cell(int i, int j, float yf, void *context) {
     }
 }
 
-/* a triangle of the neighbour's floor, water or hazards */
+/* a triangle of the neighbour's floor, water or hazards; of its hazards not the void under it (effect 0,
+   PORT_AUTOMAP_DEATH): where this map's floor meets only that, the player falls to his death, not into the
+   neighbour (map 017's lower forge floor over the drop of map 016's cliffs) */
 static void neighbour_triangle(const float a[3], const float b[3], const float c[3], int effect, void *context) {
     (void)effect;
     raster(a, b, c, neighbour_cell, context);
 }
+
+static void neighbour_hazard(const float a[3], const float b[3], const float c[3], int effect, void *context) {
+    if (effect != 0) {
+        raster(a, b, c, neighbour_cell, context);
+    }
+}
+
+static int meets_by_drop; /* meets_neighbour's last answer was a drop into a gap */
 
 /* the layer of cell c that has the neighbour's floor in its cell or one beside it, within a step: its
    height, or NO_Y */
@@ -2052,6 +2711,7 @@ static int meets_neighbour(int c) {
     int i = c % plan.width, j = c / plan.width, n, d, k;
     static const int di[5] = {0, 1, -1, 0, 0}, dj[5] = {0, 0, 0, 1, -1};
 
+    meets_by_drop = 0;
     for (n = 0; n < LAYERS && l[n].y != NO_Y; n++) {
         if (l[n].kind == PORT_AUTOMAP_DEATH) {
             continue;
@@ -2071,7 +2731,10 @@ static int meets_neighbour(int c) {
         }
     }
     /* a gap in this map's floor (no floor, or only the void) with the neighbour's floor in it, at or below the
-       floor beside it, where a record that loads the neighbour lies: the player drops in */
+       floor beside it, where a record that loads the neighbour lies: the player drops in. Not where the gap is
+       rock: the cell has walls at the floor's height (solid_at), or the floor beside it ends at a wall there
+       (PORT_AUTOMAP_WALL) - the rock round the edge of map 000's cave, with the Underground Canal far under it,
+       is no way down */
     if ((n == 0 || (n == 1 && l[0].kind == PORT_AUTOMAP_DEATH)) && loads_neighbour[c]) {
         const int16_t *o = &neighbour_y[(size_t)c * LAYERS];
 
@@ -2083,8 +2746,12 @@ static int meets_neighbour(int c) {
             }
             b = &layers[((size_t)(j + dj[d]) * plan.width + i + di[d]) * LAYERS];
             for (n = 0; n < LAYERS && b[n].y != NO_Y; n++) {
+                if (solid_at((size_t)c, b[n].y) || (b[n].flags & PORT_AUTOMAP_WALL)) {
+                    continue;
+                }
                 for (k = 0; b[n].kind != PORT_AUTOMAP_DEATH && k < LAYERS && o[k] != NO_Y; k++) {
                     if (o[k] > b[n].y - EXIT_STEP) {
+                        meets_by_drop = 1;
                         return b[n].y;
                     }
                 }
@@ -2092,6 +2759,76 @@ static int meets_neighbour(int c) {
         }
     }
     return NO_Y;
+}
+
+/* The maps whose records load a map (each with the origin it is placed by), read once from every map's file
+   on the disc (its header, records and origins only). A map with no record of its own that loads such a
+   neighbour has it all the same while the player is in it: he came from there and it stays in the other slot
+   (map 014, the Heart of the Forest, is a dead end of map 013's: its passage back to 013 crosses onto 013's
+   floor, which nothing in 014 loads). Its ways are found as for its own neighbours, placed by the minus of
+   the neighbour's origin for it */
+#define MAX_BACK_LINKS 256
+
+typedef struct {
+    u8 to, from;
+    float x, y, z; /* the request as the map `to` would make it: where `from`'s origin lies in `to`'s frame */
+} BackLink;
+
+static BackLink back_links[MAX_BACK_LINKS];
+static int back_link_count = -1;
+
+static void read_back_links(void) {
+    static uint8_t head[0x1800];
+    int map;
+
+    back_link_count = 0;
+    for (map = 0; map < 0x80; map++) {
+        char name[16];
+        uint32_t lsn, size, need, sectors;
+        const MapSlotUnk08 *h;
+        uint8_t *data;
+        int i, used[32] = {0};
+
+        snprintf(name, sizeof(name), "%03d.map", map);
+        if (!port_disc_find_member(name, &lsn, &size) || size < 0x17C0 || size > 0x1000000 ||
+            !port_disc_read(lsn, sizeof(head) / DISC_SECTOR_SIZE, head)) {
+            continue;
+        }
+        h = (const MapSlotUnk08 *)head;
+        need = 0x17C0 + h->record_count * 0x80u + h->flag_block_count * 0x40u + 0x200;
+        if (need > size) {
+            continue;
+        }
+        sectors = (need + DISC_SECTOR_SIZE - 1) / DISC_SECTOR_SIZE;
+        data = malloc((size_t)sectors * DISC_SECTOR_SIZE);
+        if (data == NULL || !port_disc_read(lsn, sectors, data)) {
+            free(data);
+            continue;
+        }
+        h = (const MapSlotUnk08 *)data;
+        for (i = 0; i < (int)h->record_count; i++) {
+            const MapRecordInfo *info = (const MapRecordInfo *)(data + 0x17C0 + i * 0x80);
+
+            if (info->neighbour_origin_index < 32) {
+                used[info->neighbour_origin_index] = 1;
+            }
+        }
+        for (i = 0; i < 32 && back_link_count < MAX_BACK_LINKS; i++) {
+            const MapLoadRequest *q = (const MapLoadRequest *)(data + need - 0x200 + 16 * i);
+            BackLink *b = &back_links[back_link_count];
+
+            if (!used[i] || (q->map & 0xFF) == map || (q->map & 0xFF) >= 0x80) {
+                continue;
+            }
+            b->to = (u8)(q->map & 0xFF);
+            b->from = (u8)map;
+            b->x = -q->x;
+            b->y = -q->y;
+            b->z = -q->z;
+            back_link_count++;
+        }
+        free(data);
+    }
 }
 
 /* the ways of the plan in hand: `records` (count of them) name the origins (32 MapLoadRequest of 16 bytes) */
@@ -2113,20 +2850,51 @@ static void find_exits(const char *records, int count, const char *origins) {
     loads_neighbour = malloc(cells);
     way = malloc(cells);
     stack = malloc(cells * sizeof(*stack));
-    for (o = 0; o < 32 && neighbour_y != NULL && loads_neighbour != NULL && way != NULL && stack != NULL; o++) {
-        const MapLoadRequest *request = (const MapLoadRequest *)(origins + 16 * o);
-        int map = request->map & 0xFF, again = 0;
+    if (back_link_count < 0) {
+        read_back_links();
+    }
+    for (o = 0; o < 32 + back_link_count && neighbour_y != NULL && loads_neighbour != NULL && way != NULL && stack != NULL;
+         o++) {
+        const MapLoadRequest *request = (const MapLoadRequest *)(origins + 16 * (o < 32 ? o : 0));
+        MapLoadRequest back;
+        int map, again = 0;
         float offset[3];
         MapFile file;
 
-        if (!used[o] || map == plan.map) {
+        if (o >= 32) { /* a map whose records load this one (read_back_links) */
+            const BackLink *b = &back_links[o - 32];
+
+            if (b->to != plan.map) {
+                continue;
+            }
+            memset(&back, 0, sizeof(back));
+            back.map = b->from;
+            back.x = b->x;
+            back.y = b->y;
+            back.z = b->z;
+            request = &back;
+        } else if (!used[o]) {
             continue;
         }
-        for (k = 0; k < o; k++) { /* the same neighbour in the same place through another origin */
-            const MapLoadRequest *before = (const MapLoadRequest *)(origins + 16 * k);
+        map = request->map & 0xFF;
+        if (map == plan.map) {
+            continue;
+        }
+        for (k = 0; k < o && k < 32 + back_link_count; k++) { /* the same neighbour in the same place, found before */
+            const MapLoadRequest *before = (const MapLoadRequest *)(origins + 16 * (k < 32 ? k : 0));
+            float bx = before->x, by = before->y, bz = before->z;
+            int bmap = before->map & 0xFF;
 
-            again |= used[k] && (before->map & 0xFF) == map && before->x == request->x && before->y == request->y &&
-                     before->z == request->z;
+            if (k < 32 ? !used[k] : back_links[k - 32].to != plan.map) {
+                continue;
+            }
+            if (k >= 32) {
+                bmap = back_links[k - 32].from;
+                bx = back_links[k - 32].x;
+                by = back_links[k - 32].y;
+                bz = back_links[k - 32].z;
+            }
+            again |= bmap == map && fabsf(bx - request->x) < 1.0f && fabsf(by - request->y) < 1.0f && fabsf(bz - request->z) < 1.0f;
         }
         if (again || !map_file_read(map, &file)) {
             continue;
@@ -2137,10 +2905,11 @@ static void find_exits(const char *records, int count, const char *origins) {
         offset[0] = -request->x;
         offset[1] = -request->y;
         offset[2] = -request->z;
-        file_triangles(&file, offset, 1 << 1 | 1 << 4 | 1 << 5, neighbour_triangle, NULL);
+        file_triangles(&file, offset, 1 << 1 | 1 << 5, neighbour_triangle, NULL);
+        file_triangles(&file, offset, 1 << 4, neighbour_hazard, NULL);
         map_file_free(&file);
         memset(loads_neighbour, 0, cells);
-        for (i = 0; i < count; i++) {
+        for (i = 0; i < count && o < 32; i++) {
             const MapRecordBounds *r = (const MapRecordBounds *)(records + i * 0x80);
             const MapRecordInfo *info = (const MapRecordInfo *)r;
             const MapLoadRequest *to;
@@ -2168,7 +2937,7 @@ static void find_exits(const char *records, int count, const char *origins) {
         }
         /* each connected stretch of them, one way */
         for (k = 0; k < (int)cells && exit_count < MAX_EXITS; k++) {
-            int top = 0, n = 0;
+            int top = 0, n = 0, drops = 0;
             float sum_y = 0.0f;
             Exit *e;
 
@@ -2188,6 +2957,7 @@ static void find_exits(const char *records, int count, const char *origins) {
                 int c = stack[--top], ci = c % plan.width, cj = c / plan.width, di, dj;
 
                 sum_y += meets_neighbour(c);
+                drops += meets_by_drop;
                 n++;
                 e->x0 = fminf(e->x0, plan.x0 + ci * CELL);
                 e->z0 = fminf(e->z0, plan.z0 + cj * CELL);
@@ -2205,6 +2975,9 @@ static void find_exits(const char *records, int count, const char *origins) {
                 }
             }
             e->y = sum_y / n;
+            if (drops == n && n < 2) { /* a gap of one cell: a crack between the floor and the wall, too narrow to fall through */
+                exit_count--;
+            }
         }
     }
     free(neighbour_y);
@@ -2241,17 +3014,17 @@ static void exit_markers(void) {
         m->to[0] = (e->x0 + e->x1) * 0.5f + e->to[0];
         m->to[1] = e->y + e->to[1];
         m->to[2] = (e->z0 + e->z1) * 0.5f + e->to[2];
-        name = port_teleport_map_name(e->map);
-        snprintf(line, sizeof(line), "To %s", name[0] ? name : "another map");
+        name = port_own_text(port_teleport_map_name(e->map));
+        snprintf(line, sizeof(line), port_own_text(OWN_WORD("To %s")), name[0] ? name : port_own_text(OWN_WORD("another map")));
         add_line(m->text, sizeof(m->text), line);
-        snprintf(line, sizeof(line), "(map %03d)", e->map);
+        snprintf(line, sizeof(line), port_own_text(OWN_WORD("(map %03d)")), e->map);
         add_line(m->text, sizeof(m->text), line);
         /* the browser shows a map the player has been in (its explored part is kept), or any with the reveal cheat */
         if (port_automap.reveal || e->map == player.map || map_explored(e->map)) {
             m->flags |= PORT_AUTOMAP_MARK_BROWSE;
-            add_line(m->text, sizeof(m->text), "Click: show this map");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("Click: show this map")));
         } else {
-            add_line(m->text, sizeof(m->text), "(not visited yet)");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(not visited yet)")));
         }
     }
 }
@@ -2625,12 +3398,12 @@ static void setup_for_map(AutomapScriptWorld *w, MapFile *f) {
 #undef RECORD
 }
 
-/* a door's leaf from the file: its collision mesh's two farthest apart points (as door_leaf), placed by the
+/* a door's leaf from the file: from its collision mesh's points (mesh_leaf, as door_leaf), placed by the
    object's matrix */
 static int file_door_leaf(const MapFile *f, const MapObjectUnk08 *src, float leaf[4]) {
     const uint8_t *d = f->data;
-    uint32_t at, points, point_count, strip_count, cursor, a, b;
-    float m[16], px[64], pz[64], best = -1.0f;
+    uint32_t at, points, point_count, strip_count, cursor, a;
+    float m[16], px[64], py[64], pz[64];
     int k;
 
     if (src->collision_mesh_index == 0xFFFF || src->collision_mesh_index >= f->header->object_collision_count ||
@@ -2651,25 +3424,207 @@ static int file_door_leaf(const MapFile *f, const MapObjectUnk08 *src, float lea
     file_matrix((const uint8_t *)src, 1, m);
     for (a = 0; a < point_count; a++) {
         const uint8_t *v = d + points + 16 * a;
-        float x = file_f32(v), y = file_f32(v + 4), z = file_f32(v + 8);
 
-        px[a] = x * m[0] + y * m[4] + z * m[8] + m[12];
-        pz[a] = x * m[2] + y * m[6] + z * m[10] + m[14];
+        px[a] = file_f32(v);
+        py[a] = file_f32(v + 4);
+        pz[a] = file_f32(v + 8);
     }
-    for (a = 0; a < point_count; a++) {
-        for (b = a + 1; b < point_count; b++) {
-            float dd = (px[a] - px[b]) * (px[a] - px[b]) + (pz[a] - pz[b]) * (pz[a] - pz[b]);
+    return mesh_leaf(px, py, pz, (int)point_count, m, leaf);
+}
 
-            if (dd > best) {
-                best = dd;
-                leaf[0] = px[a];
-                leaf[1] = pz[a];
-                leaf[2] = px[b];
-                leaf[3] = pz[b];
+/* where the file's object model or motion `index` starts (what: 0 the plain models, 1 the jointed ones, 2 the
+   motions): they follow each other from `at` (a model file and then its texture block, each giving its size
+   first; a motion file, sized by walking its motions), as Map_BuildModels walks them: one that no object of the
+   map uses (file_block_used) is not stepped over (its retail bug), so the next one is read from where it starts;
+   0: not in the file */
+static int file_block_used(const MapFile *f, int i, int what);
+static uint32_t file_object_block(const MapFile *f, uint32_t at, int count, int index, int what) {
+    const uint8_t *d = f->data;
+    int i;
+
+    for (i = 0; i < count; i++) {
+        if (i == index) {
+            return at + 0x10 <= f->size ? at : 0;
+        }
+        if (!file_block_used(f, i, what)) {
+            continue;
+        }
+        if (what == 2) {
+            uint32_t n, k, end;
+
+            if (at + 0x10 > f->size) {
+                return 0;
             }
+            n = file_u32(d + at + 4);
+            end = at + 0x10 + n * 16;
+            for (k = 0; k < n && end + 4 <= f->size; k++) {
+                end += file_u32(d + end);
+            }
+            at = end;
+        } else {
+            if (at + 4 > f->size) {
+                return 0;
+            }
+            at += file_u32(d + at);
+            if (at + 4 > f->size) {
+                return 0;
+            }
+            at += file_u32(d + at);
         }
     }
-    return best > 100.0f * 100.0f && best < 3000.0f * 3000.0f;
+    return 0;
+}
+
+/* whether an object of the file uses plain model (kind 0), jointed model (1) or motion (2) i, as Map_BuildModels
+   asks */
+static int file_block_used(const MapFile *f, int i, int what) {
+    int j;
+
+    for (j = 0; j < f->header->object_count; j++) {
+        const MapObjectUnk08 *o = (const MapObjectUnk08 *)(f->objects + j * 0x80);
+        const MapObjectUnk04 *od = (const MapObjectUnk04 *)&map_object_defs[o->def_index * 0x80];
+        u32 word = *(const u32 *)od;
+
+        if (od->model_index == 0xFFFF) {
+            continue;
+        }
+        if (what == 2 ? (word & 0x200) && o->motion_index == i : ((word & 0x100) != 0) == what && o->model_index == i) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* A door with no collision mesh (kinds 1, 2, 17) from the file: its outline's bone points (door_outline_leaf) as
+   the game places them when the door rests shut (Model_UpdateBonePoints, Model_UpdateSkinnedBonePoints: each
+   anchor's offset through its part's matrix, then the object's). A part's matrix: ModelMatrix_BuildPartLocal of
+   the pose of its closed animation's first key (MapObject_StartDoor starts animation 4; ModelMotion_Load) or,
+   with no motion, of the plain model file's rest pose, times its parents' (Model_MultiplyChildMatrices) */
+static int file_outline_leaf(const MapFile *f, const MapObjectUnk08 *src, const MapObjectUnk04 *def, float leaf[4]) {
+    static const int box[] = {0, 1, 2, 3}, double_door[] = {0, 1, 6, 7};
+    const int *points = def->kind == 2 ? double_door : box;
+    const uint8_t *d = f->data;
+    int jointed = (*(const u32 *)def & 0x100) != 0, animated = (*(const u32 *)def & 0x200) != 0;
+    uint32_t model, motion = 0, file, anchors, levels = 0;
+    float m[16], px[4], pz[4], pm[32][16];
+    int a, k, part, part_count, parent[32];
+
+    if (def->model_index == 0xFFFF) {
+        return 0;
+    }
+    model = file_object_block(f, (uint32_t)(jointed ? f->header->skinned_object_model_offset : f->header->object_model_offset),
+                              jointed ? f->header->skinned_object_model_count : f->header->plain_object_model_count,
+                              src->model_index, jointed);
+    if (model == 0) {
+        return 0;
+    }
+    part_count = d[model + 4] | d[model + 5] << 8;
+    anchors = model + (jointed ? 0x10 : file_u32(d + model + 0x0C));
+    if (anchors == model || anchors + 32 * 16 > f->size || (!jointed && model + 0x10 + (uint32_t)part_count * 0x30 > f->size)) {
+        return 0;
+    }
+    if (animated) {
+        uint32_t n, at, anim = def->anims[4].anim;
+
+        file = file_object_block(f, (uint32_t)f->header->object_motion_offset, f->header->object_motion_count, src->motion_index,
+                                 2);
+        if (file == 0 || (n = file_u32(d + file + 4)) <= anim) {
+            return 0;
+        }
+        at = file + 0x10 + n * 16;
+        for (k = 0; k < (int)anim && at + 4 <= f->size; k++) {
+            at += file_u32(d + at);
+        }
+        if (at + 0x10 > f->size) {
+            return 0;
+        }
+        motion = at;
+        part_count = d[motion + 0x0E];
+        levels = motion + 0x10;
+        if (levels + (uint32_t)part_count * 16 > f->size) {
+            return 0;
+        }
+    }
+    if (part_count > 32) {
+        part_count = 32;
+    }
+    for (part = 0; part < part_count; part++) {
+        parent[part] = -1;
+    }
+    for (part = 0; part < part_count; part++) {
+        float position[4] = {0.0f, 0.0f, 0.0f, 1.0f}, turn[3] = {0.0f, 0.0f, 0.0f}, scale[3] = {1.0f, 1.0f, 1.0f};
+
+        if (animated) {
+            const uint8_t *level = d + levels + 16 * part;
+            uint32_t keys = file_u32(level + 8), vectors = motion + file_u32(d + motion + 4);
+            int child = level[3], sibling;
+
+            /* the parts hanging off this one: its first child, then that child's siblings */
+            while (child != 0 && child < part_count && parent[child] < 0) {
+                parent[child] = part;
+                sibling = d[levels + 16 * child + 4];
+                child = sibling;
+            }
+            if (keys != 0 && motion + keys + 0x12 <= f->size) {
+                const uint8_t *key = d + motion + keys;
+                uint32_t at[3] = {vectors + 12u * (key[4] | key[5] << 8), vectors + 12u * (key[10] | key[11] << 8),
+                                  vectors + 12u * (key[16] | key[17] << 8)};
+
+                if (at[0] + 12 > f->size || at[1] + 12 > f->size || at[2] + 12 > f->size) {
+                    return 0;
+                }
+                for (k = 0; k < 3; k++) {
+                    position[k] = file_f32(d + at[0] + 4 * k);
+                    turn[k] = file_f32(d + at[1] + 4 * k);
+                    scale[k] = file_f32(d + at[2] + 4 * k);
+                }
+            }
+        } else if (!jointed) {
+            const uint8_t *p = d + model + 0x10 + 0x30 * part;
+
+            for (k = 0; k < 3; k++) {
+                position[k] = file_f32(p + 4 * k);
+                turn[k] = file_f32(p + 0x0C + 4 * k);
+                scale[k] = file_f32(p + 0x18 + 4 * k);
+            }
+        }
+        sceVu0UnitMatrix(pm[part]);
+        pm[part][0] = scale[0];
+        pm[part][5] = scale[1];
+        pm[part][10] = scale[2];
+        sceVu0RotMatrixX(pm[part], pm[part], turn[0]);
+        sceVu0RotMatrixZ(pm[part], pm[part], turn[2]);
+        sceVu0RotMatrixY(pm[part], pm[part], turn[1]);
+        sceVu0TransMatrix(pm[part], pm[part], position);
+    }
+    /* times the parents', in the parts' order as Model_MultiplyChildMatrices goes */
+    for (part = 0; part < part_count; part++) {
+        if (parent[part] >= 0) {
+            sceVu0MulMatrix(pm[part], pm[parent[part]], pm[part]);
+        }
+    }
+    file_matrix((const uint8_t *)src, 1, m);
+    for (a = 0; a < 4; a++) {
+        const uint8_t *anchor = d + anchors + 16 * points[a];
+        float point[3], local[3];
+        int bone = anchor[12];
+
+        for (k = 0; k < 3; k++) {
+            point[k] = file_f32(anchor + 4 * k);
+        }
+        if (bone == 0xFF) {
+            local[0] = local[1] = local[2] = 0.0f;
+        } else if (bone < part_count) {
+            for (k = 0; k < 3; k++) {
+                local[k] = point[0] * pm[bone][k] + point[1] * pm[bone][4 + k] + point[2] * pm[bone][8 + k] + pm[bone][12 + k];
+            }
+        } else {
+            return 0;
+        }
+        px[a] = local[0] * m[0] + local[1] * m[4] + local[2] * m[8] + m[12];
+        pz[a] = local[0] * m[2] + local[1] * m[6] + local[2] * m[10] + m[14];
+    }
+    return quad_leaf(px, pz, &leaf[0], &leaf[1], &leaf[2], &leaf[3]);
 }
 
 /* KF4_AUTOMAP_DUMP=DIR: the browsed map's markers into DIR/automap_browse_NNN.txt, as dump_markers writes them,
@@ -2730,6 +3685,11 @@ static struct {
     u8 item_placed[0x40], item_taken[0x40];
     f32 item_position[0x40][3];
 } bw;
+
+/* the state of object i of the browsed map (browse_prepare) */
+static u32 file_object_state(int i) {
+    return i >= 0 && i < bw.w.object_count ? bw.object_state[i] : 0;
+}
 
 /* the state of the browsed map in `f`: bw, and its records' (f->record_hidden, f->record_move) */
 static void browse_prepare(MapFile *f, int map) {
@@ -2861,8 +3821,10 @@ static void browse_markers(const MapFile *f, int map) {
         if (!(bw.object_state[i] & MAP_OBJECT_IN_USE)) {
             continue;
         }
-        has_leaf = is_door(def->kind) && file_door_leaf(f, src, leaf);
-        object_marker(&bw.t, i, def, src, bw.object_state[i], src->position.x, src->position.y, src->position.z,
+        has_leaf = breakable_def(def) ? file_door_leaf(f, src, leaf) && mesh_leaf_thin
+                                      : is_door(def->kind) && (file_door_leaf(f, src, leaf) || file_outline_leaf(f, src, def, leaf));
+        object_marker(&bw.t, i, def, src, bw.object_state[i] | (door_use_opens(&bw.w, i, def, src, bw.object_state[i]) ? STATE_USE_OPENS : 0),
+                      src->position.x, src->position.y, src->position.z,
                       has_leaf ? leaf : NULL);
     }
     if (port_automap.items) {
@@ -2890,7 +3852,7 @@ static void browse_markers(const MapFile *f, int map) {
                 }
                 note[0] = 0;
                 if (!bw.item_placed[i] && percent < 100) {
-                    snprintf(note, sizeof(note), "(there by chance as you walk in: %d%%)", percent);
+                    snprintf(note, sizeof(note), port_own_text(OWN_WORD("(there by chance as you walk in: %d%%)")), percent);
                 }
                 item_marker(&bw.t, def->item, def, bw.item_position[i][0], bw.item_position[i][1], bw.item_position[i][2],
                             note[0] ? note : NULL);
@@ -2947,15 +3909,15 @@ static void browse_markers(const MapFile *f, int map) {
             if (creature != NULL) {
                 add_line(m->text, sizeof(m->text), creature);
             } else {
-                snprintf(line, sizeof(line), "Creature (#%d)", record);
+                snprintf(line, sizeof(line), port_own_text(OWN_WORD("Creature (#%d)")), record);
                 add_line(m->text, sizeof(m->text), line);
             }
-            add_line(m->text, sizeof(m->text), "(where it comes into the world as you come near)");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(where it comes into the world as you come near)")));
             if (port_automap.items && p->drop_item != 0xFFFF && p->drop_item != 0 && p->drop_chance > 0) {
                 char name[64];
 
                 item_name(p->drop_item, name, sizeof(name));
-                snprintf(line, sizeof(line), "May drop: %s (%d%%)", name, p->drop_chance);
+                snprintf(line, sizeof(line), port_own_text(OWN_WORD("May drop: %s (%d%%)")), name, p->drop_chance);
                 add_line(m->text, sizeof(m->text), line);
             }
         }
@@ -3032,8 +3994,8 @@ static int browse_build(const BrowseStop *stop) {
     browse_focus.z = stop->z;
     browse_focus.map = stop->map;
     browse_focus.in_play = 1;
-    name = port_teleport_map_name(stop->map);
-    snprintf(browse_focus.title, sizeof(browse_focus.title), "%s", name[0] ? name : "Map");
+    name = port_own_text(port_teleport_map_name(stop->map));
+    snprintf(browse_focus.title, sizeof(browse_focus.title), "%s", name[0] ? name : port_own_text(OWN_WORD("Map")));
     port_event("automap: browsing map %03d (%d markers)", stop->map, browsed.marker_count);
     return 1;
 }
@@ -3151,6 +4113,21 @@ void Automap_Poll(void) {
     if (plan.map < 0) {
         return;
     }
+    /* an object's floor came, went or moved (a drawbridge let down, a walkway put in use, a lift stopped): the
+       plan is built again once it has stayed so from one look to the next */
+    if (polls % 30 == 0) {
+        uint32_t key = object_floors_key(slot);
+
+        if (key != built_object_key) {
+            if (key == pending_object_key) {
+                rebuild(slot);
+                port_automap_mark_dirty();
+                port_event("automap: the map objects' floors changed, plan built again");
+            }
+            pending_object_key = key;
+        }
+    }
+    note_checked(slot); /* (in play or not: the pickup a use starts takes the game out of play that frame) */
     polled_vblank = port_vblank_count();
     polls++;
     player.x = player_state.position.x;
@@ -3161,9 +4138,9 @@ void Automap_Poll(void) {
     player.in_play = in_play;
     player.shown = !game_status.paused;
     {
-        const char *name = port_teleport_map_name(plan.map);
+        const char *name = port_own_text(port_teleport_map_name(plan.map));
 
-        snprintf(player.title, sizeof(player.title), "%s", name[0] ? name : "Map");
+        snprintf(player.title, sizeof(player.title), "%s", name[0] ? name : port_own_text(OWN_WORD("Map")));
     }
     if (in_play) {
         int i, j, cell = cell_of(player.x, player.z, &i, &j) ? j * plan.width + i : -1;

@@ -3,13 +3,16 @@
 again sharper (port/gs/shared/button_pictures.h). Committed: building the port needs no disc, only changing which
 buttons are redrawn does.
 
-    python3 tools/make_button_pictures.py --iso path/to/kfiv_us.iso [--preview DIR]
+    python3 tools/make_button_pictures.py --iso kfiv_us.iso [--iso kfiv_pal.iso --iso kfiv_jp.iso] [--preview DIR]
 
-Needs numpy and Pillow. The pictures with buttons (SLUS-20318), both in menu/menu.tmx:
-- block 12, the sheet of buttons (128 x 64: cross, circle, square, triangle, the d-pad's arms, L1 L2 R1 R2, each in a
-  23 x 23 cell); the first four are redrawn.
-- block 1, the sheet of button hints (512 x 512, text_pictures.h's): its cross, circle, square and triangle buttons
-  beside the hints, found in it (round, 21 texels across) and told apart by their symbol's colour.
+Needs numpy and Pillow. The pictures with buttons, in menu/menu.tmx of each archive of each disc given (the North
+American disc's, and the European disc's five languages and the Japanese disc's: docs/port/DISCS.md); the archives
+put them in different blocks, so each is found by its shape:
+- the sheet of buttons (128 x 64: cross, circle, square, triangle, the d-pad's arms, L1 L2 R1 R2, each in a
+  23 x 23 cell; the USA disc's block 12); the first four are redrawn.
+- the sheet of button hints (512 x 512, text_pictures.h's; the USA disc's block 1): its cross, circle, square and
+  triangle buttons beside the hints, found in it (round, 21 texels across) and told apart by their symbol's colour.
+A picture the same in several archives (by its hash) is written once, with each disc and language it is in.
 Of each picture only a hash is written (to know it when the game sends it) and, for each redrawn button, where its
 cell is and what its symbol is measured to be: the shapes it is made of (two bars, a ring, an outlined square or
 triangle), in texels, and its colour. The button's dark round body is not written: the port fits its shading to the
@@ -50,8 +53,6 @@ SHAPES = {
     "square": ("square", [11.5, 11.0, 6.5, 6.5, 1.5]),
     "triangle": ("triangle", [11.5, 4.5, 11.5, 16.5, 7.0, 1.2]),
 }
-# The sheet's buttons redrawn: (symbol, column, row)
-SHEET_BUTTONS = [("cross", 0, 0), ("circle", 1, 0), ("square", 2, 0), ("triangle", 3, 0)]
 # The hints' symbols by their colour's hue (0 to 1 round the colour wheel): (symbol, lowest, highest)
 HUES = [("circle", 0.95, 1.0), ("circle", 0.0, 0.12), ("triangle", 0.25, 0.5), ("cross", 0.5, 0.75),
         ("square", 0.75, 0.95)]
@@ -274,8 +275,68 @@ def drawn(parts, body, colour, scale, sub=4):
 
 # --- the header --------------------------------------------------------------------------------------------------
 
+def disc_archives(iso_path):
+    """[(disc key "SLES-50920 de", archive path)] of a disc: its release's serial and each archive's language"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from make_disc_fixes import Iso
+    iso = Iso(iso_path)
+    boot = iso.system_cnf_boot()
+    serial = boot.replace("_", "-").replace(".", "")
+    found = []
+    for code, suffix in (("en", "ENG"), ("fr", "FRA"), ("de", "GER"), ("it", "ITA"), ("es", "SPA")):
+        if iso.find(f"DATA/KF4_{suffix}.DAT"):
+            found.append((f"{serial} {code}", f"DATA/KF4_{suffix}.DAT"))
+    if not found and iso.find("DATA/KF4.DAT"):
+        japanese = serial[:4] in ("SLPS", "SLPM", "SCPS")
+        found.append((f"{serial} {'ja' if japanese else 'en'}", "DATA/KF4.DAT"))
+    return iso, found
+
+
+def tmx_blocks(data):
+    """the .tmx's PSMT8 blocks: [(block, width, height, indices, colours)]"""
+    blocks = []
+    for block in range(64):
+        if 16 + 16 * block + 4 > len(data):
+            break
+        at = struct.unpack_from("<i", data, 16 + 16 * block)[0]
+        if at <= 0 or at + 32 > len(data):
+            break
+        try:
+            blocks.append((block, *sheet_picture(data, block)))
+        except (AssertionError, ValueError):
+            continue
+    return blocks
+
+
+def cell_symbol(colours, x, y):
+    """the face button in the 23 x 23 cell at x, y by its symbol's colour (HUES), or None when it is not a round
+    button's body with a coloured symbol"""
+    import colorsys
+    cell = colours[y:y + CELL, x:x + CELL]
+    if (cell[..., 3] >= 128).sum() < 300:
+        return None
+    rgb = cell[..., :3]
+    saturation = rgb.max(axis=2) - rgb.min(axis=2)
+    if saturation.max() < 40:
+        return None
+    r, g, b = rgb[saturation >= saturation.max() * 0.8].mean(axis=0) / 255
+    hue = colorsys.rgb_to_hsv(r, g, b)[0]
+    return next((symbol for symbol, lo, hi in HUES if lo <= hue <= hi), None)
+
+
+def sheet_buttons(width, height, colours):
+    """[(symbol, cell x, cell y)] of a sheet of buttons (128 x 64, its first row's first four cells the four face
+    buttons, in any order: the Japanese disc's has circle first), or [] when the picture is not one"""
+    if (width, height) != (128, 64):
+        return []
+    places = [(cell_symbol(colours, column * CELL, 0), column * CELL, 0) for column in range(4)]
+    if sorted(str(p[0]) for p in places) != sorted(SHAPES):
+        return []
+    return places
+
+
 def write_header(pictures):
-    """pictures: [(name, width, height, hash, [(symbol, cell x, cell y, parts, colour)])]"""
+    """pictures: [(name, discs, width, height, hash, [(symbol, cell x, cell y, parts, colour)])]"""
     lines = [
         "// Generated by tools/make_button_pictures.py from the disc's pictures of buttons: do not edit. What",
         "// port/gs/shared/button_pictures.h draws: only each picture's hash and its buttons' measured symbols are here.",
@@ -312,6 +373,7 @@ def write_header(pictures):
         "",
         "struct Picture {",
         "    const char *name;",
+        "    const char *discs; // (each disc and language it is in, as \" SLES-50920 de \": spaces round each)",
         "    uint16_t width, height;",
         "    uint64_t hash; // (FNV-1a of its indices, rows top down)",
         "    uint32_t first_button, button_count;",
@@ -322,8 +384,10 @@ def write_header(pictures):
     f = lambda v: ", ".join(f"{a:.3f}f" for a in v)
     button_lines, picture_lines = [], []
     part_count = button_count = 0
-    for name, width, height, hash_, buttons in pictures:
-        picture_lines.append(f'    {{"{name}", {width}, {height}, 0x{hash_:016x}ull, {button_count}, {len(buttons)}}},')
+    for name, discs, width, height, hash_, buttons in pictures:
+        disc_list = " " + "  ".join(discs) + " "
+        picture_lines.append(f'    {{"{name}", "{disc_list}", {width}, {height}, 0x{hash_:016x}ull, {button_count}, '
+                             f'{len(buttons)}}},')
         for symbol, x, y, parts, colour in buttons:
             r, g, b = (int(round(v)) for v in colour)
             button_lines.append(f'    {{"{symbol}", {x}, {y}, {r}, {g}, {b}, {part_count}, {len(parts)}}}, // {name}')
@@ -397,32 +461,47 @@ def preview(folder, label, cell, parts, body, colour):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--iso", required=True)
+    parser.add_argument("--iso", required=True, action="append", help="a disc image (any number)")
     parser.add_argument("--preview", help="a folder to write each button drawn finer, beside the disc's")
     args = parser.parse_args()
 
-    tmx = read_dat_file(args.iso, TMX)
-    pictures = []
-    for name, block in (("sheet", SHEET_BLOCK), ("hints", HINTS_BLOCK)):
-        width, height, indices, colours = sheet_picture(tmx, block)
-        if block == SHEET_BLOCK:
-            places = [(symbol, column * CELL, row * CELL) for symbol, column, row in SHEET_BUTTONS]
-        else:
-            places = hint_buttons(colours)
-        buttons = []
-        for symbol, x, y in places:
-            cell = colours[y:y + CELL, x:x + CELL]
-            kind, guess = SHAPES[symbol]
-            p, body, colour, rms = Button(cell).fit(kind, guess)
-            parts = parts_of(kind, p)
-            buttons.append((symbol, x, y, parts, colour))
-            print(f"{name} {symbol} at {x} {y}: {kind} {' '.join(f'{v:.2f}' for v in p)}  "
-                  f"colour {colour.round().astype(int).tolist()}  rms {rms:.1f}")
-            if args.preview:
-                preview(args.preview, f"{name}_{symbol}_{x}_{y}", cell, parts, body, colour)
-        pictures.append((name, width, height, fnv1a(indices.tobytes()), buttons))
+    pictures, by_hash = [], {}
+    for iso_path in args.iso:
+        iso, archives = disc_archives(iso_path)
+        for disc, archive in archives:
+            members = iso.members(archive)
+            if TMX not in members:
+                sys.exit(f"{iso_path} {archive}: no {TMX}")
+            for block, width, height, indices, colours in tmx_blocks(iso.read(members[TMX])):
+                if (width, height) == (512, 512):
+                    name, places = "hints", None
+                elif sheet_buttons(width, height, colours):
+                    name, places = "sheet", sheet_buttons(width, height, colours)
+                else:
+                    continue
+                h = fnv1a(indices.tobytes())
+                if h in by_hash:
+                    by_hash[h][1].append(disc)
+                    continue
+                if places is None:
+                    places = hint_buttons(colours)
+                buttons = []
+                for symbol, x, y in places:
+                    cell = colours[y:y + CELL, x:x + CELL]
+                    kind, guess = SHAPES[symbol]
+                    p, body, colour, rms = Button(cell).fit(kind, guess)
+                    parts = parts_of(kind, p)
+                    buttons.append((symbol, x, y, parts, colour))
+                    print(f"{disc} {name} (block {block}) {symbol} at {x} {y}: {kind} "
+                          f"{' '.join(f'{v:.2f}' for v in p)}  colour {colour.round().astype(int).tolist()}  rms {rms:.1f}")
+                    if args.preview:
+                        preview(args.preview, f"{disc.replace(' ', '_')}_{name}_{symbol}_{x}_{y}", cell, parts, body,
+                                colour)
+                entry = [name, [disc], width, height, h, buttons]
+                by_hash[h] = entry
+                pictures.append(entry)
     write_header(pictures)
-    print(f"wrote {OUT} ({sum(len(p[4]) for p in pictures)} buttons)")
+    print(f"wrote {OUT} ({len(pictures)} pictures, {sum(len(p[5]) for p in pictures)} buttons)")
     return 0
 
 

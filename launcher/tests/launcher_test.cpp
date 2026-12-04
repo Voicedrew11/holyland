@@ -100,6 +100,9 @@ void test_disc_verdict() {
     check("its region said", other.message.find("Japanese") != std::string::npos &&
                                  other.message.find("SLUS-20318") != std::string::npos);
     check("European", judge_disc("BOOT2 = cdrom0:\\SLES_512.34;1", true).message.find("European") != std::string::npos);
+    check("the European release", judge_disc("BOOT2 = cdrom0:\\SLES_509.20;1\r\nVMODE = PAL\r\n", true).verdict ==
+                                      DiscVerdict::ok);
+    check("the Japanese release", judge_disc("BOOT2 = cdrom0:\\SLPS_250.57;1", true).verdict == DiscVerdict::ok);
     DiscCheck incomplete = judge_disc(us, false);
     check("the USA disc without KF4.DAT: an incomplete copy", incomplete.verdict == DiscVerdict::not_kf4 &&
                                                                  incomplete.message.find("incomplete") != std::string::npos);
@@ -403,7 +406,7 @@ void test_local_build() {
     Recorder p2;
     BuildResult bad = local_cmake_build().build(failing, BuildRequest{"/content", dir / "def", "0.2.0"}, p2);
     check("configure failure stops it", !bad.ok && failing.started.size() == 1 &&
-                                            bad.message.find("code 1") != std::string::npos);
+                                            bad.message.find("(1)") != std::string::npos);
 
     FakePlatform no_tools;
     no_tools.have_tools = false;
