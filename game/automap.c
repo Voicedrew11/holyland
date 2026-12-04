@@ -1271,6 +1271,19 @@ static int seen_near(float x, float y, float z) {
     return 0;
 }
 
+/* A hidden door the player has opened (seen open, MAP_OBJECT_ON: only the player's use opens one,
+   MapObject_UpdateClosedDoor) is remembered in the fog of war: a bit of `seen` above the layers' bits, in the
+   cell of the door's placement (it slides away from there as it opens), so it is kept per save with the rest
+   of the fog (Automap_Flush) and read by older builds as nothing. The doors close again by themselves
+   (MapObject_UpdateOpenDoor), so their state alone does not say it. */
+#define FOUND_DOOR 0x80
+
+static uint8_t *found_door_cell(const MapObjectUnk08 *src) {
+    int i, j;
+
+    return seen != NULL && cell_of(src->position.x, src->position.z, &i, &j) ? &seen[(size_t)j * plan.width + i] : NULL;
+}
+
 static PortAutomapMarker *new_marker(int kind, float x, float y, float z) {
     PortAutomapMarker *m;
 
@@ -1422,9 +1435,19 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
     int name_id, put_out;
     char name[64];
     const char *hint;
+    const uint8_t *found;
 
     switch (kind) {
     case 1: case 2: case 6: case 17:
+        /* a hidden door: definition flag 0x4000, the objects Myu's Necklace lights (MapObject_DrawAll; in
+           param/obj.prm only the walls that slide open, kind 6, and one piece of scenery). A secret, through the
+           fog with the secrets cheat only, until the player has opened it (FOUND_DOOR): then an ordinary door */
+        found = found_door_cell(src);
+        if ((*(const u32 *)def & 0x4000) && !done && (found == NULL || !(*found & FOUND_DOOR))) {
+            mark = PORT_AUTOMAP_MARK_SECRET;
+            cheat = 1;
+            break;
+        }
         mark = words->kind_param_0 != 0 && !emptied ? PORT_AUTOMAP_MARK_LOCKED_DOOR : PORT_AUTOMAP_MARK_DOOR;
         break;
     case 3: mark = PORT_AUTOMAP_MARK_REMAINS; break;
@@ -1518,6 +1541,14 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
         add_line(m->text, sizeof(m->text), kind == 16 ? port_own_text(OWN_WORD("Trap: it shoots")) : port_own_text(OWN_WORD("Trap: the floor opens")));
         break;
     case PORT_AUTOMAP_MARK_SECRET:
+        if (kind != 31) { /* a hidden door, at its leaf's middle */
+            if (leaf != NULL) {
+                m->x = (leaf[0] + leaf[2]) * 0.5f;
+                m->z = (leaf[1] + leaf[3]) * 0.5f;
+            }
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("Hidden door: a wall that opens")));
+            break;
+        }
         add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("Hidden: a wall or object that appears or fades away")));
         break;
     case PORT_AUTOMAP_MARK_PASSAGE:
@@ -1576,6 +1607,14 @@ static void object_markers(int slot) {
             continue;
         }
         has_leaf = is_door(o->definition->kind) && door_leaf(o->model, &leaf[0], &leaf[1], &leaf[2], &leaf[3]);
+        if (is_door(o->definition->kind) && (MAP_OBJECT_DEF_WORD(o) & 0x4000) && (o->state_flags & MAP_OBJECT_ON)) {
+            uint8_t *cell = found_door_cell(o->source);
+
+            if (cell != NULL && !(*cell & FOUND_DOOR)) {
+                *cell |= FOUND_DOOR; /* a hidden door opened: found */
+                plan.version++;
+            }
+        }
         object_marker(&t, i, o->definition, o->source, (u32)o->state_flags,
                       o->model != NULL ? o->model->position.x : o->source->position.x,
                       o->model != NULL ? o->model->position.y : o->source->position.y,

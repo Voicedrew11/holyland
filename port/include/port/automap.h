@@ -105,7 +105,7 @@ enum {
     PORT_AUTOMAP_MARK_PERSON,
     PORT_AUTOMAP_MARK_ENEMY,
     PORT_AUTOMAP_MARK_TRAP,      /* shooters and pitfalls */
-    PORT_AUTOMAP_MARK_SECRET,    /* walls that fade away */
+    PORT_AUTOMAP_MARK_SECRET,    /* walls that fade away, hidden doors not opened yet */
     PORT_AUTOMAP_MARK_SWITCH,
     PORT_AUTOMAP_MARK_PEDESTAL,  /* pedestals and guide stone markers */
     PORT_AUTOMAP_MARK_PASSAGE,   /* symbols of passage (where the wands take you) */

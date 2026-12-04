@@ -979,7 +979,7 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float widt
         entry(palette.enemy, port_own_text("Enemy"), 3);
     if (port_automap.secrets) {
         entry(palette.trap, port_own_text("Trap"), 0);
-        entry(palette.secret, port_own_text("Hidden wall"), 0);
+        entry(palette.secret, port_own_text("Hidden wall or door"), 0);
     }
     if (port_automap.items)
         entry(palette.item, port_own_text("Holds something (ring)"), 2);
