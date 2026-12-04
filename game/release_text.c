@@ -55,6 +55,21 @@ int ReleaseText_MenuHalfWidthFirstCell(void) {
     return text != NULL ? text->menu_half_width_first_cell : 0x47E;
 }
 
+/* The releases whose menu words draw whole cells (SLPS_250.57's word drawer at 0x1FBF20 is the USA program's without
+   the 0.009765625 it adds and takes off its u coordinates); any other release has the USA program's inset */
+static const char *const whole_cell_word_releases[] = {"SLPS-25057"};
+
+float ReleaseText_MenuWordInset(void) {
+    const char *serial = port_disc_info()->serial;
+
+    for (unsigned i = 0; i < sizeof(whole_cell_word_releases) / sizeof(whole_cell_word_releases[0]); i++) {
+        if (serial != NULL && strcmp(serial, whole_cell_word_releases[i]) == 0) {
+            return 0.0f;
+        }
+    }
+    return 0.009765625f;
+}
+
 /* ---- The menus' words ---- */
 #define WORD_COUNT 256 /* the words with a start: menu_word_starts' first 256 */
 

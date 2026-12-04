@@ -18,6 +18,11 @@ void ReleaseText_FitMessageFont(FontMetrics metrics[3], GlyphSheet sheets[3], Gl
    50 to a row): 0x47E, row 23, on the USA program's sheet */
 int ReleaseText_MenuHalfWidthFirstCell(void);
 
+/* How much of each glyph cell's sides the menus' words (ui/menu_draw.c's MenuDraw_Word) leave out, as a fraction of
+   the font page: the USA and European programs draw the middle 10 texels of a 20-texel cell (0.009765625 each side,
+   their letters being half width), the Japanese program the whole cell (its kana and kanji fill it) */
+float ReleaseText_MenuWordInset(void);
+
 /* The menus' words (ui/menu_draw.c's menu_word_glyphs and menu_word_starts: "Exp", "Owned", "Slash"...) in the
    language played: the USA program has them in English; the European program has a table for each of its five
    languages and the Japanese one its own, word for word in the same order. They are read from the disc's own program
