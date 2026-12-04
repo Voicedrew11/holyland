@@ -1605,7 +1605,7 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
                           float x, float y, float z, const float *leaf) {
     const MapObjectUnk08Words *words = (const MapObjectUnk08Words *)src;
     PortAutomapMarker *m;
-    int kind = def->kind, mark, cheat = 0, done = (state & MAP_OBJECT_ON) != 0, emptied = (state & MAP_OBJECT_EMPTIED) != 0;
+    int kind = def->kind, mark, cheat = 0, wall = 0, done = (state & MAP_OBJECT_ON) != 0, emptied = (state & MAP_OBJECT_EMPTIED) != 0;
     int name_id, put_out;
     char name[64];
     const char *hint;
@@ -1615,11 +1615,18 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
     case 1: case 2: case 6: case 17:
         /* a hidden door: definition flag 0x4000, the objects Myu's Necklace lights (MapObject_DrawAll; in
            param/obj.prm only the walls that slide open, kind 6, and one piece of scenery). A secret, through the
-           fog with the secrets cheat only, until the player has opened it (FOUND_DOOR): then an ordinary door */
+           fog with the secrets cheat only, until the player has opened it (FOUND_DOOR): then a door in its own
+           colour. Without the cheat one not found yet is drawn as the wall it looks like, where the fog shows
+           its doorway (fog seen through it by a build before the closed door stopped the fog) */
         found = found_door_cell(src);
         if ((*(const u32 *)def & 0x4000) && !done && (found == NULL || !(*found & FOUND_DOOR))) {
             mark = PORT_AUTOMAP_MARK_SECRET;
-            cheat = 1;
+            cheat = port_automap.secrets;
+            wall = !cheat;
+            break;
+        }
+        if (*(const u32 *)def & 0x4000) {
+            mark = PORT_AUTOMAP_MARK_HIDDEN_DOOR;
             break;
         }
         mark = words->kind_param_0 != 0 && !emptied ? PORT_AUTOMAP_MARK_LOCKED_DOOR : PORT_AUTOMAP_MARK_DOOR;
@@ -1651,11 +1658,15 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
     if (cheat) {
         m->flags |= PORT_AUTOMAP_MARK_CHEAT;
     }
+    if (wall) {
+        m->flags |= PORT_AUTOMAP_MARK_WALL;
+    }
     name_id = (s16)(def->definition_flags & 0xFFFF);
     message_text(name_id, name, sizeof(name));
     switch (mark) {
     case PORT_AUTOMAP_MARK_DOOR:
-    case PORT_AUTOMAP_MARK_LOCKED_DOOR: {
+    case PORT_AUTOMAP_MARK_LOCKED_DOOR:
+    case PORT_AUTOMAP_MARK_HIDDEN_DOOR: {
         if (leaf != NULL) {
             m->x = leaf[0];
             m->z = leaf[1];
@@ -1665,7 +1676,11 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
             /* (a browsed map's door with no collision mesh: across the way it is turned, its leaf along its own x) */
             m->angle = -src->rotation.y;
         }
-        add_line(m->text, sizeof(m->text), name[0] ? name : mark == PORT_AUTOMAP_MARK_LOCKED_DOOR ? port_own_text(OWN_WORD("Locked door")) : port_own_text(OWN_WORD("Door")));
+        add_line(m->text, sizeof(m->text),
+                 mark == PORT_AUTOMAP_MARK_HIDDEN_DOOR ? "Hidden door (found)"
+                 : name[0]                            ? name
+                 : mark == PORT_AUTOMAP_MARK_LOCKED_DOOR ? port_own_text(OWN_WORD("Locked door"))
+                                                         : port_own_text(OWN_WORD("Door")));
         if (done) {
             m->flags |= PORT_AUTOMAP_MARK_DONE;
             add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(open)")));
@@ -1728,7 +1743,9 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
                 m->angle = atan2f(leaf[3] - leaf[1], leaf[2] - leaf[0]);
                 m->length = sqrtf((leaf[2] - leaf[0]) * (leaf[2] - leaf[0]) + (leaf[3] - leaf[1]) * (leaf[3] - leaf[1]));
             }
-            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("Hidden door: a wall that opens")));
+            if (!wall) {
+                add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("Hidden door: a wall that opens")));
+            }
             break;
         }
         add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("Hidden: a wall or object that appears or fades away")));

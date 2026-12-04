@@ -111,6 +111,7 @@ enum {
     PORT_AUTOMAP_MARK_PASSAGE,   /* symbols of passage (where the wands take you) */
     PORT_AUTOMAP_MARK_LADDER,
     PORT_AUTOMAP_MARK_LIFT,      /* sinking platforms */
+    PORT_AUTOMAP_MARK_HIDDEN_DOOR, /* a hidden door the player has opened: drawn as a door, in its own colour */
     PORT_AUTOMAP_MARK_KINDS
 };
 #define PORT_AUTOMAP_MARK_DONE 1   /* opened, emptied, pressed */
@@ -122,6 +123,8 @@ enum {
                                        browsed map an enemy's place: drawn faint */
 #define PORT_AUTOMAP_MARK_GIVEN 64  /* an item out of sight that the story hands over (a script's pickup): drawn faint */
 #define PORT_AUTOMAP_MARK_BROWSE 128 /* a way into a map the full map can show (port_automap_browse): clicked, it does */
+#define PORT_AUTOMAP_MARK_WALL 512  /* a hidden door not found yet whose doorway the fog shows: drawn as the wall it
+                                       looks like, not pointable */
 #define PORT_AUTOMAP_MARK_MAYBE 256 /* on a browsed map: there only by a chance roll as the player walks in: drawn faint */
 
 typedef struct {

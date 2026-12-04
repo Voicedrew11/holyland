@@ -50,7 +50,7 @@ struct Palette {
     ImU32 wall = col(215, 200, 160), water = col(50, 88, 140, 0.92f), fire = col(215, 75, 20, 0.95f);
     ImU32 poison = col(80, 150, 55, 0.92f), hurt = col(165, 60, 150, 0.92f);
     ImU32 death = col(46, 46, 50, 0.92f), hatch = col(78, 78, 84, 0.9f);
-    ImU32 door = col(190, 120, 50), locked = col(210, 60, 50), chest = col(230, 170, 60);
+    ImU32 door = col(190, 120, 50), locked = col(210, 60, 50), chest = col(230, 170, 60), found_door = col(90, 200, 140);
     ImU32 person = col(255, 60, 170), outline = col(0, 0, 0, 0.8f), save = col(80, 220, 230);
     ImU32 exit = col(250, 250, 255), secret = col(170, 90, 220), item = col(250, 220, 90);
     ImU32 enemy = col(235, 50, 50), barrel = col(150, 95, 50), barrel_rim = col(225, 190, 140);
@@ -647,6 +647,8 @@ void draw_icon(ImDrawList *dl, const View &v, const PortAutomapMarker &m, float 
     switch (m.kind) {
     case PORT_AUTOMAP_MARK_SECRET:
         if (m.length <= 0.0f) {
+            if (m.flags & PORT_AUTOMAP_MARK_WALL)
+                break;
             float k = r * 0.7f;
             dl->AddRectFilled(ImVec2(p.x - k, p.y - k * 0.4f), ImVec2(p.x + k, p.y + k * 0.4f), palette.secret);
             dl->AddRect(ImVec2(p.x - k, p.y - k * 0.4f), ImVec2(p.x + k, p.y + k * 0.4f), palette.outline, 0.0f, 0, 1.0f);
@@ -655,13 +657,23 @@ void draw_icon(ImDrawList *dl, const View &v, const PortAutomapMarker &m, float 
         // a hidden door: as a door, in the secrets' colour
         [[fallthrough]];
     case PORT_AUTOMAP_MARK_DOOR:
-    case PORT_AUTOMAP_MARK_LOCKED_DOOR: {
-        ImU32 c = m.kind == PORT_AUTOMAP_MARK_DOOR ? palette.door : m.kind == PORT_AUTOMAP_MARK_SECRET ? palette.secret : palette.locked;
+    case PORT_AUTOMAP_MARK_LOCKED_DOOR:
+    case PORT_AUTOMAP_MARK_HIDDEN_DOOR: {
+        // (a hidden door not found yet, without the secrets cheat: the wall it looks like, filling its doorway)
+        bool wall = (m.flags & PORT_AUTOMAP_MARK_WALL) != 0;
+        ImU32 c = wall                                     ? palette.wall
+                  : m.kind == PORT_AUTOMAP_MARK_DOOR        ? palette.door
+                  : m.kind == PORT_AUTOMAP_MARK_SECRET      ? palette.secret
+                  : m.kind == PORT_AUTOMAP_MARK_HIDDEN_DOOR ? palette.found_door
+                                                            : palette.locked;
         float length = m.length > 0.0f ? m.length : 250.0f, dx = std::cos(m.angle), dz = std::sin(m.angle);
         float mx = m.length > 0.0f ? m.x + dx * length * 0.5f : m.x, mz = m.length > 0.0f ? m.z + dz * length * 0.5f : m.z;
         float back = length * 0.5f, ahead = length * 0.5f, thick = 90.0f;
         int mi = plan ? (int)std::floor((mx - plan->x0) / PORT_AUTOMAP_CELL) : -1, mj = plan ? (int)std::floor((mz - plan->z0) / PORT_AUTOMAP_CELL) : -1;
-        if (plan != nullptr && mi >= 0 && mj >= 0 && mi < plan->width && mj < plan->height && cache.open[(size_t)mj * plan->width + mi]) {
+        bool gap = plan != nullptr && mi >= 0 && mj >= 0 && mi < plan->width && mj < plan->height && cache.open[(size_t)mj * plan->width + mi];
+        if (wall && !gap)
+            break; // (its wall is whole on the map already)
+        if (gap) {
             // the doorway's gap in the wall, exactly: from jamb to jamb, as thick as the wall and in line with it
             // (the floor plan's walls are whole cells)
             back = to_jamb(plan, mx, mz, -dx, -dz, back);
@@ -678,9 +690,15 @@ void draw_icon(ImDrawList *dl, const View &v, const PortAutomapMarker &m, float 
                 }
             }
         }
+        if (wall) { // (a pixel into the wall round it, so no seam shows)
+            back += 1.5f / v.s;
+            ahead += 1.5f / v.s;
+            thick += 1.0f / v.s;
+        }
         ImVec2 a = v.at(mx - dx * back, mz - dz * back), b = v.at(mx + dx * ahead, mz + dz * ahead);
         float w = std::fmax(3.0f, v.s * thick);
-        dl->AddLine(a, b, palette.outline, w + 2.0f);
+        if (!wall)
+            dl->AddLine(a, b, palette.outline, w + 2.0f);
         dl->AddLine(a, b, c, w);
         break;
     }
@@ -852,7 +870,8 @@ bool exit_on_level(const PortAutomapPlan *p, const PortAutomapMarker &m) {
 
 // a door drawn along its leaf (m.x, m.z its one end)
 bool is_leaf(const PortAutomapMarker &m) {
-    return (m.kind == PORT_AUTOMAP_MARK_DOOR || m.kind == PORT_AUTOMAP_MARK_LOCKED_DOOR || m.kind == PORT_AUTOMAP_MARK_SECRET) &&
+    return (m.kind == PORT_AUTOMAP_MARK_DOOR || m.kind == PORT_AUTOMAP_MARK_LOCKED_DOOR || m.kind == PORT_AUTOMAP_MARK_SECRET ||
+            m.kind == PORT_AUTOMAP_MARK_HIDDEN_DOOR) &&
            m.length > 0.0f;
 }
 
@@ -936,8 +955,8 @@ int pick_marker(const PortAutomapPlan *p, const View &v, ImVec2 mouse, float rea
     int bi = -1;
     for (int i = 0; i < count; i++) {
         const PortAutomapMarker &m = list[i];
-        if (!on_level_shown(p, m))
-            continue; // (another level's: PgUp / PgDn shows it)
+        if (!on_level_shown(p, m) || (m.flags & PORT_AUTOMAP_MARK_WALL))
+            continue; // (another level's: PgUp / PgDn shows it; a hidden door not found is only wall)
         ImVec2 p = v.at(m.x, m.z);
         float d;
         if (m.kind == PORT_AUTOMAP_MARK_EXIT) {
@@ -1076,6 +1095,8 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float widt
     if (port_automap.secrets) {
         entry(palette.trap, port_own_text("Trap"), 0);
         entry(palette.secret, port_own_text("Hidden wall or door"), 0);
+        if (any_marker(PORT_AUTOMAP_MARK_HIDDEN_DOOR))
+            entry(palette.found_door, "Hidden door (found)", 1);
     }
     if (port_automap.items)
         entry(palette.item, port_own_text("Holds something (ring)"), 2);
