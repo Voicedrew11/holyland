@@ -45,7 +45,8 @@ void slots_rml(std::string &out, const RowSource &rows, const MenuModel &model, 
         out += "<slot data-slot=\"" + std::to_string(slot) + "\" class=\"";
         out += focused && slot == model.slot() ? "chosen " : "";
         out += rows.listening(tab, row, slot) ? "listening " : "";
-        out += text == "-" ? "empty" : "";
+        out += text == "-" ? "empty " : "";
+        out += slot == BINDING_PAD_SLOT ? "pad" : ""; // (one button's picture: narrower than a key's)
         out += "\">";
         std::optional<PadButton> button;
         bool key = false; // (a key or mouse button: its picture)

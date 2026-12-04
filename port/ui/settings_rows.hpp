@@ -58,6 +58,10 @@ struct SettingTab {
     std::span<const SettingRow> rows;
     bool (*shown)() = nullptr; // nullptr: always
     const char *(*title)() = nullptr; // the page's heading when it changes (a mod's page); nullptr: name
+    // Words under the title, in place of the help column, for a page whose rows all share one help (Key Bindings):
+    // the help column goes and the rows take its width (player_ui.cpp: body.no-help); a row whose own help differs
+    // shows it on a line under these. nullptr: the help column, as every other page.
+    const char *intro = nullptr;
 };
 
 std::span<const SettingTab> setting_tabs();
