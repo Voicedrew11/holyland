@@ -23,6 +23,10 @@ The language: `--language en|fr|de|it|es|ja`, else settings.json's `"game": {"la
 (`LANG`/`LC_*`, Windows' user locale). The player chooses it in F1, General, Language, and on the first-start setup's
 Welcome page; both show only when the disc has more than one language. It takes effect at the next start (the archive is
 chosen as the disc opens): the menu offers Restart Now, and the setup restarts as it ends when it was changed.
+The row's label has the disc's own flag beside it (USA, UK or Japan by region, whatever language is chosen), so a
+player who picked a language they cannot read still finds it: `language_flag` in `port/ui/settings_rows.cpp`, the
+pictures `port/ui/art/flag_*.svg` (Wikimedia Commons, public domain) made into `port/ui/res/flag_*.rgba` by
+`tools/ui_masks.py`.
 
 `port_disc_info()` gives the boot, serial, region, the languages present and the one played; the log names them:
 

@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 #include <iterator>
 #include <string_view>
@@ -1586,6 +1587,25 @@ const char *language_note() {
                   disc_language_name((DiscLanguage)port_disc_info()->language));
     return note;
 }
+// The flag beside Language, by the disc's region (PortDiscInfo's), so a player who chose a language they cannot read by
+// mistake still finds the row: their own disc's flag whatever language is chosen
+struct RegionFlag {
+    const char *region;
+    const char *picture; // port/ui/res/ (tools/ui_masks.py)
+};
+const RegionFlag region_flags[] = {
+    {"North American", "flag_us.rgba"},
+    {"European", "flag_uk.rgba"},
+    {"Japanese", "flag_jp.rgba"},
+};
+const char *language_flag() {
+    for (const RegionFlag &flag : region_flags) {
+        if (std::strcmp(port_disc_info()->region, flag.region) == 0) {
+            return flag.picture;
+        }
+    }
+    return nullptr;
+}
 void restart_for_language() {
     port_game_restart(); // (the settings are saved first; does not return)
 }
@@ -1593,7 +1613,8 @@ void restart_for_language() {
 const SettingRow general_rows[] = {
     {"Language", "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, several_languages},
     {"Language", "The disc's text, menus and movies in this language.", RowKind::choice, languages, {}, get_language,
-     set_language, nullptr, nullptr, several_languages, nullptr, language_overridden, language_note},
+     set_language, nullptr, nullptr, several_languages, nullptr, language_overridden, language_note, -1, nullptr,
+     language_flag},
     {"Restart Now", "Starts Holyland again in the new language. Play since your last save is lost.", RowKind::action,
      {}, {}, nullptr, nullptr, restart_for_language, nullptr, language_waits},
     {"Update Available", "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, update_due},

@@ -305,6 +305,15 @@ label {
 	flex: 1;
 }
 
+/* A picture after a row's label (settings_rows.hpp's label_picture): the Language row's flag, the disc's own */
+img.label-picture {
+	height: 16dp;
+	margin-left: 8dp;
+	vertical-align: middle;
+	position: relative;
+	top: -1dp;
+}
+
 value {
 	display: block;
 	text-align: right;

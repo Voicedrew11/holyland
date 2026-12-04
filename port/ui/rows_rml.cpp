@@ -155,6 +155,11 @@ std::string rows_rml(const RowSource &rows, const MenuModel &model, PadFamily fa
         out += open ? " open" : "";
         out += "\"><label>";
         rml_escaped(out, r.label);
+        if (const char *picture = r.label_picture != nullptr ? r.label_picture() : nullptr; picture != nullptr) {
+            out += "<img class=\"label-picture\" src=\"";
+            rml_escaped(out, picture);
+            out += "\"/>";
+        }
         out += "</label>";
         if (shape.kind == RowKind::binding) {
             slots_rml(out, rows, model, tab, row, focused, family);
