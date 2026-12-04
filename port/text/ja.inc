@@ -188,6 +188,8 @@
 {"Notices say what changed: the magic learned, the level reached, the weapon and magic levels, the new Physical and Magic Power.", "変わった内容を通知します。覚えた魔法、上がったレベル、武器と魔法のレベル、新しい体力と魔力です。"},
 {"Instant Smith", "即時鍛冶"},
 {"Smith repairs and upgrades finish instantly. Also shows the stat changes.", "鍛冶屋の修理と強化がすぐに終わります。能力の変化も表示します。"},
+{"Smith Job Timers", "鍛冶の残り時間"},
+{"Receive at the smith lists every item he holds. Items not ready are greyed, with the time left.", "鍛冶屋で品を受け取るとき、預けた品をすべて表示します。まだできていない品は暗く表示され、残り時間が付きます。"},
 {"Difficulty", "難易度"},
 {"Attack Tracking", "攻撃の追尾"},
 {"How fast enemies turn to track you while winding up an attack. Auto uses 3x with a mouse and 1x with a controller.", "敵が攻撃の溜めの間にあなたを追って向きを変える速さです。自動では、マウスなら3x、コントローラーなら1xです。"},

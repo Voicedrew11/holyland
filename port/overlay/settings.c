@@ -22,6 +22,7 @@
                     "bindings": {"square": ["key:Space", "mouse:left", "pad:x"]}},
        "mods":     {"game_speed": 1, "door_speed": 1, "myus_necklace": false, "no_hit_jolt": false, "auto_loot_gold": false,
                     "equipped_mark": false, "item_categories": false, "detailed_notices": false, "instant_smith": false,
+                    "smith_jobs": false,
                     "attack_tracking": 100, "sidestep_room": 100},
        "game":     {"language": "fr"},
        "overlay":  {"pause_when_open": false, "show_fps": false, "scale": 1.0, "save_slot": 0, "quick_slot": 0,
@@ -103,6 +104,7 @@ PortSettings port_settings = {
     .item_categories = 0,
     .detailed_notices = 0,
     .instant_smith = 0,
+    .smith_jobs = 0,
     .attack_tracking = 100, /* (the PS2's) */
     .sidestep_room = 100,   /* (the PS2's) */
     .fov = 64,
@@ -154,6 +156,11 @@ int port_detailed_notices(void) {
 /* (the smith's screens: game/ui/trade.c, via port/host.h) */
 int port_instant_smith(void) {
     return port_options.instant_smith != 0;
+}
+
+/* (the smith's Receive list: game/ui/trade.c, via port/host.h) */
+int port_smith_jobs(void) {
+    return port_options.smith_jobs != 0;
 }
 
 static int active;
@@ -576,6 +583,7 @@ void port_settings_load(void) {
     s->detailed_notices = read_bool(cJSON_GetObjectItemCaseSensitive(document, "mods"), "detailed_notices",
         s->detailed_notices);
     s->instant_smith = read_bool(cJSON_GetObjectItemCaseSensitive(document, "mods"), "instant_smith", s->instant_smith);
+    s->smith_jobs = read_bool(cJSON_GetObjectItemCaseSensitive(document, "mods"), "smith_jobs", s->smith_jobs);
     s->attack_tracking = (int)read_number(cJSON_GetObjectItemCaseSensitive(document, "mods"), "attack_tracking",
         s->attack_tracking, 0, 400);
     if (s->attack_tracking != PORT_ATTACK_TRACKING_AUTO && s->attack_tracking < 100) {
@@ -655,6 +663,7 @@ void port_settings_load(void) {
     port_options.item_categories = s->item_categories; /* (no command-line switch) */
     port_options.detailed_notices = s->detailed_notices; /* (no command-line switch) */
     port_options.instant_smith = s->instant_smith;
+    port_options.smith_jobs = s->smith_jobs;
     port_options.attack_tracking = s->attack_tracking; /* (no command-line switch) */
     port_options.sidestep_room = s->sidestep_room; /* (the same) */
     if (!port_options.show_fps_forced) {
@@ -888,6 +897,7 @@ void port_settings_save(void) {
     put(section("mods"), "item_categories", cJSON_CreateBool(s->item_categories));
     put(section("mods"), "detailed_notices", cJSON_CreateBool(s->detailed_notices));
     put(section("mods"), "instant_smith", cJSON_CreateBool(s->instant_smith));
+    put(section("mods"), "smith_jobs", cJSON_CreateBool(s->smith_jobs));
     put(section("mods"), "attack_tracking", cJSON_CreateNumber(s->attack_tracking));
     port_mods_settings_write(section("mod_list")); /* the Mods page's choices (port/include/port/mods.h) */
     put(section("mods"), "sidestep_room", cJSON_CreateNumber(s->sidestep_room));
