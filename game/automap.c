@@ -2579,6 +2579,8 @@ static void neighbour_triangle(const float a[3], const float b[3], const float c
     raster(a, b, c, neighbour_cell, context);
 }
 
+static int meets_by_drop; /* meets_neighbour's last answer was a drop into a gap */
+
 /* the layer of cell c that has the neighbour's floor in its cell or one beside it, within a step: its
    height, or NO_Y */
 static int meets_neighbour(int c) {
@@ -2586,6 +2588,7 @@ static int meets_neighbour(int c) {
     int i = c % plan.width, j = c / plan.width, n, d, k;
     static const int di[5] = {0, 1, -1, 0, 0}, dj[5] = {0, 0, 0, 1, -1};
 
+    meets_by_drop = 0;
     for (n = 0; n < LAYERS && l[n].y != NO_Y; n++) {
         if (l[n].kind == PORT_AUTOMAP_DEATH) {
             continue;
@@ -2605,7 +2608,10 @@ static int meets_neighbour(int c) {
         }
     }
     /* a gap in this map's floor (no floor, or only the void) with the neighbour's floor in it, at or below the
-       floor beside it, where a record that loads the neighbour lies: the player drops in */
+       floor beside it, where a record that loads the neighbour lies: the player drops in. Not where the gap is
+       rock: the cell has walls at the floor's height (solid_at), or the floor beside it ends at a wall there
+       (PORT_AUTOMAP_WALL) - the rock round the edge of map 000's cave, with the Underground Canal far under it,
+       is no way down */
     if ((n == 0 || (n == 1 && l[0].kind == PORT_AUTOMAP_DEATH)) && loads_neighbour[c]) {
         const int16_t *o = &neighbour_y[(size_t)c * LAYERS];
 
@@ -2617,8 +2623,12 @@ static int meets_neighbour(int c) {
             }
             b = &layers[((size_t)(j + dj[d]) * plan.width + i + di[d]) * LAYERS];
             for (n = 0; n < LAYERS && b[n].y != NO_Y; n++) {
+                if (solid_at((size_t)c, b[n].y) || (b[n].flags & PORT_AUTOMAP_WALL)) {
+                    continue;
+                }
                 for (k = 0; b[n].kind != PORT_AUTOMAP_DEATH && k < LAYERS && o[k] != NO_Y; k++) {
                     if (o[k] > b[n].y - EXIT_STEP) {
+                        meets_by_drop = 1;
                         return b[n].y;
                     }
                 }
@@ -2702,7 +2712,7 @@ static void find_exits(const char *records, int count, const char *origins) {
         }
         /* each connected stretch of them, one way */
         for (k = 0; k < (int)cells && exit_count < MAX_EXITS; k++) {
-            int top = 0, n = 0;
+            int top = 0, n = 0, drops = 0;
             float sum_y = 0.0f;
             Exit *e;
 
@@ -2722,6 +2732,7 @@ static void find_exits(const char *records, int count, const char *origins) {
                 int c = stack[--top], ci = c % plan.width, cj = c / plan.width, di, dj;
 
                 sum_y += meets_neighbour(c);
+                drops += meets_by_drop;
                 n++;
                 e->x0 = fminf(e->x0, plan.x0 + ci * CELL);
                 e->z0 = fminf(e->z0, plan.z0 + cj * CELL);
@@ -2739,6 +2750,9 @@ static void find_exits(const char *records, int count, const char *origins) {
                 }
             }
             e->y = sum_y / n;
+            if (drops == n && n < 2) { /* a gap of one cell: a crack between the floor and the wall, too narrow to fall through */
+                exit_count--;
+            }
         }
     }
     free(neighbour_y);
