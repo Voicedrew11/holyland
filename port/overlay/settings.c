@@ -17,13 +17,14 @@
                     "presenter": "vulkan", "scene_depth": "high"},
        "audio":    {"volume": 100, "mute": false},
        "controls": {"mouse_sensitivity": 1.0, "invert_y": false,
-                    "instant_mouse_look": false, "twin_stick": false, "instant_wasd_accel": false,
+                    "instant_mouse_look": false, "twin_stick": false, "stick_turn_speed": 100,
+                    "instant_wasd_accel": false,
                     "menu_mouse": ["cross", "circle", "cross"],
                     "bindings": {"square": ["key:Space", "mouse:left", "pad:x"]}},
        "mods":     {"game_speed": 1, "door_speed": 1, "myus_necklace": false, "no_hit_jolt": false, "auto_loot_gold": false,
                     "equipped_mark": false, "item_categories": false, "detailed_notices": false, "instant_smith": false,
                     "smith_jobs": false,
-                    "attack_tracking": 100, "sidestep_room": 100},
+                    "attack_tracking": 0, "sidestep_room": 100},
        "game":     {"language": "fr"},
        "overlay":  {"pause_when_open": false, "show_fps": false, "scale": 1.0, "save_slot": 0, "quick_slot": 0,
                     "cheats_shown": false, "setup_version": 1}
@@ -105,7 +106,7 @@ PortSettings port_settings = {
     .detailed_notices = 0,
     .instant_smith = 0,
     .smith_jobs = 0,
-    .attack_tracking = 100, /* (the PS2's) */
+    .attack_tracking = PORT_ATTACK_TRACKING_AUTO, /* (1x with a controller at the game's turn speed) */
     .sidestep_room = 100,   /* (the PS2's) */
     .fov = 64,
     .game_speed = 1.f,
@@ -290,6 +291,8 @@ static void read_controls(const cJSON *controls) {
                             read_bool(controls, "invert_y", 0));
     port_controls_set_mouse_lead(read_bool(controls, "instant_mouse_look", 0));
     port_twin_stick_set(read_bool(controls, "twin_stick", 0));
+    port_twin_stick_set_view_speed((int)read_number(controls, "stick_turn_speed", PORT_TWIN_STICK_VIEW_SPEED_MIN,
+                                                    PORT_TWIN_STICK_VIEW_SPEED_MIN, PORT_TWIN_STICK_VIEW_SPEED_MAX));
     port_walk_keys_set_instant(read_bool(controls, "instant_wasd_accel", 0));
     for (i = 0; i < 3 && cJSON_IsArray(menu); i++) {
         const cJSON *item = cJSON_GetArrayItem(menu, i);
@@ -785,6 +788,7 @@ static void write_controls(cJSON *controls) {
     put(controls, "invert_y", cJSON_CreateBool(port_controls_mouse_invert()));
     put(controls, "instant_mouse_look", cJSON_CreateBool(port_controls_mouse_lead()));
     put(controls, "twin_stick", cJSON_CreateBool(port_twin_stick_setting()));
+    put(controls, "stick_turn_speed", cJSON_CreateNumber(port_twin_stick_view_speed()));
     put(controls, "instant_wasd_accel", cJSON_CreateBool(port_walk_keys_instant_setting()));
     for (i = 0; i < 3; i++) {
         int menu_action = port_controls_menu_mouse(i);

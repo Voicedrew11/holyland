@@ -35,6 +35,7 @@ const SetupRowRef welcome_rows[] = {
 const SetupRowRef controls_rows[] = {
     own(SetupOwn::device),
     {"controls", "Twin-Stick Controls", pad},
+    {"controls", "Stick Turn Speed", pad},
     {"controls", "Mouse Sensitivity", keyboard},
     {"controls", "Invert Y Axis", keyboard},
     own(SetupOwn::next),
@@ -97,7 +98,9 @@ const PresetValue presets[] = {
     {"graphics", "Font", {0, 1, 1}}, // (gsn.h's GSN_FONT_: the PS2's, IPA Mincho)
     {"graphics", "Glyphs", {0, PORT_GLYPHS_AUTO, PORT_GLYPHS_AUTO}}, // (the disc's; what the player uses, sharp)
     {"controls", "Twin-Stick Controls", {0, 1, 1}},
-    {"gameplay", "Attack Tracking", {100, PORT_ATTACK_TRACKING_AUTO, PORT_ATTACK_TRACKING_AUTO}},
+    {"controls", "Stick Turn Speed", {100, 100, 100}}, // (the game's: the player opts in)
+    {"gameplay", "Attack Tracking", // (Auto in every preset: 1x with a controller at the game's turn speed)
+     {PORT_ATTACK_TRACKING_AUTO, PORT_ATTACK_TRACKING_AUTO, PORT_ATTACK_TRACKING_AUTO}},
     {"gameplay", "Sidestep Room", {100, 100, 100}}, // (harder than the original: the player opts in)
     {"gameplay", "Instant Smith", {0, 0, 0}}, // (it changes the game's balance: the player opts in)
     {"gameplay", "Smith Job Timers", {0, 1, 1}}, // (shows what the smith holds; the game's balance is the same)

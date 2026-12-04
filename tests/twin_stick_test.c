@@ -220,11 +220,40 @@ static void test_setting(void) {
     port_twin_stick_set(1);
 }
 
+/* Stick Turn Speed: the right stick's top turn and look times the setting; the d-pad's and the walk stay the game's */
+static void test_view_speed(void) {
+    PlayerSpeeds speeds;
+    PlayerSpeeds after = {0.0f, 0.0f, 0.005f, 0.005f};
+
+    check("view speed: the game's by default", port_twin_stick_view_speed() == 100);
+    port_twin_stick_set_view_speed(200);
+    speeds = twin_stick_speeds(after, right_at(1.0, 0.0), limits, defaults, PAD_RIGHT);
+    check("view speed 2x: full right turns at twice the top", near(speeds.turn, 2.0 * limits.top_turn, 1e-6));
+    speeds = twin_stick_speeds(after, right_at(0.0, -1.0), limits, defaults, PAD_L2);
+    check("view speed 2x: full up looks at twice the top", near(speeds.look, 2.0 * limits.top_look, 1e-6));
+    speeds = twin_stick_speeds(after, centred, limits, defaults, PAD_LEFT);
+    speeds = twin_stick_speeds(after, centred, limits, defaults, PAD_LEFT);
+    check("view speed 2x: a d-pad turn is the game's", speeds.turn == after.turn);
+    speeds = twin_stick_speeds(still, left_at(0.0, -1.0), limits, defaults, PAD_UP);
+    check("view speed 2x: walking unchanged", near(speeds.walk, limits.top_speed, 1e-4));
+
+    port_twin_stick_set(1);
+    check("view scale 2x while twin-stick is on", near(port_twin_stick_view_scale(), 2.0, 1e-6));
+    port_twin_stick_set(0);
+    check("view scale 1 while twin-stick is off", port_twin_stick_view_scale() == 1.0f);
+
+    port_twin_stick_set_view_speed(1000);
+    check("view speed clamped to 3x", port_twin_stick_view_speed() == PORT_TWIN_STICK_VIEW_SPEED_MAX);
+    port_twin_stick_set_view_speed(10);
+    check("view speed clamped to 1x", port_twin_stick_view_speed() == PORT_TWIN_STICK_VIEW_SPEED_MIN);
+}
+
 int main(void) {
     test_held();
     test_walk();
     test_turn_and_look();
     test_ladder();
+    test_view_speed();
     test_setting();
     printf("%d of %d checks passed\n", checked - failed, checked);
     return failed != 0;

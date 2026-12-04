@@ -8,6 +8,7 @@
 #include "port/host.h"
 #include "port/platform.h"
 #include "port/sidestep_room.h"
+#include "port/twin_stick.h"
 
 #include <stddef.h>
 #include <stdio.h>
@@ -304,7 +305,7 @@ void AttackTracking_NoteShot(Entity *owner) {
 
 float port_attack_tracking_scale(void) {
     if (port_options.attack_tracking == PORT_ATTACK_TRACKING_AUTO) {
-        return port_mouse_turning() ? PORT_ATTACK_TRACKING_MOUSE : 1.0f;
+        return port_mouse_turning() ? PORT_ATTACK_TRACKING_MOUSE : port_twin_stick_view_scale();
     }
     return (float)port_options.attack_tracking / 100.0f;
 }
