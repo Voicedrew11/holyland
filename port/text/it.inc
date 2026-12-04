@@ -236,7 +236,7 @@
 {"Everything in one panel, on its key (F6 unless changed).", "Tutto in un unico pannello, sul suo tasto (F6 se non cambiato)."},
 {"From the next start. Now: %s.", "Dal prossimo avvio. Ora: %s."},
 {"Language", "Lingua"},
-{"The disc's text, menus and movies in this language.", "Testi, menu e filmati del disco in questa lingua."},
+{"The disc's text, menus and movies in this language.\nDimmed: not on this disc. The European release has English, French, German, Italian and Spanish; the Japanese release, Japanese.", "Testi, menu e filmati del disco in questa lingua.\nIn grigio: non presente su questo disco. La versione europea ha inglese, francese, tedesco, italiano e spagnolo; la versione giapponese, il giapponese."},
 {"Restart Now", "Riavvia ora"},
 {"Starts Holyland again in the new language. Play since your last save is lost.", "Avvia di nuovo Holyland nella nuova lingua. Si perde il gioco fatto dopo l'ultimo salvataggio."},
 {"Update Available", "Aggiornamento disponibile"},

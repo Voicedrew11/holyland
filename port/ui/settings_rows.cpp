@@ -1622,10 +1622,13 @@ void restart_for_language() {
 }
 
 const SettingRow general_rows[] = {
-    {"Language", "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, several_languages},
-    {"Language", "The disc's text, menus and movies in this language.", RowKind::choice, languages, {}, get_language,
-     set_language, nullptr, nullptr, several_languages, nullptr, language_overridden, language_note, -1, nullptr,
-     language_flag},
+    // (on every disc, so that a player with one language learns the others are on another release's disc)
+    {"Language", "", RowKind::heading},
+    {"Language",
+     "The disc's text, menus and movies in this language.\nDimmed: not on this disc. The European release has "
+     "English, French, German, Italian and Spanish; the Japanese release, Japanese.",
+     RowKind::choice, languages, {}, get_language, set_language, nullptr, nullptr, nullptr, nullptr,
+     language_overridden, language_note, -1, nullptr, language_flag},
     {"Restart Now", "Starts Holyland again in the new language. Play since your last save is lost.", RowKind::action,
      {}, {}, nullptr, nullptr, restart_for_language, nullptr, language_waits},
     {"Update Available", "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, update_due},
