@@ -28,9 +28,13 @@ MASKS = [
 
 # (picture in port/ui/art/, colour picture in port/ui/res/, height in pixels): scaled to that height, about 3 pixels a dp
 COLOURS = [
-    ("flag_us.png", "flag_us.rgba", 48),  # the Language row's flag, 16 dp tall: the North American disc
-    ("flag_uk.png", "flag_uk.rgba", 48),  # the European disc
-    ("flag_jp.png", "flag_jp.rgba", 48),  # the Japanese disc
+    ("flag_us.png", "flag_us.rgba", 48),  # the Language row's flags, 16 dp tall: English on the North American disc
+    ("flag_uk.png", "flag_uk.rgba", 48),  # English on the European disc
+    ("flag_fr.png", "flag_fr.rgba", 48),
+    ("flag_de.png", "flag_de.rgba", 48),
+    ("flag_it.png", "flag_it.rgba", 48),
+    ("flag_es.png", "flag_es.rgba", 48),
+    ("flag_jp.png", "flag_jp.rgba", 48),
 ]
 
 

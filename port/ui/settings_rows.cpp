@@ -1587,24 +1587,25 @@ const char *language_note() {
                   disc_language_name((DiscLanguage)port_disc_info()->language));
     return note;
 }
-// The flag beside Language, by the disc's region (PortDiscInfo's), so a player who chose a language they cannot read by
-// mistake still finds the row: their own disc's flag whatever language is chosen
-struct RegionFlag {
-    const char *region;
-    const char *picture; // port/ui/res/ (tools/ui_masks.py)
+// Each language's flag beside its name, so a player who chose a language they cannot read by mistake still finds
+// the row and their own. English's is the disc's: the USA's on the North American disc, the UK's on the European.
+const char *const language_flags[] = { // (by DiscLanguage)
+    nullptr,                            // English: english_flag
+    "flag_fr.rgba",                     // French
+    "flag_de.rgba",                     // German
+    "flag_it.rgba",                     // Italian
+    "flag_es.rgba",                     // Spanish
+    "flag_jp.rgba",                     // Japanese
 };
-const RegionFlag region_flags[] = {
-    {"North American", "flag_us.rgba"},
-    {"European", "flag_uk.rgba"},
-    {"Japanese", "flag_jp.rgba"},
-};
-const char *language_flag() {
-    for (const RegionFlag &flag : region_flags) {
-        if (std::strcmp(port_disc_info()->region, flag.region) == 0) {
-            return flag.picture;
-        }
+static_assert(std::size(language_flags) == DISC_LANGUAGE_COUNT);
+const char *english_flag() {
+    return std::strcmp(port_disc_info()->region, "European") == 0 ? "flag_uk.rgba" : "flag_us.rgba";
+}
+const char *language_flag(int language) {
+    if (language < 0 || language >= DISC_LANGUAGE_COUNT) {
+        return nullptr;
     }
-    return nullptr;
+    return language == DISC_LANGUAGE_ENGLISH ? english_flag() : language_flags[language];
 }
 void restart_for_language() {
     port_game_restart(); // (the settings are saved first; does not return)

@@ -44,8 +44,9 @@ struct SettingRow {
     const char *(*note)() = nullptr; // a line under the help, that changes (the cheats' last message); nullptr: none
     int action = -1;                 // binding: its PortAction (port/include/port/controls.h); shown while it is used
     int (*range_max)() = nullptr;    // a number's top, when it is known only in play (the disc's maps); nullptr: range.max
-    // a picture after the label, as a menu file (the Language row's flag: "flag_uk.rgba"); nullptr, or it gives nullptr: none
-    const char *(*label_picture)() = nullptr;
+    // a choice's picture before its words, as a menu file (the Language row's flags: "flag_fr.rgba"); nullptr, or it
+    // gives nullptr for that value: none
+    const char *(*choice_picture)(int value) = nullptr;
 };
 
 struct SettingTab {
