@@ -523,6 +523,7 @@
 {"(on)", "(actif)"},
 {"Trap: it shoots", "Piège : il tire"},
 {"Trap: the floor opens", "Piège : le sol s'ouvre"},
+{"Breakable wall: blows break it", "Mur fragile : des coups le brisent"},
 {"Hidden door: a wall that opens", "Porte cachée : un mur qui s'ouvre"},
 {"Hidden: a wall or object that appears or fades away", "Caché : un mur ou un objet qui apparaît ou disparaît"},
 {"Symbol of passage", "Symbole de passage"},

@@ -523,6 +523,7 @@
 {"(on)", "(activado)"},
 {"Trap: it shoots", "Trampa: dispara"},
 {"Trap: the floor opens", "Trampa: el suelo se abre"},
+{"Breakable wall: blows break it", "Pared frágil: los golpes la rompen"},
 {"Hidden door: a wall that opens", "Puerta oculta: una pared que se abre"},
 {"Hidden: a wall or object that appears or fades away", "Oculto: una pared u objeto que aparece o se desvanece"},
 {"Symbol of passage", "Símbolo de paso"},

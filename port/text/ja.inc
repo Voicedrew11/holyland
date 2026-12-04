@@ -523,6 +523,7 @@
 {"(on)", "(作動中)"},
 {"Trap: it shoots", "罠：発射される"},
 {"Trap: the floor opens", "罠：床が開く"},
+{"Breakable wall: blows break it", "壊せる壁：攻撃で壊れる"},
 {"Hidden door: a wall that opens", "隠し扉：開く壁"},
 {"Hidden: a wall or object that appears or fades away", "隠し：現れたり消えたりする壁や物"},
 {"Symbol of passage", "導きの印"},

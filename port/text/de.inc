@@ -523,6 +523,7 @@
 {"(on)", "(an)"},
 {"Trap: it shoots", "Falle: schießt"},
 {"Trap: the floor opens", "Falle: der Boden öffnet sich"},
+{"Breakable wall: blows break it", "Brüchige Wand: Schläge brechen sie"},
 {"Hidden door: a wall that opens", "Verborgene Tür: eine Wand, die sich öffnet"},
 {"Hidden: a wall or object that appears or fades away", "Verborgen: eine Wand oder ein Objekt, das erscheint oder verschwindet"},
 {"Symbol of passage", "Zeichen des Durchgangs"},

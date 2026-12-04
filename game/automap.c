@@ -1407,6 +1407,29 @@ static uint8_t *found_door_cell(const MapObjectUnk08 *src) {
 static int door_leaf(ModelInstance *model, float *x0, float *z0, float *x1, float *z1);
 static int is_door(int kind);
 
+/* whether the box of the last mesh_leaf is a wall's: at least BREAKABLE_LENGTH long and less than half as thick
+   (a breakable wall, not a statue or a pillar that breaks) */
+#define BREAKABLE_LENGTH 150.0f
+static int mesh_leaf_thin;
+
+/* A breakable wall: a piece of scenery (kind 0) the player's blows break (definition flag 0x800, MapObject_Break:
+   step 0xF, then MapObject_UpdateBreaking takes it out of use), whose collision mesh is a wall's (thin: mesh_leaf).
+   Whole, it walls off what is behind it as a closed door does, and the map gives it away no more than a hidden
+   door not found yet (the fog stops short of it, the view draws its gap as the wall beside it); with the secrets
+   cheat it shows in the secrets' colour. Broken, it is out of use: open floor */
+static int breakable_def(const MapObjectUnk04 *def) {
+    return def->kind == 0 && (*(const u32 *)def & 0x800);
+}
+
+static int breakable_wall_leaf(const MapObject *o, float leaf[4]) {
+    if (o->definition == NULL || o->model == NULL || !breakable_def(o->definition) ||
+        !(o->state_flags & MAP_OBJECT_IN_USE) || MAP_OBJECT_BYTES(o)->step == 0xF ||
+        !door_leaf(o->model, &leaf[0], &leaf[1], &leaf[2], &leaf[3])) {
+        return 0;
+    }
+    return mesh_leaf_thin;
+}
+
 /* The closed doors stop the rays: the fog of war is what the player could have seen, and a door is not in the
    floor plan (it moves), so a doorway is open floor to it. Each closed door's leaf, in cells from the plan's
    corner, a little longer at both ends; an open one (MAP_OBJECT_ON, as long as it stays open: they close again
@@ -1496,9 +1519,15 @@ static void find_closed_doors(int slot, int y) {
         float x0, z0, x1, z1, dx, dz, length, *d, leaf[4];
         const uint8_t *found;
 
+        int breakable = 0;
+
         if (o->definition == NULL || o->source == NULL || o->model == NULL || !(o->state_flags & MAP_OBJECT_IN_USE) ||
-            (o->state_flags & MAP_OBJECT_ON) || !is_door(o->definition->kind) || fabsf(o->model->position.y - (float)y) > 600.0f ||
-            !object_door_leaf(slot, i, o, leaf)) {
+            fabsf(o->model->position.y - (float)y) > 600.0f) {
+            continue;
+        }
+        if (breakable_wall_leaf(o, leaf)) {
+            breakable = 1;
+        } else if ((o->state_flags & MAP_OBJECT_ON) || !is_door(o->definition->kind) || !object_door_leaf(slot, i, o, leaf)) {
             continue;
         }
         x0 = leaf[0];
@@ -1517,7 +1546,7 @@ static void find_closed_doors(int slot, int y) {
         d[3] = (z1 + dz - plan.z0) / CELL;
         /* a hidden door not found yet: the rays stop a cell and a half short of it, so that the recess of its
            doorway is not drawn as a notch in the wall it looks like */
-        d[4] = (MAP_OBJECT_DEF_WORD(o) & 0x4000) && (found = found_door_cell(o->source)) != NULL && !(*found & FOUND_DOOR) ? 1.5f : 0.0f;
+        d[4] = breakable || ((MAP_OBJECT_DEF_WORD(o) & 0x4000) && (found = found_door_cell(o->source)) != NULL && !(*found & FOUND_DOOR)) ? 1.5f : 0.0f;
     }
 }
 
@@ -1751,6 +1780,11 @@ static int mesh_leaf(const float *x, const float *y, const float *z, int count, 
     if (count < 2) {
         return 0;
     }
+    {
+        float along = fmaxf(hi[0] - lo[0], hi[2] - lo[2]), across = fminf(hi[0] - lo[0], hi[2] - lo[2]);
+
+        mesh_leaf_thin = along >= BREAKABLE_LENGTH && across * 2.0f < along;
+    }
     a[1] = b[1] = (lo[1] + hi[1]) * 0.5f;
     if (hi[0] - lo[0] >= hi[2] - lo[2]) {
         a[0] = lo[0];
@@ -1893,7 +1927,12 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
     const char *hint;
     const uint8_t *found;
 
-    switch (kind) {
+    if (breakable_def(def) && leaf != NULL) { /* a breakable wall, whole (breakable_def): a secret */
+        mark = PORT_AUTOMAP_MARK_SECRET;
+        cheat = port_automap.secrets;
+        wall = !cheat;
+        kind = -1;
+    } else switch (kind) {
     case 1: case 2: case 6: case 17:
         /* a hidden door: definition flag 0x4000, the objects Myu's Necklace lights (MapObject_DrawAll; in
            param/obj.prm only the walls that slide open, kind 6, and one piece of scenery). A secret, through the
@@ -2035,7 +2074,8 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
                 m->length = sqrtf((leaf[2] - leaf[0]) * (leaf[2] - leaf[0]) + (leaf[3] - leaf[1]) * (leaf[3] - leaf[1]));
             }
             if (!wall) {
-                add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("Hidden door: a wall that opens")));
+                add_line(m->text, sizeof(m->text), kind < 0 ? port_own_text(OWN_WORD("Breakable wall: blows break it"))
+                                                            : port_own_text(OWN_WORD("Hidden door: a wall that opens")));
             }
             break;
         }
@@ -2168,7 +2208,7 @@ static void object_markers(int slot) {
         if (o->definition == NULL || o->source == NULL || !(o->state_flags & MAP_OBJECT_IN_USE)) {
             continue;
         }
-        has_leaf = object_door_leaf(slot, i, o, leaf);
+        has_leaf = breakable_def(o->definition) ? breakable_wall_leaf(o, leaf) : object_door_leaf(slot, i, o, leaf);
         if (is_door(o->definition->kind) && (MAP_OBJECT_DEF_WORD(o) & 0x4000) && (o->state_flags & MAP_OBJECT_ON)) {
             uint8_t *cell = found_door_cell(o->source);
 
@@ -3781,7 +3821,8 @@ static void browse_markers(const MapFile *f, int map) {
         if (!(bw.object_state[i] & MAP_OBJECT_IN_USE)) {
             continue;
         }
-        has_leaf = is_door(def->kind) && (file_door_leaf(f, src, leaf) || file_outline_leaf(f, src, def, leaf));
+        has_leaf = breakable_def(def) ? file_door_leaf(f, src, leaf) && mesh_leaf_thin
+                                      : is_door(def->kind) && (file_door_leaf(f, src, leaf) || file_outline_leaf(f, src, def, leaf));
         object_marker(&bw.t, i, def, src, bw.object_state[i] | (door_use_opens(&bw.w, i, def, src, bw.object_state[i]) ? STATE_USE_OPENS : 0),
                       src->position.x, src->position.y, src->position.z,
                       has_leaf ? leaf : NULL);
