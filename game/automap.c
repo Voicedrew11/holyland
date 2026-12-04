@@ -20,7 +20,7 @@
    feet) and shades floors by their height against his.
 
    The fog of war: rays go out from the player along the floor (a step of at most CLIMB a cell), revealing
-   each layer they cross, stopping at a wall; looking down off a ledge reveals the floor below. The explored
+   each layer they cross, stopping at a wall or a closed door; looking down off a ledge reveals the floor below. The explored
    layers are kept per map, as runs (Automap_Serialize), and saved per save by port/platform/automap.c.
 
    The markers come from the map objects (map_slot_objects, their kind from param/obj.prm), the entities
@@ -1143,6 +1143,120 @@ static int reveal_bit(int i, int j, int n) {
     return 1;
 }
 
+/* A hidden door the player has opened (seen open, MAP_OBJECT_ON: only the player's use opens one,
+   MapObject_UpdateClosedDoor) is remembered in the fog of war: a bit of `seen` above the layers' bits, in the
+   cell of the door's placement (it slides away from there as it opens), so it is kept per save with the rest
+   of the fog (Automap_Flush) and read by older builds as nothing. The doors close again by themselves
+   (MapObject_UpdateOpenDoor), so their state alone does not say it. */
+#define FOUND_DOOR 0x80
+
+static uint8_t *found_door_cell(const MapObjectUnk08 *src) {
+    int i, j;
+
+    return seen != NULL && cell_of(src->position.x, src->position.z, &i, &j) ? &seen[(size_t)j * plan.width + i] : NULL;
+}
+
+static int door_leaf(ModelInstance *model, float *x0, float *z0, float *x1, float *z1);
+static int is_door(int kind);
+
+/* The closed doors stop the rays: the fog of war is what the player could have seen, and a door is not in the
+   floor plan (it moves), so a doorway is open floor to it. Each closed door's leaf, in cells from the plan's
+   corner, a little longer at both ends; an open one (MAP_OBJECT_ON, as long as it stays open: they close again
+   by themselves) lets them through. Only the doors near the player's height. The leaf: the sliding walls (kind
+   6) have a collision mesh (door_leaf); the others none, the game walls them off with the outline of their
+   bones instead (Collision_PushOutOfObjects: kind 1 Collision_PushOutOfBoxObj, points 0-3; kind 2, a double
+   door, Collision_PushOutOfDoubleDoorObj, points 0, 1, 6 and 7 when closed; kind 17 Collision_PushOutOfQuadObj,
+   0-3), as Model_GetBonePoint gives them (MapObject_RebuildMatrices updates them each frame). */
+static int door_outline_leaf(const MapObject *o, float *x0, float *z0, float *x1, float *z1) {
+    static const int box[] = {0, 1, 2, 3}, double_door[] = {0, 1, 6, 7};
+    const int *points = o->definition->kind == 2 ? double_door : box;
+    const ModelInstance *model = o->model;
+    float best = -1.0f;
+    int a, b;
+
+    if (model->bone_anchors == NULL || model->bone_positions == NULL) {
+        return 0;
+    }
+    for (a = 0; a < 4; a++) {
+        const Vector4 *p = &model->bone_positions[points[a]];
+
+        if (fabsf(p->x - model->position.x) > 2000.0f || fabsf(p->z - model->position.z) > 2000.0f) {
+            return 0; /* (not worked out yet) */
+        }
+    }
+    for (a = 0; a < 4; a++) {
+        for (b = a + 1; b < 4; b++) {
+            const Vector4 *p = &model->bone_positions[points[a]], *q = &model->bone_positions[points[b]];
+            float d = (p->x - q->x) * (p->x - q->x) + (p->z - q->z) * (p->z - q->z);
+
+            if (d > best) {
+                best = d;
+                *x0 = p->x;
+                *z0 = p->z;
+                *x1 = q->x;
+                *z1 = q->z;
+            }
+        }
+    }
+    return best > 100.0f * 100.0f && best < 3000.0f * 3000.0f;
+}
+
+#define MAX_CLOSED_DOORS 64
+static float closed_doors[MAX_CLOSED_DOORS][5]; /* the leaf, then how far short of it the rays stop */
+static int closed_door_count;
+
+static void find_closed_doors(int slot, int y) {
+    int i;
+
+    closed_door_count = 0;
+    for (i = 0; slot >= 0 && i < map_object_counts[slot] && closed_door_count < MAX_CLOSED_DOORS; i++) {
+        const MapObject *o = &map_slot_objects[slot][i];
+        float x0, z0, x1, z1, dx, dz, length, *d;
+        const uint8_t *found;
+
+        if (o->definition == NULL || o->source == NULL || o->model == NULL || !(o->state_flags & MAP_OBJECT_IN_USE) ||
+            (o->state_flags & MAP_OBJECT_ON) || !is_door(o->definition->kind) || fabsf(o->model->position.y - (float)y) > 600.0f ||
+            !(o->model->strips != NULL ? door_leaf(o->model, &x0, &z0, &x1, &z1) : door_outline_leaf(o, &x0, &z0, &x1, &z1))) {
+            continue;
+        }
+        dx = x1 - x0;
+        dz = z1 - z0;
+        length = sqrtf(dx * dx + dz * dz);
+        dx = dx / length * (CELL * 0.5f);
+        dz = dz / length * (CELL * 0.5f);
+        d = closed_doors[closed_door_count++];
+        d[0] = (x0 - dx - plan.x0) / CELL;
+        d[1] = (z0 - dz - plan.z0) / CELL;
+        d[2] = (x1 + dx - plan.x0) / CELL;
+        d[3] = (z1 + dz - plan.z0) / CELL;
+        /* a hidden door not found yet: the rays stop a cell and a half short of it, so that the recess of its
+           doorway is not drawn as a notch in the wall it looks like */
+        d[4] = (MAP_OBJECT_DEF_WORD(o) & 0x4000) && (found = found_door_cell(o->source)) != NULL && !(*found & FOUND_DOOR) ? 1.5f : 0.0f;
+    }
+}
+
+/* how far a ray from (ox, oz) along (dx, dz), in cells, goes before a closed door's leaf: 1e30 none */
+static float closed_door_hit(float ox, float oz, float dx, float dz) {
+    float best = 1e30f;
+    int k;
+
+    for (k = 0; k < closed_door_count; k++) {
+        const float *d = closed_doors[k];
+        float ex = d[2] - d[0], ez = d[3] - d[1], wx = d[0] - ox, wz = d[1] - oz;
+        float denom = dx * ez - dz * ex, t, u;
+
+        if (fabsf(denom) < 1e-6f) {
+            continue;
+        }
+        t = (wx * ez - wz * ex) / denom;
+        u = (wx * dz - wz * dx) / denom;
+        if (t > 0.0f && u >= 0.0f && u <= 1.0f && t - d[4] < best) {
+            best = fmaxf(t - d[4], 0.0f);
+        }
+    }
+    return best;
+}
+
 static int reveal(void) {
     int pi, pj, start, changed = 0, r, di, dj;
     int y0;
@@ -1155,6 +1269,7 @@ static int reveal(void) {
         return 0;
     }
     y0 = cell_layers(pi, pj)[start].y;
+    find_closed_doors(built_slot, y0);
     for (dj = -1; dj <= 1; dj++) {
         for (di = -1; di <= 1; di++) {
             int i = pi + di, j = pj + dj, n;
@@ -1172,7 +1287,7 @@ static int reveal(void) {
         float td_i = fabsf(dx) < 1e-6f ? 1e30f : fabsf(1.0f / dx), td_j = fabsf(dz) < 1e-6f ? 1e30f : fabsf(1.0f / dz);
         float t_i = fabsf(dx) < 1e-6f ? 1e30f : ((dx > 0 ? (float)(i + 1) - ox : ox - (float)i) * td_i);
         float t_j = fabsf(dz) < 1e-6f ? 1e30f : ((dz > 0 ? (float)(j + 1) - oz : oz - (float)j) * td_j);
-        float reach = REACH / CELL;
+        float reach = fminf(REACH / CELL, closed_door_hit(ox, oz, dx, dz));
         int y = y0, air = 0;
 
         while (fminf(t_i, t_j) < reach) {
@@ -1269,19 +1384,6 @@ static int seen_near(float x, float y, float z) {
         }
     }
     return 0;
-}
-
-/* A hidden door the player has opened (seen open, MAP_OBJECT_ON: only the player's use opens one,
-   MapObject_UpdateClosedDoor) is remembered in the fog of war: a bit of `seen` above the layers' bits, in the
-   cell of the door's placement (it slides away from there as it opens), so it is kept per save with the rest
-   of the fog (Automap_Flush) and read by older builds as nothing. The doors close again by themselves
-   (MapObject_UpdateOpenDoor), so their state alone does not say it. */
-#define FOUND_DOOR 0x80
-
-static uint8_t *found_door_cell(const MapObjectUnk08 *src) {
-    int i, j;
-
-    return seen != NULL && cell_of(src->position.x, src->position.z, &i, &j) ? &seen[(size_t)j * plan.width + i] : NULL;
 }
 
 static PortAutomapMarker *new_marker(int kind, float x, float y, float z) {
