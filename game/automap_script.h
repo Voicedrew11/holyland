@@ -33,6 +33,9 @@ typedef struct {
     int record_count;
     u8 *record_hidden;
     s16 record_by_prop[0x100];
+    /* command 182 (ScriptCmd_SignalMapObject) carried out: on sets the object's MAP_OBJECT_ON, off clears it
+       (0: the start script's runs leave the objects' state to the objects) */
+    int signals;
 } AutomapScriptWorld;
 
 /* Runs the start script of the map as the game would as the player walks in (with the game's variables as
@@ -40,5 +43,13 @@ typedef struct {
    map's spawns, objects and fixed items into `world`. Returns the number of words stepped (0: no start
    script). */
 int Automap_RunStartScript(AutomapScriptWorld *world);
+
+/* Runs the script with this label (the start script's way, from its label to its end with the threads it
+   starts) on `world`. Returns the number of words stepped (0: no such script). */
+int Automap_RunScript(AutomapScriptWorld *world, int label);
+
+/* Whether the script with this label, run now on copies of `world` (nothing of it is changed), signals map
+   object `object` on (ScriptCmd_SignalMapObject): a door's use script that opens it. */
+int Automap_ScriptSignalsOn(const AutomapScriptWorld *world, int label, int object);
 
 #endif

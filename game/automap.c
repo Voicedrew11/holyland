@@ -1831,6 +1831,20 @@ static int contents(PortAutomapMarker *m, const MapTables *t, const MapObjectUnk
     return holds;
 }
 
+/* A door with a key (kind_param_0) opens for the player without it when its use script signals it open
+   (ScriptCmd_SignalMapObject, MapObject_SetDoorOpen): map 005's Altar Key door, whose script opens it once the
+   story's flag says both sockets hold their keys (MapObject_UpdateClosedDoor still finds no key and shows
+   "Locked" for the moment the script takes). object_marker's state gets this bit for such a door, worked out
+   by running the use script on copies with the game's variables as they are now (door_use_opens) */
+#define STATE_USE_OPENS 0x80000000u
+
+static int door_use_opens(const AutomapScriptWorld *w, int i, const MapObjectUnk04 *def, const MapObjectUnk08 *src,
+                          u32 state) {
+    return w != NULL && is_door(def->kind) && ((const MapObjectUnk08Words *)src)->kind_param_0 != 0 &&
+           !(state & (MAP_OBJECT_EMPTIED | MAP_OBJECT_ON)) && src->use_script != 0 &&
+           Automap_ScriptSignalsOn(w, src->use_script, i);
+}
+
 /* the marker of map object i: its definition and placement, its state (MapObject.state_flags), where it is, and
    its door's leaf when it is a door whose leaf is known (x0, z0, x1, z1) */
 static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, const MapObjectUnk08 *src, u32 state,
@@ -1861,7 +1875,8 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
             mark = PORT_AUTOMAP_MARK_HIDDEN_DOOR;
             break;
         }
-        mark = words->kind_param_0 != 0 && !emptied ? PORT_AUTOMAP_MARK_LOCKED_DOOR : PORT_AUTOMAP_MARK_DOOR;
+        mark = words->kind_param_0 != 0 && !emptied && !(state & STATE_USE_OPENS) ? PORT_AUTOMAP_MARK_LOCKED_DOOR
+                                                                                    : PORT_AUTOMAP_MARK_DOOR;
         break;
     case 3: mark = PORT_AUTOMAP_MARK_REMAINS; break;
     case 4: mark = PORT_AUTOMAP_MARK_CHEST; break;
@@ -2025,14 +2040,55 @@ static int is_door(int kind) {
     return kind == 1 || kind == 2 || kind == 6 || kind == 17;
 }
 
+/* the map in a slot as the script runs see it (AutomapScriptWorld): its script (no end known: a run stops at
+   the label that ends it, as scan_script does), its objects' and spawns' live state; its fixed items and
+   records are left out */
+static const AutomapScriptWorld *live_script_world(int slot, const MapTables *t) {
+    static AutomapScriptWorld w;
+    static u32 entity_flags[0x80], object_state[0x200];
+    int i;
+
+    memset(&w, 0, sizeof(w));
+    memset(w.spawn_by_id, 0xFF, sizeof(w.spawn_by_id));
+    memset(w.object_by_id, 0xFF, sizeof(w.object_by_id));
+    memset(w.item_by_id, 0xFF, sizeof(w.item_by_id));
+    memset(w.record_by_prop, 0xFF, sizeof(w.record_by_prop));
+    w.script = (const u32 *)map_slots[slot].script;
+    if (w.script == NULL) {
+        return NULL;
+    }
+    w.script_end = w.script + 0x100000;
+    w.map = map_slots[slot].tag;
+    w.object_count = map_object_counts[slot] < 0x200 ? map_object_counts[slot] : 0x200;
+    w.object_state = object_state;
+    for (i = 0; i < w.object_count; i++) {
+        const MapObject *o = &map_slot_objects[slot][i];
+        int id = o->source != NULL ? o->source->spawn_flags.bytes[2] : 0;
+
+        object_state[i] = (u32)o->state_flags;
+        if (id != 0 && w.object_by_id[id] < 0) {
+            w.object_by_id[id] = (s16)i;
+        }
+    }
+    w.spawn_count = t->spawn_count < 0x80 ? t->spawn_count : 0x80;
+    w.entity_flags = entity_flags;
+    for (i = 0; i < w.spawn_count; i++) {
+        w.spawn_by_id[(t->spawns[i].spawn_flags >> 32) & 0xFF] = (s16)i;
+        entity_flags[i] = (u32)entity_pool[slot][i].flags;
+    }
+    return &w;
+}
+
 static void object_markers(int slot) {
     MapTables t = map_tables(slot);
     int count = map_object_counts[slot], i;
+    const AutomapScriptWorld *world = NULL;
 
     for (i = 0; i < count; i++) {
         MapObject *o = &map_slot_objects[slot][i];
         float leaf[4];
         int has_leaf;
+        u32 state;
 
         if (o->definition == NULL || o->source == NULL || !(o->state_flags & MAP_OBJECT_IN_USE)) {
             continue;
@@ -2046,7 +2102,14 @@ static void object_markers(int slot) {
                 plan.version++;
             }
         }
-        object_marker(&t, i, o->definition, o->source, (u32)o->state_flags,
+        state = (u32)o->state_flags;
+        if (is_door(o->definition->kind) && o->source->use_script != 0 && world == NULL) {
+            world = live_script_world(slot, &t);
+        }
+        if (door_use_opens(world, i, o->definition, o->source, state)) {
+            state |= STATE_USE_OPENS;
+        }
+        object_marker(&t, i, o->definition, o->source, state,
                       o->model != NULL ? o->model->position.x : o->source->position.x,
                       o->model != NULL ? o->model->position.y : o->source->position.y,
                       o->model != NULL ? o->model->position.z : o->source->position.z, has_leaf ? leaf : NULL);
@@ -3520,7 +3583,8 @@ static void browse_markers(const MapFile *f, int map) {
             continue;
         }
         has_leaf = is_door(def->kind) && (file_door_leaf(f, src, leaf) || file_outline_leaf(f, src, def, leaf));
-        object_marker(&bw.t, i, def, src, bw.object_state[i], src->position.x, src->position.y, src->position.z,
+        object_marker(&bw.t, i, def, src, bw.object_state[i] | (door_use_opens(&bw.w, i, def, src, bw.object_state[i]) ? STATE_USE_OPENS : 0),
+                      src->position.x, src->position.y, src->position.z,
                       has_leaf ? leaf : NULL);
     }
     if (port_automap.items) {
