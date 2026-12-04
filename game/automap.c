@@ -2642,10 +2642,18 @@ static void neighbour_cell(int i, int j, float yf, void *context) {
     }
 }
 
-/* a triangle of the neighbour's floor, water or hazards */
+/* a triangle of the neighbour's floor, water or hazards; of its hazards not the void under it (effect 0,
+   PORT_AUTOMAP_DEATH): where this map's floor meets only that, the player falls to his death, not into the
+   neighbour (map 017's lower forge floor over the drop of map 016's cliffs) */
 static void neighbour_triangle(const float a[3], const float b[3], const float c[3], int effect, void *context) {
     (void)effect;
     raster(a, b, c, neighbour_cell, context);
+}
+
+static void neighbour_hazard(const float a[3], const float b[3], const float c[3], int effect, void *context) {
+    if (effect != 0) {
+        raster(a, b, c, neighbour_cell, context);
+    }
 }
 
 static int meets_by_drop; /* meets_neighbour's last answer was a drop into a gap */
@@ -2851,7 +2859,8 @@ static void find_exits(const char *records, int count, const char *origins) {
         offset[0] = -request->x;
         offset[1] = -request->y;
         offset[2] = -request->z;
-        file_triangles(&file, offset, 1 << 1 | 1 << 4 | 1 << 5, neighbour_triangle, NULL);
+        file_triangles(&file, offset, 1 << 1 | 1 << 5, neighbour_triangle, NULL);
+        file_triangles(&file, offset, 1 << 4, neighbour_hazard, NULL);
         map_file_free(&file);
         memset(loads_neighbour, 0, cells);
         for (i = 0; i < count && o < 32; i++) {
