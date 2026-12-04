@@ -114,6 +114,7 @@ struct Cache {
     std::vector<int16_t> shown_y; // the height of what the cell shows (NO_Y: nothing)
     int x0, z0, x1, z1;         // what is drawn, in cells (x1 < x0: nothing)
     int py = 0;                 // the height of the level shown
+    unsigned walls = 0;         // hidden_walls_key of the markers it was made with
 } cache;
 
 // ---- The cells ------------------------------------------------------------------------------------------
@@ -209,6 +210,84 @@ std::vector<uint8_t> slice_of(const PortAutomapPlan *p, long long seed_cell, int
         }
     }
     return in;
+}
+
+// A hidden door not found yet (a PORT_AUTOMAP_MARK_WALL marker, along its leaf): its doorway, the recess before
+// and behind it and the frame round it, is drawn as the plain wall beside it is, cell for cell, so that nothing
+// shows where it is. A cell is the doorway's when the floor plan has no room at its distance from the leaf a
+// little beyond both ends of the leaf (the wall goes on there, room_at); it takes the look of the cell at the
+// same distance from the leaf beyond the nearer end
+const float HIDDEN_FRAME = 1.0f, HIDDEN_BEYOND = 2.5f, HIDDEN_DEPTH = 4.0f; // in cells
+
+bool plan_floor_at(const PortAutomapPlan *p, float x, float z, int y) {
+    int i = (int)std::floor((x - p->x0) / PORT_AUTOMAP_CELL), j = (int)std::floor((z - p->z0) / PORT_AUTOMAP_CELL);
+    if (i < 0 || j < 0 || i >= p->width || j >= p->height)
+        return false;
+    const PortAutomapLayer *l = &p->layers[((size_t)j * p->width + i) * PORT_AUTOMAP_LAYERS];
+    for (int n = 0; n < PORT_AUTOMAP_LAYERS && l[n].y != PORT_AUTOMAP_NO_Y; n++)
+        if (std::abs(l[n].y - y) <= 200 && !(l[n].flags & PORT_AUTOMAP_WALL) && l[n].kind != PORT_AUTOMAP_DEATH)
+            return true;
+    return false;
+}
+
+// a room's floor at (x, z): plan floor there that runs on for HIDDEN_ROOM cells along (nx, nz) (both ways when
+// both), not a strip inside a wall (a hollow wall's floor between its two faces)
+const int HIDDEN_ROOM = 3;
+
+bool room_at(const PortAutomapPlan *p, float x, float z, float nx, float nz, int y, bool both) {
+    const float C = PORT_AUTOMAP_CELL;
+    int run = 0;
+    for (int way = 0; way < (both ? 2 : 1); way++) {
+        float sx = way ? -nx : nx, sz = way ? -nz : nz;
+        for (int k = way; k < HIDDEN_ROOM && plan_floor_at(p, x + sx * k * C, z + sz * k * C, y); k++)
+            run++;
+    }
+    return run >= HIDDEN_ROOM;
+}
+
+unsigned hidden_walls_key() {
+    unsigned key = 2166136261u;
+    for (int k = 0; k < shown_count; k++)
+        if (shown_list[k].flags & PORT_AUTOMAP_MARK_WALL)
+            key = (key ^ (unsigned)(int)(shown_list[k].x * 7.0f + shown_list[k].z * 13.0f + shown_list[k].y)) * 16777619u;
+    return key;
+}
+
+void hide_doorways(const PortAutomapPlan *p) {
+    const float C = PORT_AUTOMAP_CELL;
+    for (int k = 0; k < shown_count; k++) {
+        const PortAutomapMarker &m = shown_list[k];
+        if (!(m.flags & PORT_AUTOMAP_MARK_WALL) || m.length <= 0.0f)
+            continue;
+        float dx = std::cos(m.angle), dz = std::sin(m.angle), nx = -dz, nz = dx, length = m.length;
+        float reach = length + (HIDDEN_FRAME + HIDDEN_DEPTH) * C;
+        int i0 = (int)std::floor((m.x - reach - p->x0) / C), i1 = (int)std::floor((m.x + reach - p->x0) / C);
+        int j0 = (int)std::floor((m.z - reach - p->z0) / C), j1 = (int)std::floor((m.z + reach - p->z0) / C);
+        for (int j = std::max(j0, 0); j <= j1 && j < p->height; j++)
+            for (int i = std::max(i0, 0); i <= i1 && i < p->width; i++) {
+                float cx = p->x0 + (i + 0.5f) * C - m.x, cz = p->z0 + (j + 0.5f) * C - m.z;
+                float t = cx * dx + cz * dz, s = cx * nx + cz * nz;
+                if (t < -HIDDEN_FRAME * C || t > length + HIDDEN_FRAME * C || std::fabs(s) > HIDDEN_DEPTH * C)
+                    continue;
+                float ta = -HIDDEN_BEYOND * C, tb = length + HIDDEN_BEYOND * C;
+                float ox = s >= 0.0f ? nx : -nx, oz = s >= 0.0f ? nz : -nz;
+                bool both = std::fabs(s) < C * 0.5f;
+                if (room_at(p, m.x + dx * ta + nx * s, m.z + dz * ta + nz * s, ox, oz, (int)m.y, both) ||
+                    room_at(p, m.x + dx * tb + nx * s, m.z + dz * tb + nz * s, ox, oz, (int)m.y, both))
+                    continue; // a room's floor along the wall there: not the doorway
+                float ts = t < length * 0.5f ? ta : tb;
+                int si = (int)std::floor((m.x + dx * ts + nx * s - p->x0) / C), sj = (int)std::floor((m.z + dz * ts + nz * s - p->z0) / C);
+                if (si < 0 || sj < 0 || si >= p->width || sj >= p->height)
+                    continue;
+                size_t to = (size_t)j * p->width + i, from = (size_t)sj * p->width + si;
+                cache.colours[to] = cache.colours[from];
+                cache.chasm[to] = cache.chasm[from];
+                cache.open[to] = cache.open[from];
+                cache.fog[to] = cache.fog[from];
+                cache.level[to] = cache.level[from];
+                cache.shown_y[to] = cache.shown_y[from];
+            }
+    }
 }
 
 void rebuild_cache(const PortAutomapPlan *p, int py, long long seed_cell) {
@@ -337,6 +416,7 @@ void rebuild_cache(const PortAutomapPlan *p, int py, long long seed_cell) {
             }
         }
     }
+    hide_doorways(p);
 }
 
 // the level n steps up (n > 0) or down (n < 0) from the slice at y grown from seed_cell: each step the
@@ -413,9 +493,11 @@ const PortAutomapPlan *current_plan(const PortAutomapPlan *p, const PortAutomapP
     int band = (int)std::floor((float)py / 100.0f);
     // a move to another cell of the slice shown, at the same height, keeps the slice
     bool same_slice = cache.seed == seed || (seed >= 0 && cache.seed >= 0 && (size_t)seed < cache.level.size() && cache.level[seed]);
+    unsigned walls = hidden_walls_key();
     if (cache.version != p->version || cache.map != p->map || cache.band != band || cache.reveal != port_automap.reveal ||
-        !same_slice) {
+        !same_slice || cache.walls != walls) {
         rebuild_cache(p, py, seed);
+        cache.walls = walls;
         cache.version = p->version;
         cache.map = p->map;
         cache.band = band;
@@ -669,9 +751,9 @@ void draw_icon(ImDrawList *dl, const View &v, const PortAutomapMarker &m, float 
     bool done = (m.flags & PORT_AUTOMAP_MARK_DONE) != 0;
     switch (m.kind) {
     case PORT_AUTOMAP_MARK_SECRET:
+        if (m.flags & PORT_AUTOMAP_MARK_WALL)
+            break; // (its doorway is drawn as the wall beside it: hide_doorways)
         if (m.length <= 0.0f) {
-            if (m.flags & PORT_AUTOMAP_MARK_WALL)
-                break;
             float k = r * 0.7f;
             dl->AddRectFilled(ImVec2(p.x - k, p.y - k * 0.4f), ImVec2(p.x + k, p.y + k * 0.4f), palette.secret);
             dl->AddRect(ImVec2(p.x - k, p.y - k * 0.4f), ImVec2(p.x + k, p.y + k * 0.4f), palette.outline, 0.0f, 0, 1.0f);
@@ -682,10 +764,7 @@ void draw_icon(ImDrawList *dl, const View &v, const PortAutomapMarker &m, float 
     case PORT_AUTOMAP_MARK_DOOR:
     case PORT_AUTOMAP_MARK_LOCKED_DOOR:
     case PORT_AUTOMAP_MARK_HIDDEN_DOOR: {
-        // (a hidden door not found yet, without the secrets cheat: the wall it looks like, filling its doorway)
-        bool wall = (m.flags & PORT_AUTOMAP_MARK_WALL) != 0;
-        ImU32 c = wall                                     ? palette.wall
-                  : m.kind == PORT_AUTOMAP_MARK_DOOR        ? palette.door
+        ImU32 c = m.kind == PORT_AUTOMAP_MARK_DOOR        ? palette.door
                   : m.kind == PORT_AUTOMAP_MARK_SECRET      ? palette.secret
                   : m.kind == PORT_AUTOMAP_MARK_HIDDEN_DOOR ? palette.found_door
                                                             : palette.locked;
@@ -694,8 +773,6 @@ void draw_icon(ImDrawList *dl, const View &v, const PortAutomapMarker &m, float 
         float back = length * 0.5f, ahead = length * 0.5f, thick = 90.0f;
         int mi = plan ? (int)std::floor((mx - plan->x0) / PORT_AUTOMAP_CELL) : -1, mj = plan ? (int)std::floor((mz - plan->z0) / PORT_AUTOMAP_CELL) : -1;
         bool gap = plan != nullptr && mi >= 0 && mj >= 0 && mi < plan->width && mj < plan->height && cache.open[(size_t)mj * plan->width + mi];
-        if (wall && !gap)
-            break; // (its wall is whole on the map already)
         if (gap) {
             // the doorway's gap in the wall, exactly: from jamb to jamb, as thick as the wall and in line with it
             // (the floor plan's walls are whole cells)
@@ -713,15 +790,9 @@ void draw_icon(ImDrawList *dl, const View &v, const PortAutomapMarker &m, float 
                 }
             }
         }
-        if (wall) { // (a pixel into the wall round it, so no seam shows)
-            back += 1.5f / v.s;
-            ahead += 1.5f / v.s;
-            thick += 1.0f / v.s;
-        }
         ImVec2 a = v.at(mx - dx * back, mz - dz * back), b = v.at(mx + dx * ahead, mz + dz * ahead);
         float w = std::fmax(3.0f, v.s * thick);
-        if (!wall)
-            dl->AddLine(a, b, palette.outline, w + 2.0f);
+        dl->AddLine(a, b, palette.outline, w + 2.0f);
         dl->AddLine(a, b, c, w);
         break;
     }
