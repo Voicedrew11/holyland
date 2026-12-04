@@ -2707,6 +2707,76 @@ static int meets_neighbour(int c) {
     return NO_Y;
 }
 
+/* The maps whose records load a map (each with the origin it is placed by), read once from every map's file
+   on the disc (its header, records and origins only). A map with no record of its own that loads such a
+   neighbour has it all the same while the player is in it: he came from there and it stays in the other slot
+   (map 014, the Heart of the Forest, is a dead end of map 013's: its passage back to 013 crosses onto 013's
+   floor, which nothing in 014 loads). Its ways are found as for its own neighbours, placed by the minus of
+   the neighbour's origin for it */
+#define MAX_BACK_LINKS 256
+
+typedef struct {
+    u8 to, from;
+    float x, y, z; /* the request as the map `to` would make it: where `from`'s origin lies in `to`'s frame */
+} BackLink;
+
+static BackLink back_links[MAX_BACK_LINKS];
+static int back_link_count = -1;
+
+static void read_back_links(void) {
+    static uint8_t head[0x1800];
+    int map;
+
+    back_link_count = 0;
+    for (map = 0; map < 0x80; map++) {
+        char name[16];
+        uint32_t lsn, size, need, sectors;
+        const MapSlotUnk08 *h;
+        uint8_t *data;
+        int i, used[32] = {0};
+
+        snprintf(name, sizeof(name), "%03d.map", map);
+        if (!port_disc_find_member(name, &lsn, &size) || size < 0x17C0 || size > 0x1000000 ||
+            !port_disc_read(lsn, sizeof(head) / DISC_SECTOR_SIZE, head)) {
+            continue;
+        }
+        h = (const MapSlotUnk08 *)head;
+        need = 0x17C0 + h->record_count * 0x80u + h->flag_block_count * 0x40u + 0x200;
+        if (need > size) {
+            continue;
+        }
+        sectors = (need + DISC_SECTOR_SIZE - 1) / DISC_SECTOR_SIZE;
+        data = malloc((size_t)sectors * DISC_SECTOR_SIZE);
+        if (data == NULL || !port_disc_read(lsn, sectors, data)) {
+            free(data);
+            continue;
+        }
+        h = (const MapSlotUnk08 *)data;
+        for (i = 0; i < (int)h->record_count; i++) {
+            const MapRecordInfo *info = (const MapRecordInfo *)(data + 0x17C0 + i * 0x80);
+
+            if (info->neighbour_origin_index < 32) {
+                used[info->neighbour_origin_index] = 1;
+            }
+        }
+        for (i = 0; i < 32 && back_link_count < MAX_BACK_LINKS; i++) {
+            const MapLoadRequest *q = (const MapLoadRequest *)(data + need - 0x200 + 16 * i);
+            BackLink *b = &back_links[back_link_count];
+
+            if (!used[i] || (q->map & 0xFF) == map || (q->map & 0xFF) >= 0x80) {
+                continue;
+            }
+            b->to = (u8)(q->map & 0xFF);
+            b->from = (u8)map;
+            b->x = -q->x;
+            b->y = -q->y;
+            b->z = -q->z;
+            back_link_count++;
+        }
+        free(data);
+    }
+}
+
 /* the ways of the plan in hand: `records` (count of them) name the origins (32 MapLoadRequest of 16 bytes) */
 static void find_exits(const char *records, int count, const char *origins) {
     int i, k, o;
@@ -2726,20 +2796,51 @@ static void find_exits(const char *records, int count, const char *origins) {
     loads_neighbour = malloc(cells);
     way = malloc(cells);
     stack = malloc(cells * sizeof(*stack));
-    for (o = 0; o < 32 && neighbour_y != NULL && loads_neighbour != NULL && way != NULL && stack != NULL; o++) {
-        const MapLoadRequest *request = (const MapLoadRequest *)(origins + 16 * o);
-        int map = request->map & 0xFF, again = 0;
+    if (back_link_count < 0) {
+        read_back_links();
+    }
+    for (o = 0; o < 32 + back_link_count && neighbour_y != NULL && loads_neighbour != NULL && way != NULL && stack != NULL;
+         o++) {
+        const MapLoadRequest *request = (const MapLoadRequest *)(origins + 16 * (o < 32 ? o : 0));
+        MapLoadRequest back;
+        int map, again = 0;
         float offset[3];
         MapFile file;
 
-        if (!used[o] || map == plan.map) {
+        if (o >= 32) { /* a map whose records load this one (read_back_links) */
+            const BackLink *b = &back_links[o - 32];
+
+            if (b->to != plan.map) {
+                continue;
+            }
+            memset(&back, 0, sizeof(back));
+            back.map = b->from;
+            back.x = b->x;
+            back.y = b->y;
+            back.z = b->z;
+            request = &back;
+        } else if (!used[o]) {
             continue;
         }
-        for (k = 0; k < o; k++) { /* the same neighbour in the same place through another origin */
-            const MapLoadRequest *before = (const MapLoadRequest *)(origins + 16 * k);
+        map = request->map & 0xFF;
+        if (map == plan.map) {
+            continue;
+        }
+        for (k = 0; k < o && k < 32 + back_link_count; k++) { /* the same neighbour in the same place, found before */
+            const MapLoadRequest *before = (const MapLoadRequest *)(origins + 16 * (k < 32 ? k : 0));
+            float bx = before->x, by = before->y, bz = before->z;
+            int bmap = before->map & 0xFF;
 
-            again |= used[k] && (before->map & 0xFF) == map && before->x == request->x && before->y == request->y &&
-                     before->z == request->z;
+            if (k < 32 ? !used[k] : back_links[k - 32].to != plan.map) {
+                continue;
+            }
+            if (k >= 32) {
+                bmap = back_links[k - 32].from;
+                bx = back_links[k - 32].x;
+                by = back_links[k - 32].y;
+                bz = back_links[k - 32].z;
+            }
+            again |= bmap == map && fabsf(bx - request->x) < 1.0f && fabsf(by - request->y) < 1.0f && fabsf(bz - request->z) < 1.0f;
         }
         if (again || !map_file_read(map, &file)) {
             continue;
@@ -2753,7 +2854,7 @@ static void find_exits(const char *records, int count, const char *origins) {
         file_triangles(&file, offset, 1 << 1 | 1 << 4 | 1 << 5, neighbour_triangle, NULL);
         map_file_free(&file);
         memset(loads_neighbour, 0, cells);
-        for (i = 0; i < count; i++) {
+        for (i = 0; i < count && o < 32; i++) {
             const MapRecordBounds *r = (const MapRecordBounds *)(records + i * 0x80);
             const MapRecordInfo *info = (const MapRecordInfo *)r;
             const MapLoadRequest *to;
