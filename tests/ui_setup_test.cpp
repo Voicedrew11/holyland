@@ -77,6 +77,12 @@ void add(const char *tab_id, const char *label, int value) {
     f->choices.push_back({"", value});
 }
 
+// The disc has several languages (the European one): General's Language shows on the Welcome
+bool disc_languages_several = false;
+bool several_languages() {
+    return disc_languages_several;
+}
+
 // One stand-in for every row the tables name, with each value they give it (and 0 and 1)
 void make_fakes() {
     for (const SetupPage &page : setup_pages()) {
@@ -99,6 +105,9 @@ void make_fakes() {
     for (size_t i = 0; i < fakes.size() && i < size_t(MAX_ROWS); i++) {
         FakeRow &f = fakes[i];
         f.row = SettingRow{f.label.c_str(), "", RowKind::choice, f.choices, {}, get_of[i], set_of[i]};
+        if (f.label == "Language") {
+            f.row.shown = several_languages; // (as the menu's: only for a disc with several)
+        }
     }
 }
 
@@ -201,6 +210,21 @@ void welcome_rows() {
     flow.open(SetupStart::again, true, SetupDevice::keyboard);
     CHECK(own_row(flow, SetupOwn::card_keep) >= 0 && own_row(flow, SetupOwn::cancel) >= 0);
     CHECK(own_row(flow, SetupOwn::skip) < 0);
+}
+
+// The Welcome's Language: first on the page for a disc with several languages, absent otherwise
+void language_on_welcome() {
+    reset_values();
+    disc_languages_several = true;
+    SetupFlow flow(find);
+    flow.open(SetupStart::first, false, SetupDevice::keyboard);
+    CHECK(flow.rows().own(0, flow.model().row()) == SetupOwn::none);
+    flow.press(MenuInput::down);
+    CHECK(flow.rows().own(0, flow.model().row()) == SetupOwn::card_ps2);
+    disc_languages_several = false;
+    SetupFlow single(find);
+    single.open(SetupStart::first, false, SetupDevice::keyboard);
+    CHECK(single.rows().own(0, single.model().row()) == SetupOwn::card_ps2);
 }
 
 void cards_and_pages() {
@@ -425,6 +449,7 @@ int main() {
     due();
     welcome_rows();
     cards_and_pages();
+    language_on_welcome();
     controls_device();
     skip_keep_cancel();
     list_closes_first();

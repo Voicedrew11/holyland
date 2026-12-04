@@ -7,8 +7,13 @@
 
 #include <cstdio>
 #include <cstring>
+#include <string>
+#include <string_view>
+#include <utility>
 
 #include "ui_assets.hpp"
+
+#include "port/own_text.h"
 
 namespace ui {
 
@@ -53,6 +58,81 @@ void SystemTies::GetClipboardText(Rml::String &text) {
     char *got = SDL_GetClipboardText();
     text = got != nullptr ? got : "";
     SDL_free(got);
+}
+
+namespace {
+
+// RML's escapes, as rows_rml.hpp's rml_escaped writes them, and read back; false when the text has another (&nbsp;), which is left alone
+constexpr std::pair<std::string_view, char> escapes[] = {{"&amp;", '&'}, {"&lt;", '<'}, {"&gt;", '>'}, {"&quot;", '"'}};
+
+void rml_escaped(std::string &out, std::string_view text) {
+    for (char c : text) {
+        bool escaped = false;
+        for (auto [escape, plain] : escapes) {
+            if (c == plain) {
+                out += escape;
+                escaped = true;
+                break;
+            }
+        }
+        if (!escaped) {
+            out += c;
+        }
+    }
+}
+
+bool rml_unescaped(std::string_view text, std::string &out) {
+    for (size_t i = 0; i < text.size();) {
+        if (text[i] != '&') {
+            out += text[i++];
+            continue;
+        }
+        bool known = false;
+        for (auto [escape, c] : escapes) {
+            if (text.substr(i, escape.size()) == escape) {
+                out += c;
+                i += escape.size();
+                known = true;
+                break;
+            }
+        }
+        if (!known) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool is_space(char c) {
+    return c == ' ' || c == '\n' || c == '\t' || c == '\r';
+}
+
+} // namespace
+
+int SystemTies::TranslateString(Rml::String &translated, const Rml::String &input) {
+    translated = input;
+    if (language_ == DISC_LANGUAGE_ENGLISH) {
+        return 0;
+    }
+    size_t first = 0, last = input.size();
+    while (first < last && is_space(input[first])) {
+        first++;
+    }
+    while (last > first && is_space(input[last - 1])) {
+        last--;
+    }
+    std::string english;
+    if (first == last || !rml_unescaped(std::string_view(input).substr(first, last - first), english)) {
+        return 0;
+    }
+    const char *text = own_text_in(english.c_str(), language_);
+    if (text == english.c_str()) {
+        return 0;
+    }
+    translated = input.substr(0, first);
+    rml_escaped(translated, text);
+    translated += input.substr(last);
+    return 1;
 }
 
 Rml::FileHandle AssetFiles::Open(const Rml::String &path) {

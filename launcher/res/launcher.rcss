@@ -13,6 +13,8 @@ div, p, h1, h2 {
 
 body {
 	display: flex;
+	/* Japanese has no spaces to break a line at: a word too long for its line breaks where it must */
+	word-break: break-word;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;

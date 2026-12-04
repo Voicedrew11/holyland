@@ -16,6 +16,8 @@ div, h2, p {
 
 body {
 	display: block;
+	/* Japanese has no spaces to break a line at: a word too long for its line breaks where it must */
+	word-break: break-word;
 	font-family: Mincho;
 	font-weight: normal;
 	font-size: 17dp;
@@ -303,6 +305,26 @@ row.heading.first {
 label {
 	display: block;
 	flex: 1;
+}
+
+/* A choice's picture before its words (settings_rows.hpp's choice_picture): the Language row's flags, each in a slot
+   as wide as the widest (the UK's, 2:1) so the words after them line up */
+choicepicture {
+	display: inline-block;
+	width: 40dp;
+	text-align: left;
+	vertical-align: middle;
+	position: relative;
+	top: -1dp;
+}
+
+choicepicture img {
+	height: 16dp;
+}
+
+value choicepicture {
+	width: auto; /* (beside the chosen one alone: no slot) */
+	margin-right: 8dp;
 }
 
 value {

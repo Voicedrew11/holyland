@@ -5,6 +5,7 @@
 #define PORT_ANTIALIAS_H
 
 #include <stddef.h>
+#include "port/own_text.h" /* OWN_WORD */
 #include <string.h>
 
 #ifdef __cplusplus
@@ -27,10 +28,10 @@ typedef struct {
 
 static inline const PortAntiAlias *port_antialias(int method) {
     static const PortAntiAlias methods[PORT_AA_COUNT] = {
-        {"off", "Off"},   /* PORT_AA_OFF (in the enum's order: C++ includes this too) */
-        {"fxaa", "FXAA"}, /* PORT_AA_FXAA */
-        {"smaa", "SMAA"}, /* PORT_AA_SMAA */
-        {"smaa_t2x", "SMAA T2x"}, /* PORT_AA_SMAA_T2X */
+        {"off", OWN_WORD("Off")},   /* PORT_AA_OFF (in the enum's order: C++ includes this too) */
+        {"fxaa", OWN_WORD("FXAA")}, /* PORT_AA_FXAA */
+        {"smaa", OWN_WORD("SMAA")}, /* PORT_AA_SMAA */
+        {"smaa_t2x", OWN_WORD("SMAA T2x")}, /* PORT_AA_SMAA_T2X */
     };
     return method >= 0 && method < PORT_AA_COUNT ? &methods[method] : NULL;
 }

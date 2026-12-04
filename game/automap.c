@@ -40,6 +40,7 @@
 #include "model/model.h"
 #include "player/player.h"
 #include "port/automap.h"
+#include "port/own_text.h"
 #include "script/script.h"
 #include "port/platform.h"
 #include "port/savestate.h"
@@ -186,7 +187,7 @@ static void item_name(int item, char *out, size_t size) {
         decode((const u16 *)&item_name_defs[item], 0x30 / 2, out, size);
     }
     if (out[0] == 0) {
-        snprintf(out, size, "item %d", item);
+        snprintf(out, size, port_own_text(OWN_WORD("item %d")), item);
     }
 }
 
@@ -262,7 +263,7 @@ static void person_name(int record, int model, char *out, size_t size) {
         }
     }
     if (out[0] == 0) {
-        snprintf(out, size, "Person");
+        snprintf(out, size, "%s", port_own_text(OWN_WORD("Person")));
     }
 }
 
@@ -1289,7 +1290,7 @@ static void lock_line(char *text, size_t size, int key) {
     char name[64], line[128];
 
     item_name(key, name, sizeof(name));
-    snprintf(line, sizeof(line), "Needs: %s%s", name, item_counts[key] ? " (you have it)" : "");
+    snprintf(line, sizeof(line), port_own_text(OWN_WORD("Needs: %s%s")), name, item_counts[key] ? port_own_text(OWN_WORD(" (you have it)")) : "");
     add_line(text, size, line);
 }
 
@@ -1313,16 +1314,16 @@ static int fixed_item(const MapTables *t, int id, int *taken) {
 /* the contents line: the item (put_out from item_put_out: below 0, it stays where it is for now), else the gold,
    else "Empty" */
 static void holds_line(char *text, size_t size, int item, int gold, int put_out) {
-    static const char *const stays[] = {"", " (stays: you have one)", " (stays: a shop has one)", " (stays: one lies dropped)"};
+    static const char *const stays[] = {"", OWN_WORD(" (stays: you have one)"), OWN_WORD(" (stays: a shop has one)"), OWN_WORD(" (stays: one lies dropped)")};
     char name[64], line[128];
 
     if (item > 0) {
         item_name(item, name, sizeof(name));
-        snprintf(line, sizeof(line), "Holds: %s%s", name, put_out < 0 && put_out >= -3 ? stays[-put_out] : "");
+        snprintf(line, sizeof(line), port_own_text(OWN_WORD("Holds: %s%s")), name, put_out < 0 && put_out >= -3 ? port_own_text(stays[-put_out]) : "");
     } else if (gold > 0) {
-        snprintf(line, sizeof(line), "Holds: %d gold", gold);
+        snprintf(line, sizeof(line), port_own_text(OWN_WORD("Holds: %d gold")), gold);
     } else {
-        snprintf(line, sizeof(line), "Empty");
+        snprintf(line, sizeof(line), "%s", port_own_text(OWN_WORD("Empty")));
     }
     add_line(text, size, line);
 }
@@ -1395,18 +1396,18 @@ static int contents(PortAutomapMarker *m, const MapTables *t, const MapObjectUnk
     if (item != 0) {
         holds_line(m->text, sizeof(m->text), item, 0, emptied ? 1 : put_out);
         if (emptied) {
-            add_line(m->text, sizeof(m->text), "(taken)");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(taken)")));
         }
     } else if (gold > 0 && !emptied) {
         holds_line(m->text, sizeof(m->text), 0, gold, 0);
     }
     if (gift > 0) {
         item_name(gift, text, sizeof(text));
-        snprintf(line, sizeof(line), "Gives (by its script): %s%s", text, gift_left ? "" : " (taken)");
+        snprintf(line, sizeof(line), port_own_text(OWN_WORD("Gives (by its script): %s%s")), text, gift_left ? "" : port_own_text(OWN_WORD(" (taken)")));
         add_line(m->text, sizeof(m->text), line);
     }
     if (item == 0 && (gold <= 0 || emptied) && gift <= 0 && !emptied) {
-        add_line(m->text, sizeof(m->text), "Empty");
+        add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("Empty")));
     }
     return holds;
 }
@@ -1464,10 +1465,10 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
             m->angle = atan2f(leaf[3] - leaf[1], leaf[2] - leaf[0]);
             m->length = sqrtf((leaf[2] - leaf[0]) * (leaf[2] - leaf[0]) + (leaf[3] - leaf[1]) * (leaf[3] - leaf[1]));
         }
-        add_line(m->text, sizeof(m->text), name[0] ? name : mark == PORT_AUTOMAP_MARK_LOCKED_DOOR ? "Locked door" : "Door");
+        add_line(m->text, sizeof(m->text), name[0] ? name : mark == PORT_AUTOMAP_MARK_LOCKED_DOOR ? port_own_text(OWN_WORD("Locked door")) : port_own_text(OWN_WORD("Door")));
         if (done) {
             m->flags |= PORT_AUTOMAP_MARK_DONE;
-            add_line(m->text, sizeof(m->text), "(open)");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(open)")));
         }
         if (mark == PORT_AUTOMAP_MARK_LOCKED_DOOR && port_automap.hints) {
             lock_line(m->text, sizeof(m->text), words->kind_param_0);
@@ -1475,10 +1476,10 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
         break;
     }
     case PORT_AUTOMAP_MARK_CHEST:
-        add_line(m->text, sizeof(m->text), name[0] ? name : "Chest");
+        add_line(m->text, sizeof(m->text), name[0] ? name : port_own_text(OWN_WORD("Chest")));
         if (done) {
             m->flags |= PORT_AUTOMAP_MARK_DONE;
-            add_line(m->text, sizeof(m->text), "(opened)");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(opened)")));
         }
         /* MapObject_UpdateClosedChest: its item when it names one, else its gold */
         put_out = src->kind_param_0 != 0 ? item_put_out(t, src->kind_param_0) : 0;
@@ -1490,7 +1491,7 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
         break;
     case PORT_AUTOMAP_MARK_REMAINS:
     case PORT_AUTOMAP_MARK_CONTAINER:
-        add_line(m->text, sizeof(m->text), name[0] ? name : mark == PORT_AUTOMAP_MARK_CONTAINER ? "Container" : "Remains");
+        add_line(m->text, sizeof(m->text), name[0] ? name : mark == PORT_AUTOMAP_MARK_CONTAINER ? port_own_text(OWN_WORD("Container")) : port_own_text(OWN_WORD("Remains")));
         /* The item it holds comes out when the player uses it (bones and graves, MapObject_UpdateItemHolder,
            when no use script takes the press; a container only shows its name) or breaks it (definition flag
            0x800, MapObject_UpdateBreakingItemHolder: the containers; no bones or grave can be broken). */
@@ -1502,28 +1503,28 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
         }
         break;
     case PORT_AUTOMAP_MARK_SAVE:
-        add_line(m->text, sizeof(m->text), "Save point");
+        add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("Save point")));
         message_text(src->kind_param_0, name, sizeof(name));
         add_line(m->text, sizeof(m->text), name);
         break;
     case PORT_AUTOMAP_MARK_SWITCH:
-        add_line(m->text, sizeof(m->text), name[0] ? name : "Switch");
+        add_line(m->text, sizeof(m->text), name[0] ? name : port_own_text(OWN_WORD("Switch")));
         if (done) {
             m->flags |= PORT_AUTOMAP_MARK_DONE;
-            add_line(m->text, sizeof(m->text), "(on)");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(on)")));
         }
         break;
     case PORT_AUTOMAP_MARK_TRAP:
-        add_line(m->text, sizeof(m->text), kind == 16 ? "Trap: it shoots" : "Trap: the floor opens");
+        add_line(m->text, sizeof(m->text), kind == 16 ? port_own_text(OWN_WORD("Trap: it shoots")) : port_own_text(OWN_WORD("Trap: the floor opens")));
         break;
     case PORT_AUTOMAP_MARK_SECRET:
-        add_line(m->text, sizeof(m->text), "Hidden: a wall or object that appears or fades away");
+        add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("Hidden: a wall or object that appears or fades away")));
         break;
     case PORT_AUTOMAP_MARK_PASSAGE:
-        add_line(m->text, sizeof(m->text), name[0] ? name : "Symbol of passage");
+        add_line(m->text, sizeof(m->text), name[0] ? name : port_own_text(OWN_WORD("Symbol of passage")));
         break;
     case PORT_AUTOMAP_MARK_PEDESTAL:
-        add_line(m->text, sizeof(m->text), name[0] ? name : kind == 19 ? "Marker" : "Pedestal");
+        add_line(m->text, sizeof(m->text), name[0] ? name : kind == 19 ? port_own_text(OWN_WORD("Marker")) : port_own_text(OWN_WORD("Pedestal")));
         if (kind == 13 && emptied) {
             m->flags |= PORT_AUTOMAP_MARK_DONE;
         }
@@ -1531,17 +1532,17 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
     case PORT_AUTOMAP_MARK_EXAMINE:
         /* what examining it shows (MapObject_StartExaminable): a sign picture, or a message */
         if (words->kind_param_1 != 0) {
-            add_line(m->text, sizeof(m->text), "Sign");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("Sign")));
         } else {
             char said[160];
 
             message_text(src->kind_param_0 != 0 ? src->kind_param_0 : name_id, said, sizeof(said));
-            add_line(m->text, sizeof(m->text), said[0] ? said : "Something to look at");
+            add_line(m->text, sizeof(m->text), said[0] ? said : port_own_text(OWN_WORD("Something to look at")));
         }
         break;
-    case PORT_AUTOMAP_MARK_LADDER: add_line(m->text, sizeof(m->text), name[0] ? name : "Ladder"); break;
-    case PORT_AUTOMAP_MARK_LIFT: add_line(m->text, sizeof(m->text), name[0] ? name : "Moving platform"); break;
-    default: add_line(m->text, sizeof(m->text), name[0] ? name : "Object"); break;
+    case PORT_AUTOMAP_MARK_LADDER: add_line(m->text, sizeof(m->text), name[0] ? name : port_own_text(OWN_WORD("Ladder"))); break;
+    case PORT_AUTOMAP_MARK_LIFT: add_line(m->text, sizeof(m->text), name[0] ? name : port_own_text(OWN_WORD("Moving platform"))); break;
+    default: add_line(m->text, sizeof(m->text), name[0] ? name : port_own_text(OWN_WORD("Object"))); break;
     }
     hint = Automap_ObjectHint(plan.map, i);
     if (hint != NULL) {
@@ -1553,7 +1554,7 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
     if (port_automap.hints) {
         char line[32];
 
-        snprintf(line, sizeof(line), "(object #%d)", i);
+        snprintf(line, sizeof(line), port_own_text(OWN_WORD("(object #%d)")), i);
         add_line(m->text, sizeof(m->text), line);
     }
 }
@@ -1635,17 +1636,17 @@ static PortAutomapMarker *person_marker(int i, const EntitySpawnInfo *si, const 
         return NULL;
     }
     if (p->entity_type == 81) {
-        snprintf(name, sizeof(name), "Dog");
+        snprintf(name, sizeof(name), "%s", port_own_text(OWN_WORD("Dog")));
     } else {
         person_name(si->type_id, p->model_number, name, sizeof(name));
     }
     add_line(m->text, sizeof(m->text), name);
     if (later) {
         m->flags |= PORT_AUTOMAP_MARK_CHEAT | PORT_AUTOMAP_MARK_ABSENT;
-        add_line(m->text, sizeof(m->text), "(not here now: at another time in the story)");
+        add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(not here now: at another time in the story)")));
     }
     if (port_automap.hints) {
-        snprintf(line, sizeof(line), "(spawn #%d, chr %d)", i, si->type_id);
+        snprintf(line, sizeof(line), port_own_text(OWN_WORD("(spawn #%d, chr %d)")), i, si->type_id);
         add_line(m->text, sizeof(m->text), line);
     }
     return m;
@@ -1720,14 +1721,14 @@ static void entity_markers(int slot) {
             if (creature != NULL) {
                 add_line(m->text, sizeof(m->text), creature);
             } else {
-                snprintf(line, sizeof(line), "Creature (#%d)", record);
+                snprintf(line, sizeof(line), port_own_text(OWN_WORD("Creature (#%d)")), record);
                 add_line(m->text, sizeof(m->text), line);
             }
-            snprintf(line, sizeof(line), "HP %d / %d", e->hit_points, p->hit_points);
+            snprintf(line, sizeof(line), port_own_text(OWN_WORD("HP %d / %d")), e->hit_points, p->hit_points);
             add_line(m->text, sizeof(m->text), line);
             if (port_automap.items && p->drop_item != 0xFFFF && p->drop_item != 0 && p->drop_chance > 0) {
                 item_name(p->drop_item, name, sizeof(name));
-                snprintf(line, sizeof(line), "May drop: %s (%d%%)", name, p->drop_chance);
+                snprintf(line, sizeof(line), port_own_text(OWN_WORD("May drop: %s (%d%%)")), name, p->drop_chance);
                 add_line(m->text, sizeof(m->text), line);
             }
         }
@@ -1958,19 +1959,19 @@ static void item_marker(const MapTables *t, int item, const MapItemDef *def, flo
             const EntityParams *p = spawn_params(si);
 
             if (p->entity_type == 81) {
-                snprintf(name, sizeof(name), "Dog");
+                snprintf(name, sizeof(name), "%s", port_own_text(OWN_WORD("Dog")));
             } else {
                 person_name(si->type_id, p->model_number, name, sizeof(name));
             }
-            snprintf(line, sizeof(line), by_item ? "(not on the ground: given when an item is used on %s)"
-                                                 : "(not on the ground: given by %s)",
+            snprintf(line, sizeof(line), by_item ? port_own_text(OWN_WORD("(not on the ground: given when an item is used on %s)"))
+                                                 : port_own_text(OWN_WORD("(not on the ground: given by %s)")),
                      name);
             add_line(m->text, sizeof(m->text), line);
         } else {
-            add_line(m->text, sizeof(m->text), "(not on the ground: given by an event)");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(not on the ground: given by an event)")));
         }
     } else {
-        add_line(m->text, sizeof(m->text), def != NULL ? "(lies here)" : "(dropped)");
+        add_line(m->text, sizeof(m->text), def != NULL ? port_own_text(OWN_WORD("(lies here)")) : port_own_text(OWN_WORD("(dropped)")));
     }
     add_line(m->text, sizeof(m->text), note);
 }
@@ -2241,17 +2242,17 @@ static void exit_markers(void) {
         m->to[0] = (e->x0 + e->x1) * 0.5f + e->to[0];
         m->to[1] = e->y + e->to[1];
         m->to[2] = (e->z0 + e->z1) * 0.5f + e->to[2];
-        name = port_teleport_map_name(e->map);
-        snprintf(line, sizeof(line), "To %s", name[0] ? name : "another map");
+        name = port_own_text(port_teleport_map_name(e->map));
+        snprintf(line, sizeof(line), port_own_text(OWN_WORD("To %s")), name[0] ? name : port_own_text(OWN_WORD("another map")));
         add_line(m->text, sizeof(m->text), line);
-        snprintf(line, sizeof(line), "(map %03d)", e->map);
+        snprintf(line, sizeof(line), port_own_text(OWN_WORD("(map %03d)")), e->map);
         add_line(m->text, sizeof(m->text), line);
         /* the browser shows a map the player has been in (its explored part is kept), or any with the reveal cheat */
         if (port_automap.reveal || e->map == player.map || map_explored(e->map)) {
             m->flags |= PORT_AUTOMAP_MARK_BROWSE;
-            add_line(m->text, sizeof(m->text), "Click: show this map");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("Click: show this map")));
         } else {
-            add_line(m->text, sizeof(m->text), "(not visited yet)");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(not visited yet)")));
         }
     }
 }
@@ -2890,7 +2891,7 @@ static void browse_markers(const MapFile *f, int map) {
                 }
                 note[0] = 0;
                 if (!bw.item_placed[i] && percent < 100) {
-                    snprintf(note, sizeof(note), "(there by chance as you walk in: %d%%)", percent);
+                    snprintf(note, sizeof(note), port_own_text(OWN_WORD("(there by chance as you walk in: %d%%)")), percent);
                 }
                 item_marker(&bw.t, def->item, def, bw.item_position[i][0], bw.item_position[i][1], bw.item_position[i][2],
                             note[0] ? note : NULL);
@@ -2947,15 +2948,15 @@ static void browse_markers(const MapFile *f, int map) {
             if (creature != NULL) {
                 add_line(m->text, sizeof(m->text), creature);
             } else {
-                snprintf(line, sizeof(line), "Creature (#%d)", record);
+                snprintf(line, sizeof(line), port_own_text(OWN_WORD("Creature (#%d)")), record);
                 add_line(m->text, sizeof(m->text), line);
             }
-            add_line(m->text, sizeof(m->text), "(where it comes into the world as you come near)");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(where it comes into the world as you come near)")));
             if (port_automap.items && p->drop_item != 0xFFFF && p->drop_item != 0 && p->drop_chance > 0) {
                 char name[64];
 
                 item_name(p->drop_item, name, sizeof(name));
-                snprintf(line, sizeof(line), "May drop: %s (%d%%)", name, p->drop_chance);
+                snprintf(line, sizeof(line), port_own_text(OWN_WORD("May drop: %s (%d%%)")), name, p->drop_chance);
                 add_line(m->text, sizeof(m->text), line);
             }
         }
@@ -3032,8 +3033,8 @@ static int browse_build(const BrowseStop *stop) {
     browse_focus.z = stop->z;
     browse_focus.map = stop->map;
     browse_focus.in_play = 1;
-    name = port_teleport_map_name(stop->map);
-    snprintf(browse_focus.title, sizeof(browse_focus.title), "%s", name[0] ? name : "Map");
+    name = port_own_text(port_teleport_map_name(stop->map));
+    snprintf(browse_focus.title, sizeof(browse_focus.title), "%s", name[0] ? name : port_own_text(OWN_WORD("Map")));
     port_event("automap: browsing map %03d (%d markers)", stop->map, browsed.marker_count);
     return 1;
 }
@@ -3161,9 +3162,9 @@ void Automap_Poll(void) {
     player.in_play = in_play;
     player.shown = !game_status.paused;
     {
-        const char *name = port_teleport_map_name(plan.map);
+        const char *name = port_own_text(port_teleport_map_name(plan.map));
 
-        snprintf(player.title, sizeof(player.title), "%s", name[0] ? name : "Map");
+        snprintf(player.title, sizeof(player.title), "%s", name[0] ? name : port_own_text(OWN_WORD("Map")));
     }
     if (in_play) {
         int i, j, cell = cell_of(player.x, player.z, &i, &j) ? j * plan.width + i : -1;

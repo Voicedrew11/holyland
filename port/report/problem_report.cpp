@@ -25,6 +25,7 @@
 
 extern "C" {
 #include "port/debug.h"
+#include "port/own_text.h"
 #include "port/player_ui.h"
 #include "port/present_vk.h"
 #include "port/problem_report.h"
@@ -255,7 +256,7 @@ void make_report(const Taken &t) {
     fs::remove_all(t.parts, error);
     const std::optional<fs::path> zip = bundle.write(t.reports, "holyland-report-" + t.stamp);
     if (!zip) {
-        set_message("The report could not be saved in " + t.reports.string() + ".", kDoneNoticeMs);
+        set_message(port_own_format("The report could not be saved in %s.", t.reports.string().c_str()), kDoneNoticeMs);
         return;
     }
     const std::string details = "Report file: " + zip->filename().string() + "\n\n" + t.system + "\n" + t.run;
@@ -264,8 +265,8 @@ void make_report(const Taken &t) {
     open_form(url, *zip);
     std::fprintf(stderr, "[report] made in %.1f s\n",
                  std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
-    set_message("Report saved: " + zip->filename().string() +
-                    ". Drag it into the GitHub form in your browser (its folder is open too).",
+    set_message(port_own_format("Report saved: %s. Drag it into the GitHub form in your browser (its folder is open too).",
+                                zip->filename().string().c_str()),
                 kDoneNoticeMs);
 }
 
@@ -280,15 +281,15 @@ int report_thread(void *data) {
 
 extern "C" void port_report_start(void) {
     if (state.busy.exchange(true)) {
-        set_message("A report is already being made.", kDoneNoticeMs);
+        set_message(port_own_text("A report is already being made."), kDoneNoticeMs);
         return;
     }
-    set_message("Making a report: a few seconds...", kWorkingNoticeMs);
+    set_message(port_own_text("Making a report: a few seconds..."), kWorkingNoticeMs);
     auto taken = std::make_unique<Taken>(take());
     port_player_ui_close(); // (the quick save is taken in play, and the browser gets the screen)
     SDL_Thread *thread = SDL_CreateThread(report_thread, "problem report", taken.get());
     if (thread == nullptr) {
-        set_message(std::string("The report could not start: ") + SDL_GetError(), kDoneNoticeMs);
+        set_message(port_own_format("The report could not start: %s", SDL_GetError()), kDoneNoticeMs);
         state.busy.store(false);
         return;
     }

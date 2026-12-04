@@ -1,6 +1,8 @@
 // The launcher's window (window.h)
 #include "window.h"
 
+#include "port/own_text.h"
+
 #include <SDL3/SDL.h>
 
 #include <RmlUi/Core.h>
@@ -159,6 +161,7 @@ struct Window::State {
     SDL_Renderer *renderer = nullptr;
     bool rml_started = false;
     ui::SystemTies system;
+    DiscLanguage language = DISC_LANGUAGE_ENGLISH; // (the pages' words: port/own_text.h)
     ui::AssetFiles files;
     ui::Recorder recorder;
     Rml::Context *context = nullptr;
@@ -208,7 +211,7 @@ bool Window::State::changed(const char *id, const char *kind, const std::string 
     return true;
 }
 
-std::unique_ptr<Window> Window::open(const std::string &title, std::string &why) {
+std::unique_ptr<Window> Window::open(const std::string &title, DiscLanguage language, std::string &why) {
     // the desktop entry's name (packaging/shared/holyland.desktop), as the game's window has it: Wayland
     // desktops take the icon from it
     SDL_SetHint(SDL_HINT_APP_ID, "holyland");
@@ -237,6 +240,8 @@ std::unique_ptr<Window> Window::open(const std::string &title, std::string &why)
     if (!SDL_StartTextInput(state->window))
         std::fprintf(stderr, "[launcher] no text input: %s\n", SDL_GetError());
 
+    state->language = language;
+    state->system.set_language(language);
     Rml::SetSystemInterface(&state->system);
     Rml::SetFileInterface(&state->files);
     Rml::SetRenderInterface(&state->recorder);
@@ -446,7 +451,23 @@ void Window::set_rml(const char *id, const std::string &rml) {
 }
 
 void Window::set_text(const char *id, std::string_view text) {
-    set_rml(id, rml_escaped(text));
+    // each line in the window's language: a message is a sentence a line, with its details (a path, an error's own
+    // words) on lines of their own (RML shows the lines as one paragraph)
+    std::string lines;
+    while (true) {
+        size_t end = text.find('\n');
+        std::string line(text.substr(0, end));
+        lines += own_text_in(line.c_str(), state_->language);
+        if (end == std::string_view::npos)
+            break;
+        lines += '\n';
+        text.remove_prefix(end + 1);
+    }
+    set_rml(id, rml_escaped(lines));
+}
+
+DiscLanguage Window::language() const {
+    return state_->language;
 }
 
 void Window::set_classes(const char *id, const std::string &classes) {
@@ -481,10 +502,10 @@ void Window::choose_file(const char *what, const char *extensions) {
         if (chooser->open)
             return;
         chooser->open = true;
-        chooser->what = what;
+        chooser->what = own_text_in(what, state_->language);
         chooser->extensions = extensions;
         chooser->filters[0] = SDL_DialogFileFilter{chooser->what.c_str(), chooser->extensions.c_str()};
-        chooser->filters[1] = SDL_DialogFileFilter{"All files", "*"};
+        chooser->filters[1] = SDL_DialogFileFilter{own_text_in("All files", state_->language), "*"}; // (lasting)
     }
     // (unlocked: where SDL answers at once, on this thread, its callback takes the lock.) SDL holds a copy of the
     // shared answer; if it never calls back (the program ends with the chooser open) that copy lasts to the end.

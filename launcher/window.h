@@ -12,12 +12,15 @@
 #include <string>
 #include <string_view>
 
+#include "port/disc_release.h"
+
 namespace launcher {
 
 class Window {
 public:
-    // nullptr, with the reason in `why`, if SDL or RmlUi cannot start
-    static std::unique_ptr<Window> open(const std::string &title, std::string &why);
+    // nullptr, with the reason in `why`, if SDL or RmlUi cannot start. The pages' words are shown in `language`
+    // (port/own_text.h).
+    static std::unique_ptr<Window> open(const std::string &title, DiscLanguage language, std::string &why);
     ~Window();
     Window(const Window &) = delete;
     Window &operator=(const Window &) = delete;
@@ -33,8 +36,11 @@ public:
     // A part of the page shown, by its id: its inner RML, or its text (escaped), or its classes; each given to RmlUi
     // only when it changed. A part the page does not have is left alone.
     void set_rml(const char *id, const std::string &rml);
-    void set_text(const char *id, std::string_view text); // (escaped: rml_text.h)
+    // (escaped: rml_text.h; each line of it in the window's language, port/own_text.h)
+    void set_text(const char *id, std::string_view text);
     void set_classes(const char *id, const std::string &classes);
+    // the language the pages' words are shown in
+    DiscLanguage language() const;
     // a part scrolled to its end (a log's last lines)
     void scroll_to_end(const char *id);
     // A text field's value (an <input> by its id), and setting it
@@ -46,7 +52,8 @@ public:
     bool take_action(std::string_view action);
 
     // Opens the system's file chooser over the window and returns at once; the file comes from take_file.
-    // `what` names the filter ("King's Field IV disc"), `extensions` its extensions ("iso;chd;cnf").
+    // `what` names the filter ("King's Field IV disc", in English: shown in the window's language), `extensions` its
+    // extensions ("iso;chd;cnf").
     void choose_file(const char *what, const char *extensions);
     bool choosing_file() const;
     // true while the player drags a file over the window

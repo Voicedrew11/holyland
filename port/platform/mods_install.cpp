@@ -1,6 +1,7 @@
 // Mod packages and the mods folder's waiting changes (port/include/port/mods_install.h). The zip is read with
 // libchdr's miniz (cmake/libchdr.cmake builds its zip reader), straight from the file.
 #include "port/mods_install.h"
+#include "port/own_text.h" // OWN_WORD
 
 #include <cstdint>
 #include <cstdio>
@@ -423,17 +424,17 @@ extern "C" const char *port_mod_package_problem(PortModPackageResult result) {
     case PORT_MOD_PACKAGE_OK:
         return "";
     case PORT_MOD_PACKAGE_UNREADABLE:
-        return "Couldn't read this file. It may be damaged, or not a .hlmod file.";
+        return OWN_WORD("Couldn't read this file. It may be damaged, or not a .hlmod file.");
     case PORT_MOD_PACKAGE_NOT_A_MOD:
-        return "This isn't a Holyland mod: it has no mod.json, files folder or text.json.";
+        return OWN_WORD("This isn't a Holyland mod: it has no mod.json, files folder or text.json.");
     case PORT_MOD_PACKAGE_UNSAFE:
-        return "Not installed: a file in it tries to write outside the mod's folder.";
+        return OWN_WORD("Not installed: a file in it tries to write outside the mod's folder.");
     case PORT_MOD_PACKAGE_NEWER_API:
-        return "This mod needs a newer version of Holyland.";
+        return OWN_WORD("This mod needs a newer version of Holyland.");
     case PORT_MOD_PACKAGE_NO_FOLDER:
-        return "Mods are turned off for this session (--mods none).";
+        return OWN_WORD("Mods are turned off for this session (--mods none).");
     case PORT_MOD_PACKAGE_WRITE_FAILED:
-        return "Couldn't write to the mods folder. Check that the disk isn't full.";
+        return OWN_WORD("Couldn't write to the mods folder. Check that the disk isn't full.");
     }
     return "";
 }

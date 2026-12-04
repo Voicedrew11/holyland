@@ -196,6 +196,10 @@ hides it (Cheats is hidden until the player clicks the Holyland logo five times 
 sets `cheats_shown` in settings.json; five more hide it again). Nothing
 else changes: the model and the page take any row.
 
+A row's label and help are English and shown in the language played (docs/port/DISCS.md, "Holyland's own words"):
+add their translations to `port/text/*.inc` (`python3 tools/own_text.py missing fr`, then `merge`), using the disc's
+terms. A `describe` that builds text from numbers uses one format through `port_own_text`.
+
 ## The look
 
 `kf4.rcss` has the palette at its top: cold iron and ice, taken from the game's own window frame (2026-11-21; before

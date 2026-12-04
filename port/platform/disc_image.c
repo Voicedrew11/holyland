@@ -5,6 +5,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "port/disc_image.h"
+#include "port/own_text.h" /* OWN_WORD */
 
 #include <stdlib.h>
 #include <string.h>
@@ -247,12 +248,12 @@ const char *disc_image_result_text(DiscImageResult result) {
     case DISC_IMAGE_OK:
         return "the image can be read";
     case DISC_IMAGE_BROKEN:
-        return "the CHD cannot be read: it is damaged, or it is a child of another CHD (make it again with "
-               "chdman from the disc, or from an ISO image)";
+        return OWN_WORD("the CHD cannot be read: it is damaged, or it is a child of another CHD (make it again "
+                        "with chdman from the disc, or from an ISO image)");
     case DISC_IMAGE_NOT_A_DISC:
-        return "the CHD holds no disc data (a hard disk's, a laserdisc's, or a CD with no data track)";
+        return OWN_WORD("the CHD holds no disc data (a hard disk's, a laserdisc's, or a CD with no data track)");
     case DISC_IMAGE_NO_MEMORY:
-        return "out of memory";
+        return OWN_WORD("out of memory");
     }
     return "unknown";
 }

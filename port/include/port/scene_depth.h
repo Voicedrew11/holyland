@@ -7,6 +7,7 @@
 #define PORT_SCENE_DEPTH_H
 
 #include <stddef.h>
+#include "port/own_text.h" /* OWN_WORD */
 #include <string.h>
 
 #ifdef __cplusplus
@@ -29,10 +30,10 @@ typedef struct {
 
 static inline const PortSceneDepth *port_scene_depth(int mode) {
     static const PortSceneDepth modes[PORT_SCENE_DEPTH_COUNT] = {
-        {"high", "High", "exact"},                     /* PORT_SCENE_DEPTH_EXACT (in the enum's order) */
-        {"medium", "Medium", "nearer"},                /* PORT_SCENE_DEPTH_NEARER */
-        {"unsettled", "Exact, layers unsettled", NULL}, /* PORT_SCENE_DEPTH_UNSETTLED (the developers') */
-        {"low", "Low", "gpu"},                         /* PORT_SCENE_DEPTH_GPU */
+        {"high", OWN_WORD("High"), "exact"},                     /* PORT_SCENE_DEPTH_EXACT (in the enum's order) */
+        {"medium", OWN_WORD("Medium"), "nearer"},                /* PORT_SCENE_DEPTH_NEARER */
+        {"unsettled", OWN_WORD("Exact, layers unsettled"), NULL}, /* PORT_SCENE_DEPTH_UNSETTLED (the developers') */
+        {"low", OWN_WORD("Low"), "gpu"},                         /* PORT_SCENE_DEPTH_GPU */
     };
     return mode >= 0 && mode < PORT_SCENE_DEPTH_COUNT ? &modes[mode] : NULL;
 }

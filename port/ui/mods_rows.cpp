@@ -36,6 +36,7 @@ extern "C" {
 #include "port/mod_api.h"
 #include "port/mods.h"
 #include "port/mods_install.h"
+#include "port/own_text.h"
 #include "port/player_ui.h"
 #include "port/settings.h"
 }
@@ -122,8 +123,9 @@ std::string shared_hooks(const PortMod *mod) {
             names += (names.empty() ? "" : ", ") + std::string(other != nullptr ? other->name : id.c_str());
             at = end == std::string::npos ? others.size() : end + 1;
         }
-        text += "\nChanges the same part of the game as " + names + " (" + shares[i].function +
-                "). They usually work together, but if one stops working, try turning the other off.";
+        text += "\n" + port_own_format("Changes the same part of the game as %s (%s). They usually work together, but "
+                                       "if one stops working, try turning the other off.",
+                                       names.c_str(), shares[i].function);
     }
     return text;
 }
@@ -138,14 +140,15 @@ std::string name_of(const char *id) {
 std::string overlap_parts(const PortModOverlap &o) {
     std::string files, texts;
     if (o.files == 1) {
-        files = std::string("1 file (") + o.example + ")";
+        files = port_own_format("1 file (%s)", o.example);
     } else if (o.files > 1) {
-        files = std::to_string(o.files) + " files (" + o.example + " and " + std::to_string(o.files - 1) + " more)";
+        files = port_own_format("%d files (%s and %d more)", o.files, o.example, o.files - 1);
     }
     if (o.texts > 0) {
-        texts = std::to_string(o.texts) + (o.texts == 1 ? " message or name" : " messages or names");
+        texts = o.texts == 1 ? port_own_text("1 message or name") : port_own_format("%d messages or names", o.texts);
     }
-    return files.empty() ? texts : texts.empty() ? files : files + " and " + texts;
+    return files.empty() || texts.empty() ? files + texts
+                                          : port_own_format("%s and %s", files.c_str(), texts.c_str());
 }
 
 // The game files and text this mod changes that other mods change too (port_mods_overlaps), and whose are used
@@ -156,9 +159,10 @@ std::string overlapping(const PortMod *mod) {
     for (int i = 0; i < count; i++) {
         const PortModOverlap &o = overlaps[i];
         std::string other = name_of(o.other);
-        text += "\n" + other + " changes the same " + overlap_parts(o) + ". ";
-        text += o.wins ? "This mod's are used, not " + other + "'s."
-                       : other + "'s are used, not this mod's. Turn " + other + " off to use them.";
+        text += "\n" + port_own_format("%s changes the same %s.", other.c_str(), overlap_parts(o).c_str()) + " ";
+        text += o.wins ? port_own_format("This mod's are used, not %s's.", other.c_str())
+                       : port_own_format("%s's are used, not this mod's. Turn %s off to use them.", other.c_str(),
+                                         other.c_str());
     }
     return text;
 }
@@ -180,11 +184,13 @@ const char code_warning[] = "This mod runs its own code. Only use mods from peop
 
 // "Version 1.0 by Someone.", "Version 1.0.", "By Someone.", or ""
 std::string version_by(const char *version, const char *author) {
-    std::string text = version[0] ? std::string("Version ") + version : std::string();
-    if (author[0]) {
-        text += (text.empty() ? "By " : " by ") + std::string(author);
+    if (version[0] && author[0]) {
+        return port_own_format("Version %s by %s.", version, author);
     }
-    return text.empty() ? text : text + ".";
+    if (version[0]) {
+        return port_own_format("Version %s.", version);
+    }
+    return author[0] ? port_own_format("By %s.", author) : std::string();
 }
 
 // What a mod is: its description, author, version, code, keys and shared parts of the game
@@ -199,9 +205,9 @@ std::string about(const PortMod *mod) {
     }
     std::string keys;
     for (int k = 0; k < mod->key_count; k++) {
-        keys += (keys.empty() ? "Keys: " : ", ") + std::string(mod->keys[k].label);
+        keys += (keys.empty() ? "" : ", ") + std::string(mod->keys[k].label);
     }
-    add_line(text, keys.empty() ? keys : keys + ".");
+    add_line(text, keys.empty() ? keys : port_own_format("Keys: %s.", keys.c_str()));
     text += overlapping(mod);
     text += shared_hooks(mod);
     return text;
@@ -227,9 +233,9 @@ const char *standing(const PortMod *mod) {
 std::string size_text(long long bytes) {
     char text[32];
     if (bytes >= 1024LL * 1024) {
-        std::snprintf(text, sizeof(text), "%.1f MB", double(bytes) / (1024.0 * 1024.0));
+        std::snprintf(text, sizeof(text), port_own_text("%.1f MB"), double(bytes) / (1024.0 * 1024.0));
     } else {
-        std::snprintf(text, sizeof(text), "%lld KB", (bytes + 1023) / 1024);
+        std::snprintf(text, sizeof(text), port_own_text("%lld KB"), (bytes + 1023) / 1024);
     }
     return text;
 }
@@ -241,7 +247,7 @@ std::string package_about(const PortModPackage &p) {
     if (p.has_plugin) {
         add_line(text, code_warning);
     }
-    add_line(text, "Size: " + size_text(p.bytes) + ".");
+    add_line(text, port_own_format("Size: %s.", size_text(p.bytes).c_str()));
     add_line(text, p.replaces ? "Replaces the version you have when Holyland restarts."
                               : "Takes effect when Holyland restarts.");
     return text;
@@ -416,9 +422,10 @@ bool follow_link() {
         show(View::package);
         return true;
     }
-    state.link_note = view.stage;
+    state.link_note = port_own_text(view.stage.c_str()); // (mod_link.cpp's stages: OWN_WORD)
     if (view.total_bytes > 0) {
-        state.link_note += ": " + size_text((long long)view.done_bytes) + " of " + size_text((long long)view.total_bytes);
+        state.link_note += ": " + port_own_format("%s of %s", size_text((long long)view.done_bytes).c_str(),
+                                                  size_text((long long)view.total_bytes).c_str());
     } else if (view.done_bytes > 0) {
         state.link_note += ": " + size_text((long long)view.done_bytes);
     }
@@ -437,9 +444,10 @@ void install_package() {
     }
     PortMod *mod = port_mods_installed(installed.id);
     port_settings_changed(); // (a new mod is on: settings.json's mod_list)
-    state.message = std::string(installed.name) + (installed.version[0] ? std::string(" ") + installed.version : "") +
-                    (installed.replaces ? " installed. Restart Holyland to use the new version."
-                                        : " installed. Restart Holyland to use it.");
+    std::string name = std::string(installed.name) + (installed.version[0] ? std::string(" ") + installed.version : "");
+    state.message = installed.replaces ? port_own_format("%s installed. Restart Holyland to use the new version.",
+                                                         name.c_str())
+                                       : port_own_format("%s installed. Restart Holyland to use it.", name.c_str());
     int index = -1;
     for (int m = 0; mod != nullptr && m < port_mods_count(); m++) {
         index = port_mods_get(m) == mod ? m : index;
@@ -557,7 +565,7 @@ void fill_list(Filler &rows) {
              "install a .hlmod file, drag it onto this window.");
     rows.add(Part::open_folder, "Open the Mods Folder",
              (folder.empty() ? std::string(port_mod_package_problem(PORT_MOD_PACKAGE_NO_FOLDER)) : folder) +
-                 "\nTo add a mod by hand, put its folder here and restart Holyland.");
+                 "\n" + port_own_text("To add a mod by hand, put its folder here and restart Holyland."));
     if (port_mods_count() == 0) {
         rows.add(Part::heading, "No mods installed");
         return;
@@ -587,7 +595,7 @@ void fill_mod(Filler &rows, int m) {
         }
     }
     if (mod->key_count > 0) {
-        rows.add(Part::heading, "Keys", "", m);
+        rows.add(Part::heading, "Mod Keys", "", m);
         for (int k = 0; k < mod->key_count; k++) {
             if (Slot *slot = rows.add(Part::key, mod->keys[k].label,
                                       "Press Enter to change it in Key Bindings.",
@@ -627,7 +635,7 @@ void fill_link(Filler &rows) {
 void fill_link_failed(Filler &rows) {
     rows.add(Part::link_again, "Try Again", state.link_why);
     rows.add(Part::link_page, "Open the Mod's Page",
-             state.link_why + "\nIts page on verdite.org has its download, to install by hand.");
+             state.link_why + "\n" + port_own_text("Its page on verdite.org has its download, to install by hand."));
     rows.add(Part::package_cancel, "Back", state.link_why);
 }
 
@@ -704,18 +712,21 @@ void fill() {
                                      : "Mods";
         break;
     }
-    case View::package:
+    case View::package: {
         fill_package(rows);
-        state.title = std::string(state.package.replaces ? "Update " : "Install ") + state.package.name +
-                      (state.package.version[0] ? std::string(" ") + state.package.version : "") + "?";
+        std::string name = std::string(state.package.name) +
+                           (state.package.version[0] ? std::string(" ") + state.package.version : "");
+        state.title = state.package.replaces ? port_own_format("Update %s?", name.c_str())
+                                             : port_own_format("Install %s?", name.c_str());
         break;
+    }
     case View::link:
         fill_link(rows);
-        state.title = "Getting " + state.link_id + " from verdite.org";
+        state.title = port_own_format("Getting %s from verdite.org", state.link_id.c_str());
         break;
     case View::link_failed:
         fill_link_failed(rows);
-        state.title = state.link_id + " was not installed";
+        state.title = port_own_format("%s was not installed", state.link_id.c_str());
         break;
     case View::restart:
         fill_restart(rows);
@@ -844,7 +855,7 @@ void mods_tab_offer_link(const char *link) {
     std::optional<std::string> id = port::mod_link_id(link);
     std::fprintf(stderr, "[ui] a link from the mods site: %s\n", link);
     if (!id) {
-        state.message = std::string("That link does not name a Holyland mod (") + link + ").";
+        state.message = port_own_format("That link does not name a Holyland mod (%s).", link);
         state.installed_mod = -1;
         show(View::list);
         return;

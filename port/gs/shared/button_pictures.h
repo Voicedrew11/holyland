@@ -77,7 +77,9 @@ constexpr float hint_round_slack = 0.05f; // (a share of the button's width: the
 // hint_key_most_u wide. widths_u: each face button's key's width (FaceButton's order; 1 for any style but the
 // keyboard's). Gives back how many parts it wrote, 0 when the sprite is drawn as it is (no face button in it, or a
 // button 1 U wide within hint_round_slack of round).
-size_t hint_parts(const HintSprite &sprite, std::span<const float, face_button_count> widths_u,
+// disc: the disc and language played, as button_pictures_data.h's Picture.discs names them ("SLES-50920 de"): whose
+// hints' sheet the sprite shows.
+size_t hint_parts(const HintSprite &sprite, std::span<const float, face_button_count> widths_u, std::string_view disc,
                   std::span<HintPart, hint_part_count> out);
 
 // Whether a decoded texture has the shape of a picture with buttons (one level of indices, a size one of them has)

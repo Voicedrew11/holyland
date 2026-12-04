@@ -49,6 +49,7 @@
 #include <sys/stat.h>
 #endif
 
+#include "port/disc_release.h"
 #include "port/audio.h"
 #include "port/file_replace.h"
 #include "port/automap.h"
@@ -69,7 +70,7 @@
 #endif
 
 #define STATE_MAGIC "KF4STATE"
-#define STATE_VERSION 1
+#define STATE_VERSION 2 /* 2: the disc */
 #define BLOCK_SIZE 0x400000u
 #define MAX_SAVE_AT 64
 
@@ -83,7 +84,26 @@ typedef struct {
     uint64_t ee_cycle;
     uint64_t body_size;
     uint64_t body_hash;
+    char disc[16];     /* the disc's release and language played: "SLES-50920 fr" (disc_now) */
 } StateHeader;
+
+/* The disc a state is taken with: its release's serial and the language played. Another disc's data, or another
+   language's (its text and fonts are in game memory), is not this state's. */
+static void disc_now(char disc[16]) {
+    const PortDiscInfo *info = port_disc_info();
+
+    memset(disc, 0, 16);
+    snprintf(disc, 16, "%s %s", info->serial != NULL ? info->serial : "?",
+             disc_language_code((DiscLanguage)info->language));
+}
+
+/* whether a state's header names the disc played now */
+static int same_disc(const StateHeader *header) {
+    char disc[16];
+
+    disc_now(disc);
+    return memcmp(disc, header->disc, sizeof(disc)) == 0;
+}
 
 /* the program's image of globals that a state holds (port/platform/state_begin.c) */
 extern char port_state_data_begin[], port_state_data_end[];
@@ -288,6 +308,9 @@ const char *port_state_file_usable(const char *path, long long *time) {
     }
     if (header.build_id != build_id()) {
         return "it was saved by another build of the program";
+    }
+    if (!same_disc(&header)) {
+        return "it was saved with another disc or language";
     }
     *time = (long long)header.time;
     return NULL;
@@ -571,6 +594,7 @@ static StateHeader header_now(size_t body_size) {
     header.vblank = port_vblank_count();
     header.ee_cycle = port_ee_cycles();
     header.body_size = body_size;
+    disc_now(header.disc);
     return header;
 }
 
@@ -638,6 +662,9 @@ static const char *read_state(const char *path, StateHeader *header, StateBuffer
         error = "it is a save state of another version";
     } else if (header->build_id != build_id()) {
         error = "it was saved by another build of the program (a state loads only in the build that saved it)";
+    } else if (!same_disc(header)) {
+        error = "it was saved with another disc or language (a state loads only with the disc and language it was "
+                "saved with)";
     } else if ((buffer->data = malloc(header->body_size ? header->body_size : 1)) == NULL ||
                (packed = malloc(BLOCK_SIZE)) == NULL) {
         error = "out of memory";

@@ -21,13 +21,14 @@
 #include "stats_timers.h"
 
 extern "C" {
+#include "port/own_text.h"
 #include "port/platform.h"
 #include "port/stats.h"
 }
 
 namespace {
 
-const char *const ailment_names[6] = {"Poison", "Paralysis", "Darkness", "Curse", "Slow", "Magic seal"};
+const char *const ailment_names[6] = {OWN_WORD("Poison"), OWN_WORD("Paralysis"), OWN_WORD("Darkness"), OWN_WORD("Curse"), OWN_WORD("Slow"), OWN_WORD("Magic seal")};
 // each ailment in the colour of what it does: poison's green tint, the curse's purple, slow's white
 // (Player_UpdateScreenTints), the dark, the held body, the sealed magic
 const ImVec4 ailment_colours[6] = {
@@ -102,7 +103,7 @@ void stats_timers_step(const PortStatsSnapshot &s) {
                 continue;
             Row r;
             r.key = ailment_names[i];
-            r.name = ailment_names[i];
+            r.name = port_own_text(ailment_names[i]);
             // timed_flags wear by ailment_wear_thirds / 3 a frame (Demon Armor, Purity Amulet)
             r.left = s.ailment_frames[i] * 3 / thirds;
             r.fraction = share(r.key, s.ailment_frames[i], next);

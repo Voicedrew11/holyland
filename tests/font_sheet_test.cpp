@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "font_letters_data.h"
+#include "full_letters.h"
 
 using namespace pcr;
 
@@ -175,7 +176,48 @@ void full_width_slash_drawn() {
     };
     uint32_t high = core_middle(186 * font_sheet_scale), low = core_middle(194 * font_sheet_scale);
     CHECK(high > 0 && low > 0 && high > low + 4);
-    CHECK(at(out, 270 * font_sheet_scale, 190 * font_sheet_scale) == ink); // (、 kept: the block as it is)
+    // (、, cell 238, drawn as the Japanese sheet's letter there: some core, and the block's middle no longer all ink)
+    uint32_t comma_core = 0;
+    for (uint32_t y = 180 * font_sheet_scale; y < 200 * font_sheet_scale; y++) {
+        for (uint32_t x = 260 * font_sheet_scale; x < 280 * font_sheet_scale; x++) {
+            comma_core += at(out, x, y) == ink;
+        }
+    }
+    CHECK(comma_core > 0 && comma_core < 8 * 14 * font_sheet_scale * font_sheet_scale);
+}
+
+// The Japanese disc's letters (full_letters.h) unpack: a kanji and a kana have ink, a character not among them and a
+// cell of the wrong size are refused
+void japanese_letters_unpacked() {
+    std::vector<uint8_t> cell(size_t(full_letters::cell_width) * full_letters::cell_height);
+    for (char32_t c : {U'経', U'あ', U'ー'}) {
+        std::fill(cell.begin(), cell.end(), 7);
+        CHECK(full_letters::coverage(c, cell));
+        CHECK(std::count(cell.begin(), cell.end(), 255) > 20);
+        CHECK(std::all_of(cell.begin(), cell.end(), [](uint8_t v) { return v % 85 == 0; })); // (four levels)
+    }
+    std::fill(cell.begin(), cell.end(), 7);
+    CHECK(!full_letters::coverage(U'A', cell));
+    CHECK(!full_letters::coverage(U'\U0001F600', cell));
+    CHECK(std::all_of(cell.begin(), cell.end(), [](uint8_t v) { return v == 7; })); // (left untouched)
+    std::vector<uint8_t> small(100);
+    CHECK(!full_letters::coverage(U'経', small));
+}
+
+// A clear colour shows nothing whatever its RGB: a CLUT showing the low bits' picture with one clear colour not quite
+// the others (the Japanese disc's menu CLUT has 0x0000000A) still shows it
+void clear_colours_alike() {
+    DecodedTexture t = test_sheet();
+    std::vector<uint32_t> colours(size_t(sheet) * sheet, none);
+    std::array<uint32_t, 256> clut{};
+    const uint32_t by_low[4] = {ink, faint, darker, none};
+    for (uint32_t i = 0; i < 16; i++) {
+        clut[i] = by_low[i & 3];
+    }
+    clut[11] = 0x0000000Au; // (low bits 3: none, clear)
+    CHECK(sharpened_sheet(t, colours, clut).size() == size_t(fine) * fine);
+    clut[11] = 0x8000000Au; // (not clear: the low bits' picture is not what the CLUT shows)
+    CHECK(sharpened_sheet(t, colours, clut).empty());
 }
 
 void only_the_disc_sheets_known() {
@@ -197,6 +239,8 @@ int main() {
     letters_drawn_where_the_game_has_ink();
     full_width_slash_drawn();
     only_the_disc_sheets_known();
+    japanese_letters_unpacked();
+    clear_colours_alike();
     if (failures) {
         std::printf("%d failed\n", failures);
         return 1;

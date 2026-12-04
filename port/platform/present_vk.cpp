@@ -1900,6 +1900,10 @@ extern "C" int port_vk_present(const uint32_t *pixels, uint32_t width, uint32_t 
         menu = player_ui_frame();
 #endif
         port_overlay_draw(x, y, w, h);
+        // ImGui's frames are now this thread's own: the kept copy is left behind by them, and the textures it names
+        // can go (the font's grows as new letters are drawn, Japanese most of all) before the pictures' thread draws it
+        // again once the player menu closes. Kept afresh at the next vblank.
+        kept_overlay.forget();
         draw = pr.imgui ? static_cast<ImDrawData *>(port_overlay_draw_data()) : nullptr;
         shot = port_overlay_shot_due() && pr.can_read;
     }

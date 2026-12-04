@@ -338,7 +338,7 @@ static void test_disc(const char *base) {
     snprintf(mods, sizeof(mods), "%s/mods", base);
     make_disc(disc);
     make_mods(mods);
-    port_disc_open(disc);
+    port_disc_open(disc, NULL);
     port_mods_open(mods);
 
     data = game_reads("font.txc", &size);

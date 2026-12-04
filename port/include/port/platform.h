@@ -21,6 +21,8 @@ int kf4_game_main(void);
 /* What the command line asked for (port/platform/main_host.c). */
 typedef struct {
     const char *disc;        /* --disc: the disc image (.iso) or the extracted disc's folder */
+    const char *language;    /* --language or the settings' Language: "fr" (NULL or "": the system's, else English) */
+    int language_forced;     /* --language was given: the settings leave it alone */
     const char *input;       /* --input: a pad script (port/sdk/libpad.c) instead of SDL */
     const char *log;         /* --log: the per-frame state log ("-" for stderr) */
     const char *host_dir;    /* --host-dir: where host0: files go (default: the current directory) */
@@ -712,9 +714,25 @@ void port_video_counter_draw(void (*fill)(void *context, int x, int y, int width
    The user's own disc, as an ISO 9660 image or as the folder it was extracted to, read by sector
    number as the drive reads it. */
 #define DISC_SECTOR_SIZE 2048u
-void port_disc_open(const char *path);
+/* Opens the disc and chooses the data archive to play from (port/include/port/disc_release.h): the one in
+   `language` ("fr"; NULL or "" for the default), else English, else the disc's first. Stops the program when the
+   path is not King's Field IV's disc. */
+void port_disc_open(const char *path, const char *language);
+/* What port_disc_open found, for the log, the settings and the problem report */
+typedef struct {
+    const char *boot;       /* SYSTEM.CNF's BOOT2 file: "SLES_509.20" ("" when it names none) */
+    const char *serial;     /* the release's product code: "SLES-50920" ("" for one Holyland does not know) */
+    const char *region;     /* "European" ("" likewise) */
+    unsigned languages;     /* the languages its archives hold: bit (1 << DiscLanguage) each */
+    int language;           /* the DiscLanguage played */
+} PortDiscInfo;
+const PortDiscInfo *port_disc_info(void);
+/* The disc and language played, as the redrawn pictures' tables name them (port/gs/shared/button_pictures_data.h and the like, made by
+   tools/make_*_pictures.py): the serial and the language's code, "SLES-50920 de" ("SLUS-20318 en" for the USA disc) */
+const char *port_disc_played(void);
 /* Finds a file by its ISO 9660 path ("\DATA\KF4.DAT;1", any case, the version optional):
-   1 and its first sector and size, or 0. */
+   1 and its first sector and size, or 0. The game's own paths read the chosen archive's files: "\DATA\KF4.DAT"
+   is the archive ("\DATA\KF4_FRA.DAT"), its movies the language's ("\DATA\KF4OP_F.PSS"). */
 int port_disc_find(const char *path, uint32_t *lsn, uint32_t *size);
 /* Finds a member of KF4.DAT by its name ("097.map", any case): 1 and its first sector and size, or 0. */
 int port_disc_find_member(const char *name, uint32_t *lsn, uint32_t *size);

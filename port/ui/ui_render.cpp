@@ -25,7 +25,8 @@ void not_drawn(const char *what) {
     std::fprintf(stderr, "[ui] RmlUi asked for %s, which the menu does not draw\n", what);
 }
 
-// An alpha mask's header (tools/ui_masks.py): "KF4A", the width and the height, little-endian
+// A picture's header (tools/ui_masks.py): "KF4A" (an alpha mask) or "KF4C" (colours), the width and the height,
+// little-endian
 const size_t MASK_HEADER = 12;
 const uint32_t MASK_SIDE_MAX = 8192;
 
@@ -105,8 +106,9 @@ void Recorder::ReleaseGeometry(Rml::CompiledGeometryHandle handle) {
     geometries_.erase(uintptr_t(handle));
 }
 
-// The owner's images (set_images: the player menu's game art), and the menu's own alpha masks (.alpha,
-// tools/ui_masks.py): white, premultiplied, coloured by the sheet's image-color
+// The owner's images (set_images: the player menu's game art), and the menu's own pictures (tools/ui_masks.py): alpha
+// masks (.alpha: white, premultiplied, coloured by the sheet's image-color) and pictures in their own colours (.rgba:
+// premultiplied already, the Language row's flags)
 Rml::TextureHandle Recorder::LoadTexture(Rml::Vector2i &dimensions, const Rml::String &source) {
     dimensions = {0, 0};
     if (images_ != nullptr && images_->has(source)) {
@@ -118,23 +120,33 @@ Rml::TextureHandle Recorder::LoadTexture(Rml::Vector2i &dimensions, const Rml::S
         return Rml::TextureHandle(add_upload(std::move(*upload)));
     }
     const UiAsset *file = ui_asset(source);
-    if (file == nullptr || file->size < MASK_HEADER || std::memcmp(file->data, "KF4A", 4) != 0) {
-        not_drawn("an image other than the menu's alpha masks");
+    if (file == nullptr || file->size < MASK_HEADER) {
+        not_drawn("an image other than the menu's own pictures");
+        return 0;
+    }
+    bool mask = std::memcmp(file->data, "KF4A", 4) == 0;
+    if (!mask && std::memcmp(file->data, "KF4C", 4) != 0) {
+        not_drawn("an image other than the menu's own pictures");
         return 0;
     }
     uint32_t width = little_endian(file->data + 4), height = little_endian(file->data + 8);
+    size_t texels = size_t(width) * size_t(height);
     if (width == 0 || height == 0 || width > MASK_SIDE_MAX || height > MASK_SIDE_MAX ||
-        file->size - MASK_HEADER != size_t(width) * size_t(height)) {
-        Rml::Log::Message(Rml::Log::LT_ERROR, "[ui] %s is not a whole alpha mask", source.c_str());
+        file->size - MASK_HEADER != texels * (mask ? 1 : 4)) {
+        Rml::Log::Message(Rml::Log::LT_ERROR, "[ui] %s is not a whole picture", source.c_str());
         return 0;
     }
     TextureUpload upload;
     upload.width = int(width);
     upload.height = int(height);
-    upload.rgba.resize(size_t(width) * size_t(height) * 4);
-    const unsigned char *alpha = file->data + MASK_HEADER;
-    for (size_t i = 0; i < size_t(width) * size_t(height); i++) {
-        std::memset(&upload.rgba[i * 4], alpha[i], 4);
+    const unsigned char *data = file->data + MASK_HEADER;
+    if (mask) {
+        upload.rgba.resize(texels * 4);
+        for (size_t i = 0; i < texels; i++) {
+            std::memset(&upload.rgba[i * 4], data[i], 4);
+        }
+    } else {
+        upload.rgba.assign(data, data + texels * 4);
     }
     dimensions = {int(width), int(height)};
     return Rml::TextureHandle(add_upload(std::move(upload)));

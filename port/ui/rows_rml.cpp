@@ -10,6 +10,8 @@ extern "C" {
 #include "port/controls.h"
 }
 
+#include "port/own_text.h"
+
 namespace ui {
 
 void rml_escaped(std::string &out, std::string_view text) {
@@ -87,6 +89,17 @@ bool bindings_rml(std::string &out, int action, PadFamily family) {
     return any;
 }
 
+// A choice's picture (SettingRow::choice_picture), when it has one
+void choice_picture_rml(std::string &out, const SettingRow &r, int value) {
+    const char *picture = r.choice_picture != nullptr ? r.choice_picture(value) : nullptr;
+    if (picture == nullptr) {
+        return;
+    }
+    out += "<choicepicture><img src=\"";
+    rml_escaped(out, picture);
+    out += "\"/></choicepicture>";
+}
+
 // A row's value: the arrows either side on the focused row (dim at the ends), a number's bar under it
 void value_rml(std::string &out, const RowSource &rows, int tab, int row, const RowShape &shape, bool focused) {
     const SettingRow &r = rows.row(tab, row);
@@ -121,6 +134,9 @@ void value_rml(std::string &out, const RowSource &rows, int tab, int row, const 
     }
     if (arrows) {
         out += first ? "<arrow class=\"end\">&lt;</arrow>" : "<arrow data-step=\"-1\">&lt;</arrow>";
+    }
+    if (shape.kind == RowKind::choice && shape.current >= 0) {
+        choice_picture_rml(out, r, r.choices[size_t(shape.current)].value);
     }
     rml_escaped(out, text);
     if (arrows) {
@@ -184,6 +200,7 @@ std::string rows_rml(const RowSource &rows, const MenuModel &model, PadFamily fa
                 out += c == shape.current ? "chosen " : "";
                 out += rows.choice_enabled(tab, row, c) ? "" : "dimmed";
                 out += "\">";
+                choice_picture_rml(out, r, r.choices[size_t(c)].value);
                 rml_escaped(out, r.choices[size_t(c)].label);
                 out += "</choice>";
             }
@@ -202,7 +219,8 @@ std::string help_rml(const RowSource &rows, const MenuModel &model) {
     std::string out = "<h2>";
     rml_escaped(out, r.label);
     out += "</h2>";
-    std::string_view help = r.help;
+    // (translated whole before it is cut into paragraphs, which RmlUi would translate one by one)
+    std::string_view help = port_own_text(r.help);
     while (!help.empty()) {
         size_t end = help.find('\n');
         out += "<p>";

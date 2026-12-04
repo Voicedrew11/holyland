@@ -37,6 +37,7 @@
 #include "profiler_charts.hpp"
 #include "profiler_overlay.hpp"
 #include "rows_rml.hpp"
+#include "disc_choice.hpp"
 #include "settings_rows.hpp"
 #include "setup_model.hpp"
 #include "setup_view.hpp"
@@ -47,6 +48,8 @@
 
 #include "../overlay/update_badge.h"
 
+#include "port/game_restart.h"
+#include "port/own_text.h"
 #include "port/mod_api.h" // the mods' pages (modding/include/holyland_mod.h)
 #include "port/mod_link_request.hpp"
 
@@ -99,7 +102,7 @@ std::string building_now() {
         return {};
     }
     char text[64];
-    std::snprintf(text, sizeof(text), "Preparing shaders... %d%%", done * 100 / total);
+    std::snprintf(text, sizeof(text), port_own_text("Preparing shaders... %d%%"), done * 100 / total);
     return text;
 }
 
@@ -372,6 +375,10 @@ void end_setup() {
     port_settings_changed();
     menu.model.open_at(0);
     set_open(false);
+    if (ui::language_restart_due()) {
+        std::fprintf(stderr, "[ui] setup chose another of the disc's languages: starting again in it\n");
+        ui::language_restart(); // (on the chosen language's disc; the settings saved first; does not return)
+    }
 }
 
 void press(ui::MenuInput input) {
@@ -541,7 +548,10 @@ std::string heading_rml() {
 std::string version_rml() {
     std::string out;
     if (update_badge_due()) {
-        out += "<update>An update is out: Sound &amp; Menu</update>";
+        // (the section with the Update rows)
+        out += "<update>";
+        escaped(out, port_own_text("An update is out: General"));
+        out += "</update>";
     }
     escaped(out, update_badge_version_line());
     return out;
@@ -591,7 +601,7 @@ std::string prompts_rml() {
     }
     prompt(out, up_down, "Move");
     prompt(out, left_right, "Change");
-    prompt(out, confirm, "Select");
+    prompt(out, confirm, "Confirm");
     prompt(out, sections, "Sections");
     prompt(out, back, on_mods_tab() && ui::mods_tab_in_page() ? "Back" : "Close");
     return out;
@@ -627,7 +637,7 @@ std::string setup_prompts_rml() {
     if (!last) {
         prompt(out, left_right, "Change");
     }
-    prompt(out, confirm, "Select");
+    prompt(out, confirm, "Confirm");
     if (!last) {
         prompt(out, input_rml(PadButton::start, "E"), "Next");
     }
@@ -674,6 +684,7 @@ void write_page() {
         menu.body_setup = menu.in_setup;
     }
     set_part("version", menu.version_rml, version_rml());
+    ui::disc_choice_poll(); // (a disc chosen in the file chooser: checked and added)
     if (!menu.in_setup && ui::mods_tab_poll()) {
         follow_mods_tab(); // (a package chosen in the file chooser: its page)
     }
@@ -1078,6 +1089,7 @@ extern "C" void port_player_ui_init(void *sdl_window) {
         return;
     }
     menu.window = static_cast<SDL_Window *>(sdl_window);
+    menu.system.set_language(port_own_language()); // (the disc is open)
     Rml::SetSystemInterface(&menu.system);
     Rml::SetFileInterface(&menu.files);
     menu.recorder.set_images(&menu.images);

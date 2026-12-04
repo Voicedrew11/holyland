@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "pcr_textures.h"
@@ -28,8 +29,10 @@ constexpr uint32_t text_picture_scale = 4;
 bool may_be_text_picture(const DecodedTexture &texture);
 
 // A word picture's colours made text_picture_scale times as fine, rows top down: colours is the picture's own (width x
-// height, the sampler's RGBA8). Empty when the texture is not one of the game's word pictures.
-std::vector<uint32_t> sharper_text_picture(const DecodedTexture &texture, std::span<const uint32_t> colours);
+// height, the sampler's RGBA8); disc the disc and language played ("SLES-50920 de"), whose words it has (a picture
+// two discs share can have each its own words). Empty when the texture is not one of that disc's word pictures.
+std::vector<uint32_t> sharper_text_picture(const DecodedTexture &texture, std::span<const uint32_t> colours,
+                                           std::string_view disc);
 
 // sharper_text_picture without the check against the disc's pictures (the tests'): colours drawn as the table's
 // picture number `picture` (text_pictures_data.h's pictures[]), whatever they hold; empty when its size is not theirs

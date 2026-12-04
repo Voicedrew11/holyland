@@ -4,14 +4,15 @@
 #include <string.h>
 
 #include "port/cheats.h"
+#include "port/own_text.h"
 
 static int requested;
 static int spell_level = 3;
-static char message[160] = "";
+static char message[320] = "";
 
 void port_cheat_request(int cheats) {
     requested |= cheats;
-    snprintf(message, sizeof(message), "asked for: taken once you are in play");
+    snprintf(message, sizeof(message), "%s", port_own_text(OWN_WORD("asked for: taken once you are in play")));
 }
 
 const char *port_cheat_message(void) {

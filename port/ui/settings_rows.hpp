@@ -44,6 +44,12 @@ struct SettingRow {
     const char *(*note)() = nullptr; // a line under the help, that changes (the cheats' last message); nullptr: none
     int action = -1;                 // binding: its PortAction (port/include/port/controls.h); shown while it is used
     int (*range_max)() = nullptr;    // a number's top, when it is known only in play (the disc's maps); nullptr: range.max
+    // a choice's picture before its words, as a menu file (the Language row's flags: "flag_fr.rgba"); nullptr, or it
+    // gives nullptr for that value: none
+    const char *(*choice_picture)(int value) = nullptr;
+    // a choice that can be chosen now, by its value, beside its own enabled() (the Language row's: its disc is there);
+    // nullptr: by enabled() alone
+    bool (*choice_available)(int value) = nullptr;
 };
 
 struct SettingTab {
@@ -55,6 +61,10 @@ struct SettingTab {
 };
 
 std::span<const SettingTab> setting_tabs();
+
+// A language other than the one played was chosen (General's Language), for the next start: the first-start setup
+// restarts the game as it ends
+bool language_restart_due();
 
 // ---- The Mods tab (port/ui/mods_rows.cpp): the list of mods, a mod's page, or a package to install ----------------
 // Its rows made from the mod list, when the menu starts

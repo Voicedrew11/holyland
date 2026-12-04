@@ -13,6 +13,8 @@
 #include <system_error>
 #include <vector>
 
+#include "port/own_text.h"
+
 extern "C" {
 #include "port/card_import.h"
 }
@@ -108,13 +110,10 @@ std::string utf8(const fs::path &path) {
 // "31h 05m"
 std::string played(int minutes) {
     char text[32];
-    std::snprintf(text, sizeof(text), "%dh %02dm", minutes / 60, minutes % 60);
+    std::snprintf(text, sizeof(text), port_own_text("%dh %02dm"), minutes / 60, minutes % 60);
     return text;
 }
 
-std::string slot_text(const char *what, int slot) {
-    return std::string(what) + " " + std::to_string(slot + 1);
-}
 
 // ---- The list ------------------------------------------------------------------------------------------------------
 // One save listed. Not moved once made (its row points into its texts).
@@ -136,7 +135,12 @@ struct ChooserAnswer {
     bool failed = false;
 };
 
-const SDL_DialogFileFilter card_filters[] = {{"PS2 memory cards", "ps2"}, {"All files", "*"}};
+// (in the language played; the words are the tables', which last, as SDL may read them until it answers)
+const SDL_DialogFileFilter *card_filters() {
+    static const SDL_DialogFileFilter filters[] = {{port_own_text("PS2 memory cards"), "ps2"},
+                                                   {port_own_text("All files"), "*"}};
+    return filters;
+}
 
 // (SDL's thread or the game's)
 void SDLCALL chooser_done(void *userdata, const char *const *files, int) {
@@ -211,15 +215,15 @@ public:
     std::string state(int save) const override {
         const Listed &listed = *listed_[size_t(save)];
         if (listed.imported_to >= 0) {
-            return slot_text("Imported to slot", listed.imported_to);
+            return port_own_format("Imported to slot %d", listed.imported_to + 1);
         }
         if (listed.held_in >= 0) {
-            return slot_text("Already in slot", listed.held_in);
+            return port_own_format("Already in slot %d", listed.held_in + 1);
         }
         if (listed.slot < 0) {
             return "No free slot";
         }
-        return slot_text("Import to slot", listed.slot);
+        return port_own_format("Import to slot %d", listed.slot + 1);
     }
 
     bool importable(int save) const override {
@@ -258,7 +262,7 @@ public:
         std::string location = start.empty() ? std::string() : utf8(start);
         // (unlocked: where SDL answers at once, on this thread, the callback takes the lock.) The answer is a member:
         // the menu that owns this lives until the program ends.
-        SDL_ShowOpenFileDialog(&chooser_done, &answer_, window_(), card_filters, int(std::size(card_filters)),
+        SDL_ShowOpenFileDialog(&chooser_done, &answer_, window_(), card_filters(), 2,
                                location.empty() ? nullptr : location.c_str(), false);
     }
 
@@ -294,12 +298,12 @@ private:
             listed->card = card;
             listed->save = std::make_unique<PortCardSave>(saves->saves[i]);
             const PortCardSave &save = *listed->save;
-            listed->label = "Save " + std::to_string(save.number + 1) + ", Level " +
-                            std::to_string(port_card_save_level(&save));
-            listed->help = "Imports save " + std::to_string(save.number + 1) + " from " + name +
-                           (emulator != nullptr ? std::string(" (") + emulator + ")" : std::string()) + ": level " +
-                           std::to_string(port_card_save_level(&save)) + ", " + played(port_card_save_minutes(&save)) +
-                           " played. Goes into an empty slot; never replaces a Holyland save.";
+            listed->label = port_own_format("Save %d, Level %d", save.number + 1, port_card_save_level(&save));
+            std::string from = name + (emulator != nullptr ? std::string(" (") + emulator + ")" : std::string());
+            listed->help = port_own_format("Imports save %d from %s: level %d, %s played. Goes into an empty slot; never "
+                                           "replaces a Holyland save.",
+                                           save.number + 1, from.c_str(), port_card_save_level(&save),
+                                           played(port_card_save_minutes(&save)).c_str());
             listed->row.label = listed->label.c_str();
             listed->row.help = listed->help.c_str();
             listed_.push_back(std::move(listed));
@@ -340,8 +344,9 @@ private:
             break;
         }
         chosen_.push_back(card);
-        chosen_text_ = found == 0 ? "No King's Field IV saves" : found == 1 ? "1 save found"
-                                                                            : std::to_string(found) + " saves found";
+        chosen_text_ = found == 0   ? std::string("No King's Field IV saves")
+                       : found == 1 ? std::string("1 save found")
+                                    : port_own_format("%d saves found", found);
         refresh();
     }
 

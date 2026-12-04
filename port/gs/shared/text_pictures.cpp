@@ -229,13 +229,33 @@ bool paint_glow(const Canvas &c, const Box &b) {
     return true;
 }
 
-const data::Glyph *glyph_of(char ch) {
+const data::Glyph *glyph_of(char32_t ch) {
     for (const data::Glyph &g : data::glyphs) {
         if (g.character == ch) {
             return &g;
         }
     }
     return nullptr;
+}
+
+// A word's characters, from its UTF-8 (a byte that starts no character is skipped)
+std::vector<char32_t> characters_of(std::string_view text) {
+    std::vector<char32_t> out;
+    for (size_t i = 0; i < text.size();) {
+        const uint8_t lead = uint8_t(text[i]);
+        const size_t length = lead < 0x80 ? 1 : (lead >> 5) == 0x6 ? 2 : (lead >> 4) == 0xE ? 3 : (lead >> 3) == 0x1E ? 4 : 0;
+        if (length == 0 || i + length > text.size()) {
+            i++;
+            continue;
+        }
+        char32_t c = length == 1 ? lead : char32_t(lead & (0x7F >> length));
+        for (size_t k = 1; k < length; k++) {
+            c = (c << 6) | (uint8_t(text[i + k]) & 0x3F);
+        }
+        out.push_back(c);
+        i += length;
+    }
+    return out;
 }
 
 // A word drawn at the letters' own size (data::cap_height capitals): coverage 0-255, its rows top down, x 0 its ink's
@@ -246,8 +266,9 @@ struct WordImage {
 };
 
 WordImage word_image(std::string_view text) {
+    const std::vector<char32_t> chars = characters_of(text);
     int32_t pen = 0, left = INT32_MAX, right = INT32_MIN, ascent = 0, descent = 0;
-    for (char ch : text) {
+    for (char32_t ch : chars) {
         const data::Glyph *g = glyph_of(ch);
         if (!g) {
             continue;
@@ -269,7 +290,7 @@ WordImage word_image(std::string_view text) {
     w.ascent = uint32_t(ascent);
     w.coverage.assign(size_t(w.width) * w.height, 0);
     pen = 0;
-    for (char ch : text) {
+    for (char32_t ch : chars) {
         const data::Glyph *g = glyph_of(ch);
         if (!g) {
             continue;
@@ -404,13 +425,16 @@ bool may_be_text_picture(const DecodedTexture &texture) {
     });
 }
 
-std::vector<uint32_t> sharper_text_picture(const DecodedTexture &texture, std::span<const uint32_t> colours) {
+std::vector<uint32_t> sharper_text_picture(const DecodedTexture &texture, std::span<const uint32_t> colours,
+                                           std::string_view disc) {
     if (!may_be_text_picture(texture) || colours.size() != size_t(texture.width_px) * texture.height_px) {
         return {};
     }
     uint64_t h = indices_hash(texture);
+    const std::string spaced = " " + std::string(disc) + " ";
     for (const data::Picture &p : data::pictures) {
-        if (p.width == texture.width_px && p.height == texture.height_px && p.hash == h) {
+        if (p.width == texture.width_px && p.height == texture.height_px && p.hash == h &&
+            std::string_view(p.discs).find(spaced) != std::string_view::npos) {
             return redrawn(p, colours);
         }
     }

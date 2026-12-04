@@ -7,8 +7,11 @@ uses the fixed-width cut for the game's letter cells), so the menus read as the 
 
 Needs fontTools (pip install fonttools). ipamp.ttf is IPA P Mincho 003.03 (Fedora: the ipa-pmincho-fonts package;
 elsewhere https://moji.or.jp/ipafont/). What it changes, and why:
-- only the Latin letters and punctuation are kept (Basic Latin, Latin-1, General Punctuation, a few symbols the menu
-  writes): the whole font is 8 MB of Japanese the menus never show, and every byte is carried inside the game;
+- only the letters of the discs' languages are kept: Latin (Basic Latin, Latin-1 and Latin Extended-A, for English,
+  French, German, Italian and Spanish: the European disc's), General Punctuation, a few symbols the menu writes, and
+  every character of JIS X 0208 (kana, full-width forms and the 6,355 kanji: the Japanese disc's font draws from that
+  set), so a language's name and the disc's text can be written in the menu (docs/port/DISCS.md); the rest of the font,
+  rarer kanji and other scripts, is left out, since every byte is carried inside the game;
 - any embedded bitmaps (EBDT, EBLC, EBSC; IPA Mincho has them, IPA P Mincho 003.03 does not) are dropped: FreeType
   draws them in place of the outlines at small sizes, as one-bit pictures with no smoothing; without them every size is
   drawn from the outlines, anti-aliased;
@@ -32,6 +35,7 @@ FAMILY = "Holyland Mincho"
 KEPT = [
     (0x20, 0x7E),  # Basic Latin
     (0xA0, 0xFF),  # Latin-1
+    (0x100, 0x17F),  # Latin Extended-A (French's œ and Œ)
     (0x2010, 0x2027),  # dashes, quotes, the ellipsis
     (0x2030, 0x203A),  # per mille, primes, angle quotes
     (0x2190, 0x2193),  # arrows
@@ -40,9 +44,22 @@ KEPT = [
 ]
 
 
+def jis_x_0208() -> list[int]:
+    """Every character of JIS X 0208, by its EUC-JP codes: rows 1 to 84, cells 1 to 94"""
+    found = []
+    for row in range(1, 85):
+        for cell in range(1, 95):
+            try:
+                text = bytes([0xA0 + row, 0xA0 + cell]).decode("euc_jp")
+            except UnicodeDecodeError:
+                continue  # (an empty cell)
+            found.extend(ord(c) for c in text)
+    return found
+
+
 def renamed(font: TTFont) -> None:
     names = font["name"]
-    note = (f"{FAMILY}: IPA P Mincho 003.03 cut down to its Latin letters, without its embedded bitmaps "
+    note = (f"{FAMILY}: IPA P Mincho 003.03 cut down to its Latin letters and JIS X 0208, without its embedded bitmaps "
             "(tools/make_menu_font.py). Licensed under the IPA Font License Agreement v1.0.")
     for record in list(names.names):
         if record.nameID in (1, 4, 16, 21):
@@ -72,11 +89,15 @@ def main() -> int:
     options.notdef_outline = True
     font = TTFont(args.ttf)
     subsetter = subset.Subsetter(options)
-    subsetter.populate(unicodes=[u for lo, hi in KEPT for u in range(lo, hi + 1)])
+    wanted = [u for lo, hi in KEPT for u in range(lo, hi + 1)] + jis_x_0208()
+    subsetter.populate(unicodes=wanted)
     subsetter.subset(font)
     renamed(font)
     font.save(OUT)
-    print(f"{OUT}: {os.path.getsize(OUT)} bytes")
+    have = set(TTFont(OUT).getBestCmap())
+    missing = sorted(set(wanted) - have)
+    print(f"{OUT}: {os.path.getsize(OUT)} bytes, {len(have)} characters; not in IPA P Mincho: "
+          + (" ".join(f"U+{u:04X}" for u in missing[:40]) or "none") + (" ..." if len(missing) > 40 else ""))
     return 0
 
 
