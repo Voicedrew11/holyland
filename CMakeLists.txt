@@ -1494,6 +1494,21 @@ if(KF4_TESTS)
     add_test(NAME flash_ring COMMAND flash_ring_test)
 endif()
 
+# The pictures' thread's copy of ImGui's draw lists (port/platform/kept_overlay.hpp): never one naming textures ImGui
+# has destroyed since
+if(TARGET imgui)
+    add_executable(kept_overlay_test tests/kept_overlay_test.cpp)
+    target_include_directories(kept_overlay_test PRIVATE port/platform)
+    target_link_libraries(kept_overlay_test PRIVATE imgui)
+    set_target_properties(kept_overlay_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    if(NOT MSVC)
+        target_compile_options(kept_overlay_test PRIVATE -Wall -Wextra -Wshadow)
+    endif()
+    if(KF4_TESTS)
+        add_test(NAME kept_overlay COMMAND kept_overlay_test)
+    endif()
+endif()
+
 # The GIF front end (port/gs/shared/pcr_gif.cpp; the PC and scene renderers'): GIF packets into events, no VRAM, no drawing
 add_library(kf4_pc_gif STATIC port/gs/shared/pcr_gif.cpp port/gs/shared/known_uploads.cpp)
 target_include_directories(kf4_pc_gif PUBLIC port/gs/pc port/gs/shared PRIVATE port/include)
