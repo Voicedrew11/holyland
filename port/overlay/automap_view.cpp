@@ -284,7 +284,7 @@ void rebuild_cache(const PortAutomapPlan *p, int py, long long seed_cell) {
                     c = palette.wall;
                 else
                     cache.open[cell] = 1;
-            } else if (p->solid_top[cell] != PORT_AUTOMAP_NO_Y) {
+            } else if (p->solid_top[cell * PORT_AUTOMAP_SOLIDS] != PORT_AUTOMAP_NO_Y) {
                 // rock with no floor: a wall beside a floor that is shown (of the slice, when one is)
                 bool near = false, near_slice = false;
                 for (int dj = -1; dj <= 1; dj++)
@@ -296,7 +296,11 @@ void rebuild_cache(const PortAutomapPlan *p, int py, long long seed_cell) {
                         if (shown[o] < 0)
                             continue;
                         const PortAutomapLayer &l = p->layers[o * PORT_AUTOMAP_LAYERS + shown[o]];
-                        if (l.kind != PORT_AUTOMAP_DEATH && p->solid_top[cell] < l.y - 40 && p->solid_bottom[cell] > l.y - 1500) {
+                        bool rock = false;
+                        for (int k = 0; k < PORT_AUTOMAP_SOLIDS && p->solid_top[cell * PORT_AUTOMAP_SOLIDS + k] != PORT_AUTOMAP_NO_Y; k++)
+                            rock = rock || (p->solid_top[cell * PORT_AUTOMAP_SOLIDS + k] < l.y - 40 &&
+                                            p->solid_bottom[cell * PORT_AUTOMAP_SOLIDS + k] > l.y - 1500);
+                        if (l.kind != PORT_AUTOMAP_DEATH && rock) {
                             near = true;
                             if (cache.level[o] && !near_slice) {
                                 near_slice = true;

@@ -105,6 +105,7 @@ int Automap_PersonPage(int record);
 #define REACH 3400.0f        /* how far the rays reveal */
 #define RAYS 720
 #define AIR_CELLS 24         /* a ray goes this far over a drop or over nothing before it stops */
+#define SOLIDS PORT_AUTOMAP_SOLIDS
 #define FAR_CELLS 14         /* a DEATH layer this far from any floor is not drawn */
 #define MAX_MAPS 128
 #define MAX_MARKERS 1024
@@ -677,6 +678,66 @@ static void floor_triangle(const float a[3], const float b[3], const float c[3],
     raster(a, b, c, add_layer, &kind);
 }
 
+/* A cell with no floor keeps the heights its walls fill as up to SOLIDS spans (top, bottom), not as one from the
+   highest to the lowest: a ceiling far above and a ledge's edge below the floor's height are no wall at the
+   height between them, which a ray over the drop must cross. A span joins one it touches (or comes within
+   WALL_LOW of); when they are all taken, the nearest two are made one */
+static void add_solid(int16_t *top, int16_t *bottom, int lo, int hi) {
+    int k, best = -1, gap, best_gap = 0x7FFFFFFF, a, b;
+
+    for (;;) {
+        for (k = 0; k < SOLIDS && top[k] != NO_Y; k++) {
+            if (lo <= bottom[k] + WALL_LOW && hi >= top[k] - WALL_LOW) {
+                break;
+            }
+        }
+        if (k == SOLIDS || top[k] == NO_Y) {
+            break;
+        }
+        /* joined: take it out and add the whole again (it may now touch another) */
+        lo = lo < top[k] ? lo : top[k];
+        hi = hi > bottom[k] ? hi : bottom[k];
+        for (; k + 1 < SOLIDS && top[k + 1] != NO_Y; k++) {
+            top[k] = top[k + 1];
+            bottom[k] = bottom[k + 1];
+        }
+        top[k] = bottom[k] = NO_Y;
+    }
+    for (k = 0; k < SOLIDS && top[k] != NO_Y; k++) {
+    }
+    if (k < SOLIDS) {
+        top[k] = (int16_t)lo;
+        bottom[k] = (int16_t)hi;
+        return;
+    }
+    /* all taken: the new one goes into the span nearest it */
+    for (k = 0; k < SOLIDS; k++) {
+        a = lo > bottom[k] ? lo - bottom[k] : 0;
+        b = top[k] > hi ? top[k] - hi : 0;
+        gap = a > b ? a : b;
+        if (gap < best_gap) {
+            best_gap = gap;
+            best = k;
+        }
+    }
+    top[best] = (int16_t)(lo < top[best] ? lo : top[best]);
+    bottom[best] = (int16_t)(hi > bottom[best] ? hi : bottom[best]);
+}
+
+/* whether a cell's walls (add_solid) stand at height y: a span rises above it by WALL_LOW and reaches down to
+   within WALL_HIGH of it */
+static int solid_at(size_t cell, int y) {
+    const int16_t *top = solid_top + cell * SOLIDS, *bottom = solid_bottom + cell * SOLIDS;
+    int k;
+
+    for (k = 0; k < SOLIDS && top[k] != NO_Y; k++) {
+        if (top[k] < y - WALL_LOW && bottom[k] > y - WALL_HIGH) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* a wall from y lo (its top) to hi (its bottom) in cell (i, j) */
 static void stamp_wall(int i, int j, int lo, int hi) {
     PortAutomapLayer *l;
@@ -699,14 +760,8 @@ static void stamp_wall(int i, int j, int lo, int hi) {
     if (any) {
         return;
     }
-    cell = (size_t)j * plan.width + i;
-    if (solid_top[cell] == NO_Y) {
-        solid_top[cell] = (int16_t)lo;
-        solid_bottom[cell] = (int16_t)hi;
-    } else {
-        solid_top[cell] = (int16_t)(lo < solid_top[cell] ? lo : solid_top[cell]);
-        solid_bottom[cell] = (int16_t)(hi > solid_bottom[cell] ? hi : solid_bottom[cell]);
-    }
+    cell = ((size_t)j * plan.width + i) * SOLIDS;
+    add_solid(solid_top + cell, solid_bottom + cell, lo, hi);
 }
 
 static void wall_cell(int i, int j, float y, void *context) {
@@ -833,8 +888,8 @@ static void build_plan(const PlanSource *source, int map, float x, float z) {
     free(solid_bottom);
     free(seen);
     layers = malloc(cells * LAYERS * sizeof(*layers));
-    solid_top = malloc(cells * sizeof(*solid_top));
-    solid_bottom = malloc(cells * sizeof(*solid_bottom));
+    solid_top = malloc(cells * SOLIDS * sizeof(*solid_top));
+    solid_bottom = malloc(cells * SOLIDS * sizeof(*solid_bottom));
     seen = calloc(cells, 1);
     if (layers == NULL || solid_top == NULL || solid_bottom == NULL || seen == NULL) {
         plan.map = -1;
@@ -845,7 +900,7 @@ static void build_plan(const PlanSource *source, int map, float x, float z) {
         layers[i].kind = PORT_AUTOMAP_NONE;
         layers[i].flags = 0;
     }
-    for (i = 0; i < (int)cells; i++) {
+    for (i = 0; i < (int)(cells * SOLIDS); i++) {
         solid_top[i] = solid_bottom[i] = NO_Y;
     }
     kind = PORT_AUTOMAP_FLOOR;
@@ -1363,7 +1418,7 @@ static int reveal(void) {
                 continue;
             }
             /* a wall with no floor under it, at the height the ray goes */
-            if (solid_top[cell] != NO_Y && solid_top[cell] < y - WALL_LOW && solid_bottom[cell] > y - WALL_HIGH) {
+            if (solid_at(cell, y)) {
                 break;
             }
             /* off a ledge: the floor below is seen; the ray goes on at its height, over it */
