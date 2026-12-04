@@ -943,7 +943,7 @@ void draw_icon(ImDrawList *dl, const View &v, const PortAutomapMarker &m, float 
 // whether a marker is of the level shown: its floor drawn in full there, and near the level's own height (a slice
 // can climb stairs to a floor a storey up, SLICE_BAND, whose marks are that floor's). Those of other levels (a
 // passage above or under, PgUp / PgDn on the full map) are drawn faint, under the level's own, with no label,
-// and cannot be pointed at or clicked, on the minimap and the full map alike
+// on the minimap and the full map alike; they can be pointed at and clicked, after the level's own (pick_marker)
 const int MARK_LEVEL = 450;
 
 bool exit_on_level(const PortAutomapPlan *p, const PortAutomapMarker &m) {
@@ -1047,18 +1047,18 @@ void draw_player(ImDrawList *dl, const View &v, const PortAutomapPlayer &player,
     dl->AddQuad(tip, left, back, right, col(0, 0, 0), 1.5f);
 }
 
-// the marker under the mouse: the nearest within reach (pixels), or a way whose stretch it is over; -1 none.
-// A way wins over a door (a way often lies in a doorway, the door drawn over its stretch); anything else
-// within reach wins over the way
-int pick_marker(const PortAutomapPlan *p, const View &v, ImVec2 mouse, float reach) {
+// the marker under the mouse of the level shown (on_level) or of the others: the nearest within reach (pixels),
+// or a way whose stretch it is over; -1 none. A way wins over a door (a way often lies in a doorway, the door
+// drawn over its stretch); anything else within reach wins over the way
+int pick_marker_of(const PortAutomapPlan *p, const View &v, ImVec2 mouse, float reach, bool on_level) {
     const PortAutomapMarker *list = shown_list;
     int count = shown_count;
     float best = reach * reach;
     int bi = -1, way = -1;
     for (int i = 0; i < count; i++) {
         const PortAutomapMarker &m = list[i];
-        if (!on_level_shown(p, m) || (m.flags & PORT_AUTOMAP_MARK_WALL))
-            continue; // (another level's: PgUp / PgDn shows it; a hidden door not found is only wall)
+        if (on_level_shown(p, m) != on_level || (m.flags & PORT_AUTOMAP_MARK_WALL))
+            continue; // (a hidden door not found is only wall)
         ImVec2 p = v.at(m.x, m.z);
         float d;
         if (m.kind == PORT_AUTOMAP_MARK_EXIT) {
@@ -1084,12 +1084,25 @@ int pick_marker(const PortAutomapPlan *p, const View &v, ImVec2 mouse, float rea
     return bi;
 }
 
-// the marker under the mouse, labelled beside it
+// the marker under the mouse: the level's own first (where one of another level lies under it too, the one drawn
+// in full is meant), else another level's faint one
+int pick_marker(const PortAutomapPlan *p, const View &v, ImVec2 mouse, float reach) {
+    int bi = pick_marker_of(p, v, mouse, reach, true);
+    return bi >= 0 ? bi : pick_marker_of(p, v, mouse, reach, false);
+}
+
+// the marker under the mouse, labelled beside it (another level's: said so, above or below the player's)
 void draw_hover(ImDrawList *dl, const PortAutomapPlan *p, const View &v, ImVec2 mouse, ImVec2 g0, ImVec2 g1, float ts, float reach) {
     int bi = pick_marker(p, v, mouse, reach);
     if (bi < 0)
         return;
     const char *label = shown_list[bi].text;
+    char text[300];
+    if (!on_level_shown(p, shown_list[bi])) {
+        // (y grows downward)
+        std::snprintf(text, sizeof(text), "%s\n(another level, %s)", label, (int)shown_list[bi].y > cache.py ? "below" : "above");
+        label = text;
+    }
     ImFont *font = ImGui::GetFont();
     ImVec2 ext = font->CalcTextSizeA(ts, FLT_MAX, ts * 26.0f, label);
     float pad = ts * 0.4f;
