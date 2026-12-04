@@ -50,7 +50,7 @@ struct Palette {
     ImU32 wall = col(215, 200, 160), water = col(50, 88, 140, 0.92f), fire = col(215, 75, 20, 0.95f);
     ImU32 poison = col(80, 150, 55, 0.92f), hurt = col(165, 60, 150, 0.92f);
     ImU32 death = col(46, 46, 50, 0.92f), hatch = col(78, 78, 84, 0.9f);
-    ImU32 door = col(190, 120, 50), locked = col(210, 60, 50), chest = col(230, 170, 60);
+    ImU32 door = col(190, 120, 50), locked = col(210, 60, 50), chest = col(230, 170, 60), found_door = col(90, 200, 140);
     ImU32 person = col(255, 60, 170), outline = col(0, 0, 0, 0.8f), save = col(80, 220, 230);
     ImU32 exit = col(250, 250, 255), secret = col(170, 90, 220), item = col(250, 220, 90);
     ImU32 enemy = col(235, 50, 50), barrel = col(150, 95, 50), barrel_rim = col(225, 190, 140);
@@ -109,9 +109,12 @@ struct Cache {
     std::vector<ImU32> colours; // 0: nothing drawn
     std::vector<uint8_t> chasm; // cells hatched as the void
     std::vector<uint8_t> open;  // cells drawn as floor (for the edges)
+    std::vector<uint8_t> fog;   // cells not drawn that hold a floor not seen yet: the fog's frontier, no edge
     std::vector<uint8_t> level; // 1: what the cell shows is of the slice
     std::vector<int16_t> shown_y; // the height of what the cell shows (NO_Y: nothing)
     int x0, z0, x1, z1;         // what is drawn, in cells (x1 < x0: nothing)
+    int py = 0;                 // the height of the level shown
+    unsigned walls = 0;         // hidden_walls_key of the markers it was made with
 } cache;
 
 // ---- The cells ------------------------------------------------------------------------------------------
@@ -209,16 +212,96 @@ std::vector<uint8_t> slice_of(const PortAutomapPlan *p, long long seed_cell, int
     return in;
 }
 
+// A hidden door not found yet (a PORT_AUTOMAP_MARK_WALL marker, along its leaf): its doorway, the recess before
+// and behind it and the frame round it, is drawn as the plain wall beside it is, cell for cell, so that nothing
+// shows where it is. A cell is the doorway's when the floor plan has no room at its distance from the leaf a
+// little beyond both ends of the leaf (the wall goes on there, room_at); it takes the look of the cell at the
+// same distance from the leaf beyond the nearer end
+const float HIDDEN_FRAME = 1.0f, HIDDEN_BEYOND = 2.5f, HIDDEN_DEPTH = 4.0f; // in cells
+
+bool plan_floor_at(const PortAutomapPlan *p, float x, float z, int y) {
+    int i = (int)std::floor((x - p->x0) / PORT_AUTOMAP_CELL), j = (int)std::floor((z - p->z0) / PORT_AUTOMAP_CELL);
+    if (i < 0 || j < 0 || i >= p->width || j >= p->height)
+        return false;
+    const PortAutomapLayer *l = &p->layers[((size_t)j * p->width + i) * PORT_AUTOMAP_LAYERS];
+    for (int n = 0; n < PORT_AUTOMAP_LAYERS && l[n].y != PORT_AUTOMAP_NO_Y; n++)
+        if (std::abs(l[n].y - y) <= 200 && !(l[n].flags & PORT_AUTOMAP_WALL) && l[n].kind != PORT_AUTOMAP_DEATH)
+            return true;
+    return false;
+}
+
+// a room's floor at (x, z): plan floor there that runs on for HIDDEN_ROOM cells along (nx, nz) (both ways when
+// both), not a strip inside a wall (a hollow wall's floor between its two faces)
+const int HIDDEN_ROOM = 3;
+
+bool room_at(const PortAutomapPlan *p, float x, float z, float nx, float nz, int y, bool both) {
+    const float C = PORT_AUTOMAP_CELL;
+    int run = 0;
+    for (int way = 0; way < (both ? 2 : 1); way++) {
+        float sx = way ? -nx : nx, sz = way ? -nz : nz;
+        for (int k = way; k < HIDDEN_ROOM && plan_floor_at(p, x + sx * k * C, z + sz * k * C, y); k++)
+            run++;
+    }
+    return run >= HIDDEN_ROOM;
+}
+
+unsigned hidden_walls_key() {
+    unsigned key = 2166136261u;
+    for (int k = 0; k < shown_count; k++)
+        if (shown_list[k].flags & PORT_AUTOMAP_MARK_WALL)
+            key = (key ^ (unsigned)(int)(shown_list[k].x * 7.0f + shown_list[k].z * 13.0f + shown_list[k].y)) * 16777619u;
+    return key;
+}
+
+void hide_doorways(const PortAutomapPlan *p) {
+    const float C = PORT_AUTOMAP_CELL;
+    for (int k = 0; k < shown_count; k++) {
+        const PortAutomapMarker &m = shown_list[k];
+        if (!(m.flags & PORT_AUTOMAP_MARK_WALL) || m.length <= 0.0f)
+            continue;
+        float dx = std::cos(m.angle), dz = std::sin(m.angle), nx = -dz, nz = dx, length = m.length;
+        float reach = length + (HIDDEN_FRAME + HIDDEN_DEPTH) * C;
+        int i0 = (int)std::floor((m.x - reach - p->x0) / C), i1 = (int)std::floor((m.x + reach - p->x0) / C);
+        int j0 = (int)std::floor((m.z - reach - p->z0) / C), j1 = (int)std::floor((m.z + reach - p->z0) / C);
+        for (int j = std::max(j0, 0); j <= j1 && j < p->height; j++)
+            for (int i = std::max(i0, 0); i <= i1 && i < p->width; i++) {
+                float cx = p->x0 + (i + 0.5f) * C - m.x, cz = p->z0 + (j + 0.5f) * C - m.z;
+                float t = cx * dx + cz * dz, s = cx * nx + cz * nz;
+                if (t < -HIDDEN_FRAME * C || t > length + HIDDEN_FRAME * C || std::fabs(s) > HIDDEN_DEPTH * C)
+                    continue;
+                float ta = -HIDDEN_BEYOND * C, tb = length + HIDDEN_BEYOND * C;
+                float ox = s >= 0.0f ? nx : -nx, oz = s >= 0.0f ? nz : -nz;
+                bool both = std::fabs(s) < C * 0.5f;
+                if (room_at(p, m.x + dx * ta + nx * s, m.z + dz * ta + nz * s, ox, oz, (int)m.y, both) ||
+                    room_at(p, m.x + dx * tb + nx * s, m.z + dz * tb + nz * s, ox, oz, (int)m.y, both))
+                    continue; // a room's floor along the wall there: not the doorway
+                float ts = t < length * 0.5f ? ta : tb;
+                int si = (int)std::floor((m.x + dx * ts + nx * s - p->x0) / C), sj = (int)std::floor((m.z + dz * ts + nz * s - p->z0) / C);
+                if (si < 0 || sj < 0 || si >= p->width || sj >= p->height)
+                    continue;
+                size_t to = (size_t)j * p->width + i, from = (size_t)sj * p->width + si;
+                cache.colours[to] = cache.colours[from];
+                cache.chasm[to] = cache.chasm[from];
+                cache.open[to] = cache.open[from];
+                cache.fog[to] = cache.fog[from];
+                cache.level[to] = cache.level[from];
+                cache.shown_y[to] = cache.shown_y[from];
+            }
+    }
+}
+
 void rebuild_cache(const PortAutomapPlan *p, int py, long long seed_cell) {
     size_t cells = (size_t)p->width * p->height;
     cache.colours.assign(cells, 0);
     cache.chasm.assign(cells, 0);
     cache.open.assign(cells, 0);
+    cache.fog.assign(cells, 0);
     cache.level.assign(cells, 0);
     cache.shown_y.assign(cells, PORT_AUTOMAP_NO_Y);
     cache.x0 = p->width;
     cache.z0 = p->height;
     cache.x1 = cache.z1 = -1;
+    cache.py = py;
     std::vector<uint8_t> slice = slice_of(p, seed_cell, py);
     std::vector<int8_t> shown(cells, -1);
     for (int j = 0; j < p->height; j++) {
@@ -280,7 +363,7 @@ void rebuild_cache(const PortAutomapPlan *p, int py, long long seed_cell) {
                     c = palette.wall;
                 else
                     cache.open[cell] = 1;
-            } else if (p->solid_top[cell] != PORT_AUTOMAP_NO_Y) {
+            } else if (p->solid_top[cell * PORT_AUTOMAP_SOLIDS] != PORT_AUTOMAP_NO_Y) {
                 // rock with no floor: a wall beside a floor that is shown (of the slice, when one is)
                 bool near = false, near_slice = false;
                 for (int dj = -1; dj <= 1; dj++)
@@ -292,7 +375,11 @@ void rebuild_cache(const PortAutomapPlan *p, int py, long long seed_cell) {
                         if (shown[o] < 0)
                             continue;
                         const PortAutomapLayer &l = p->layers[o * PORT_AUTOMAP_LAYERS + shown[o]];
-                        if (l.kind != PORT_AUTOMAP_DEATH && p->solid_top[cell] < l.y - 40 && p->solid_bottom[cell] > l.y - 1500) {
+                        bool rock = false;
+                        for (int k = 0; k < PORT_AUTOMAP_SOLIDS && p->solid_top[cell * PORT_AUTOMAP_SOLIDS + k] != PORT_AUTOMAP_NO_Y; k++)
+                            rock = rock || (p->solid_top[cell * PORT_AUTOMAP_SOLIDS + k] < l.y - 40 &&
+                                            p->solid_bottom[cell * PORT_AUTOMAP_SOLIDS + k] > l.y - 1500);
+                        if (l.kind != PORT_AUTOMAP_DEATH && rock) {
                             near = true;
                             if (cache.level[o] && !near_slice) {
                                 near_slice = true;
@@ -307,6 +394,16 @@ void rebuild_cache(const PortAutomapPlan *p, int py, long long seed_cell) {
                     cache.level[cell] = near_slice ? 1 : 0;
                 }
             }
+            if (c == 0)
+                for (int n = 0; n < PORT_AUTOMAP_LAYERS; n++) {
+                    const PortAutomapLayer &l = p->layers[cell * PORT_AUTOMAP_LAYERS + n];
+                    if (l.y == PORT_AUTOMAP_NO_Y)
+                        break;
+                    if (!(l.flags & PORT_AUTOMAP_FAR) && !layer_visible(p, cell, n)) {
+                        cache.fog[cell] = 1;
+                        break;
+                    }
+                }
             if (c != 0 && !cache.level[cell])
                 c = other_level(c, ly == PORT_AUTOMAP_NO_Y ? 1000 : std::abs(ly - py), hazard);
             cache.colours[cell] = c;
@@ -319,6 +416,7 @@ void rebuild_cache(const PortAutomapPlan *p, int py, long long seed_cell) {
             }
         }
     }
+    hide_doorways(p);
 }
 
 // the level n steps up (n > 0) or down (n < 0) from the slice at y grown from seed_cell: each step the
@@ -395,9 +493,11 @@ const PortAutomapPlan *current_plan(const PortAutomapPlan *p, const PortAutomapP
     int band = (int)std::floor((float)py / 100.0f);
     // a move to another cell of the slice shown, at the same height, keeps the slice
     bool same_slice = cache.seed == seed || (seed >= 0 && cache.seed >= 0 && (size_t)seed < cache.level.size() && cache.level[seed]);
+    unsigned walls = hidden_walls_key();
     if (cache.version != p->version || cache.map != p->map || cache.band != band || cache.reveal != port_automap.reveal ||
-        !same_slice) {
+        !same_slice || cache.walls != walls) {
         rebuild_cache(p, py, seed);
+        cache.walls = walls;
         cache.version = p->version;
         cache.map = p->map;
         cache.band = band;
@@ -497,11 +597,13 @@ void draw_cells(ImDrawList *dl, const PortAutomapPlan *p, const View &v, ImVec2 
             }
     }
     // the edges of the floor against nothing at all (no floor, no wall), and of the slice's floor against
-    // another level's: a line, as runs
+    // another level's: a line, as runs. Not against the fog (a floor there not seen yet): the floor just
+    // stops there, open-ended, so it does not read as a wall where there is more to explore
     float lw = std::fmax(1.0f, px * 0.3f);
     auto open = [&](int i, int j) { return inside(i, j) && cache.open[(size_t)j * p->width + i]; };
+    auto nothing = [&](int i, int j) { return !drawn(i, j) && !(inside(i, j) && cache.fog[(size_t)j * p->width + i]); };
     auto edge_between = [&](int ai, int aj, int bi, int bj) {
-        return (open(ai, aj) && !drawn(bi, bj)) || (open(bi, bj) && !drawn(ai, aj)) ||
+        return (open(ai, aj) && nothing(bi, bj)) || (open(bi, bj) && nothing(ai, aj)) ||
                (open(ai, aj) && in_slice(ai, aj) && drawn(bi, bj) && !in_slice(bi, bj) && step(ai, aj, bi, bj)) ||
                (open(bi, bj) && in_slice(bi, bj) && drawn(ai, aj) && !in_slice(ai, aj) && step(ai, aj, bi, bj));
     };
@@ -548,10 +650,11 @@ std::string first_line(const char *s) {
     return nl ? std::string(s, nl) : std::string(s);
 }
 
-// a way into another map: the cells where this map's floor meets the other's, hatched white, a small marker
-// in their middle, and its name on the full map
+// a way into another map: the cells where this map's floor meets the other's, hatched white (part 1), a small
+// marker in their middle and its name on the full map (part 2: drawn over the doors, as a way often lies in a
+// doorway)
 void draw_exit(ImDrawList *dl, const PortAutomapPlan *p, const View &v, const PortAutomapMarker &m, ImVec2 c0, ImVec2 c1,
-               bool full, float ts) {
+               bool full, bool on_level, float ts, int part) {
     ImVec2 a = v.at(m.x, m.z), b = v.at(m.x + m.length, m.z + m.depth);
     ImVec2 lo(std::fmin(a.x, b.x), std::fmin(a.y, b.y)), hi(std::fmax(a.x, b.x), std::fmax(a.y, b.y));
     if (hi.x < c0.x || lo.x > c1.x || hi.y < c0.y || lo.y > c1.y)
@@ -577,6 +680,8 @@ void draw_exit(ImDrawList *dl, const PortAutomapPlan *p, const View &v, const Po
             if (!cache.open[cell] || (at_height && std::abs(cache.shown_y[cell] - (int)m.y) > 400))
                 continue;
             any = true;
+            if (part != 1)
+                continue;
             float k = cache.level[cell] ? 1.0f : 0.4f;
             ImVec2 q0 = cell_corner(v, p, i, j), q1 = cell_corner(v, p, i + 1, j + 1);
             dl->AddRectFilled(ImVec2(std::fmin(q0.x, q1.x), std::fmin(q0.y, q1.y)), ImVec2(std::fmax(q0.x, q1.x), std::fmax(q0.y, q1.y)),
@@ -584,18 +689,20 @@ void draw_exit(ImDrawList *dl, const PortAutomapPlan *p, const View &v, const Po
             if (((i + j) % 3) == 0)
                 dl->AddLine(ImVec2(q0.x, q1.y), ImVec2(q1.x, q0.y), fade(palette.exit & 0xB0FFFFFF, k), lw);
         }
-    if (!any)
+    if (!any || part != 2)
         return;
-    // a small marker in the middle of the way: an arrow-like diamond, white
+    // a small marker in the middle of the way: an arrow-like diamond, white, ringed dark so it shows on a door
     {
         ImVec2 mid((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f);
-        float d = full ? 6.0f : 3.5f;
+        float d = full ? 6.0f : 3.5f, k = on_level ? 1.0f : 0.4f, e = d + (full ? 2.0f : 1.5f);
+        dl->AddQuadFilled(ImVec2(mid.x, mid.y - e), ImVec2(mid.x + e, mid.y), ImVec2(mid.x, mid.y + e), ImVec2(mid.x - e, mid.y),
+                          fade(palette.outline, k));
         dl->AddQuadFilled(ImVec2(mid.x, mid.y - d), ImVec2(mid.x + d, mid.y), ImVec2(mid.x, mid.y + d), ImVec2(mid.x - d, mid.y),
-                          palette.exit);
+                          fade(palette.exit, k));
         dl->AddQuad(ImVec2(mid.x, mid.y - d), ImVec2(mid.x + d, mid.y), ImVec2(mid.x, mid.y + d), ImVec2(mid.x - d, mid.y),
-                    palette.outline, 1.0f);
+                    fade(palette.outline, k), 1.0f);
     }
-    if (full) {
+    if (full && on_level) { // (another level's way: faint, unlabelled, as its floor is)
         std::string label = first_line(m.text);
         ImVec2 ext = ImGui::GetFont()->CalcTextSizeA(ts, FLT_MAX, 0.0f, label.c_str());
         ImVec2 at((lo.x + hi.x - ext.x) * 0.5f, hi.y + 3.0f);
@@ -607,18 +714,84 @@ void draw_exit(ImDrawList *dl, const PortAutomapPlan *p, const View &v, const Po
     }
 }
 
-void draw_icon(ImDrawList *dl, const View &v, const PortAutomapMarker &m, float r) {
+// how far a door's bar goes from its middle (x, z) along (dx, dz) to the wall beside its doorway: the floor
+// drawn open, cell by cell, up to `most` (its leaf's half, and a little more); its leaf's half when no wall is
+// found there (a door standing free)
+float to_jamb(const PortAutomapPlan *p, float x, float z, float dx, float dz, float half) {
+    for (float t = 0.0f; t <= half + 100.0f; t += 2.0f) {
+        int i = (int)std::floor((x + dx * t - p->x0) / PORT_AUTOMAP_CELL), j = (int)std::floor((z + dz * t - p->z0) / PORT_AUTOMAP_CELL);
+        if (i < 0 || j < 0 || i >= p->width || j >= p->height)
+            return half;
+        if (!cache.open[(size_t)j * p->width + i])
+            return t;
+    }
+    return half;
+}
+
+// the wall at a jamb (x, z), across it along (nx, nz): how far it reaches either way (lo, hi; lo < 0 < hi), from
+// the cells drawn as not open; false when (x, z) is no wall
+bool wall_across(const PortAutomapPlan *p, float x, float z, float nx, float nz, float &lo, float &hi) {
+    auto closed = [&](float t) {
+        int i = (int)std::floor((x + nx * t - p->x0) / PORT_AUTOMAP_CELL), j = (int)std::floor((z + nz * t - p->z0) / PORT_AUTOMAP_CELL);
+        return i >= 0 && j >= 0 && i < p->width && j < p->height && !cache.open[(size_t)j * p->width + i] &&
+               cache.colours[(size_t)j * p->width + i] != 0;
+    };
+    if (!closed(0.0f))
+        return false;
+    for (lo = 0.0f; lo > -200.0f && closed(lo - 2.0f); lo -= 2.0f) {
+    }
+    for (hi = 0.0f; hi < 200.0f && closed(hi + 2.0f); hi += 2.0f) {
+    }
+    return hi - lo < 300.0f;
+}
+
+// `plan`: the map whose level is shown, to fit a door of that level into its doorway (nullptr: as its leaf is)
+void draw_icon(ImDrawList *dl, const View &v, const PortAutomapMarker &m, float r, const PortAutomapPlan *plan) {
     ImVec2 p = v.at(m.x, m.z);
     bool done = (m.flags & PORT_AUTOMAP_MARK_DONE) != 0;
     switch (m.kind) {
+    case PORT_AUTOMAP_MARK_SECRET:
+        if (m.flags & PORT_AUTOMAP_MARK_WALL)
+            break; // (its doorway is drawn as the wall beside it: hide_doorways)
+        if (m.length <= 0.0f) {
+            float k = r * 0.7f;
+            dl->AddRectFilled(ImVec2(p.x - k, p.y - k * 0.4f), ImVec2(p.x + k, p.y + k * 0.4f), palette.secret);
+            dl->AddRect(ImVec2(p.x - k, p.y - k * 0.4f), ImVec2(p.x + k, p.y + k * 0.4f), palette.outline, 0.0f, 0, 1.0f);
+            break;
+        }
+        // a hidden door: as a door, in the secrets' colour
+        [[fallthrough]];
     case PORT_AUTOMAP_MARK_DOOR:
-    case PORT_AUTOMAP_MARK_LOCKED_DOOR: {
-        ImU32 c = m.kind == PORT_AUTOMAP_MARK_DOOR ? palette.door : palette.locked;
-        float length = m.length > 0.0f ? m.length : 250.0f;
-        float ax = m.length > 0.0f ? m.x : m.x - std::cos(m.angle) * length * 0.5f;
-        float az = m.length > 0.0f ? m.z : m.z - std::sin(m.angle) * length * 0.5f;
-        ImVec2 a = v.at(ax, az), b = v.at(ax + std::cos(m.angle) * length, az + std::sin(m.angle) * length);
-        float w = std::fmax(3.0f, v.s * 90.0f);
+    case PORT_AUTOMAP_MARK_LOCKED_DOOR:
+    case PORT_AUTOMAP_MARK_HIDDEN_DOOR: {
+        ImU32 c = m.kind == PORT_AUTOMAP_MARK_DOOR        ? palette.door
+                  : m.kind == PORT_AUTOMAP_MARK_SECRET      ? palette.secret
+                  : m.kind == PORT_AUTOMAP_MARK_HIDDEN_DOOR ? palette.found_door
+                                                            : palette.locked;
+        float length = m.length > 0.0f ? m.length : 250.0f, dx = std::cos(m.angle), dz = std::sin(m.angle);
+        float mx = m.length > 0.0f ? m.x + dx * length * 0.5f : m.x, mz = m.length > 0.0f ? m.z + dz * length * 0.5f : m.z;
+        float back = length * 0.5f, ahead = length * 0.5f, thick = 90.0f;
+        int mi = plan ? (int)std::floor((mx - plan->x0) / PORT_AUTOMAP_CELL) : -1, mj = plan ? (int)std::floor((mz - plan->z0) / PORT_AUTOMAP_CELL) : -1;
+        bool gap = plan != nullptr && mi >= 0 && mj >= 0 && mi < plan->width && mj < plan->height && cache.open[(size_t)mj * plan->width + mi];
+        if (gap) {
+            // the doorway's gap in the wall, exactly: from jamb to jamb, as thick as the wall and in line with it
+            // (the floor plan's walls are whole cells)
+            back = to_jamb(plan, mx, mz, -dx, -dz, back);
+            ahead = to_jamb(plan, mx, mz, dx, dz, ahead);
+            float lo0, hi0, lo1, hi1;
+            bool w0 = wall_across(plan, mx - dx * (back + 25.0f), mz - dz * (back + 25.0f), -dz, dx, lo0, hi0);
+            bool w1 = wall_across(plan, mx + dx * (ahead + 25.0f), mz + dz * (ahead + 25.0f), -dz, dx, lo1, hi1);
+            if (w0 || w1) {
+                float lo = w0 && w1 ? std::fmax(lo0, lo1) : w0 ? lo0 : lo1, hi = w0 && w1 ? std::fmin(hi0, hi1) : w0 ? hi0 : hi1;
+                if (hi - lo >= 20.0f) {
+                    mx += -dz * (lo + hi) * 0.5f;
+                    mz += dx * (lo + hi) * 0.5f;
+                    thick = hi - lo;
+                }
+            }
+        }
+        ImVec2 a = v.at(mx - dx * back, mz - dz * back), b = v.at(mx + dx * ahead, mz + dz * ahead);
+        float w = std::fmax(3.0f, v.s * thick);
         dl->AddLine(a, b, palette.outline, w + 2.0f);
         dl->AddLine(a, b, c, w);
         break;
@@ -653,7 +826,7 @@ void draw_icon(ImDrawList *dl, const View &v, const PortAutomapMarker &m, float 
     }
     case PORT_AUTOMAP_MARK_EXAMINE: {
         float k = r * 0.45f;
-        dl->AddCircleFilled(p, k, palette.stone, 10);
+        dl->AddCircleFilled(p, k, done ? col(95, 95, 95) : palette.stone, 10); // (done: looked at already)
         dl->AddCircle(p, k, palette.outline, 10, 1.0f);
         break;
     }
@@ -700,12 +873,6 @@ void draw_icon(ImDrawList *dl, const View &v, const PortAutomapMarker &m, float 
         ImVec2 a(p.x, p.y - k), b(p.x + k * 0.85f, p.y + k * 0.6f), c(p.x - k * 0.85f, p.y + k * 0.6f);
         dl->AddTriangleFilled(a, b, c, palette.trap);
         dl->AddTriangle(a, b, c, palette.outline, 1.0f);
-        break;
-    }
-    case PORT_AUTOMAP_MARK_SECRET: {
-        float k = r * 0.7f;
-        dl->AddRectFilled(ImVec2(p.x - k, p.y - k * 0.4f), ImVec2(p.x + k, p.y + k * 0.4f), palette.secret);
-        dl->AddRect(ImVec2(p.x - k, p.y - k * 0.4f), ImVec2(p.x + k, p.y + k * 0.4f), palette.outline, 0.0f, 0, 1.0f);
         break;
     }
     case PORT_AUTOMAP_MARK_SWITCH: {
@@ -773,51 +940,97 @@ void draw_icon(ImDrawList *dl, const View &v, const PortAutomapMarker &m, float 
 }
 
 // whether a marker is on the level shown: its cell shows the slice, at about the marker's height
+// whether a marker is of the level shown: its floor drawn in full there, and near the level's own height (a slice
+// can climb stairs to a floor a storey up, SLICE_BAND, whose marks are that floor's). Those of other levels (a
+// passage above or under, PgUp / PgDn on the full map) are drawn faint, under the level's own, with no label,
+// on the minimap and the full map alike; they can be pointed at and clicked, after the level's own (pick_marker)
+const int MARK_LEVEL = 450;
+
+bool exit_on_level(const PortAutomapPlan *p, const PortAutomapMarker &m) {
+    int i0 = (int)std::floor((m.x - p->x0) / PORT_AUTOMAP_CELL), i1 = (int)std::ceil((m.x + m.length - p->x0) / PORT_AUTOMAP_CELL);
+    int j0 = (int)std::floor((m.z - p->z0) / PORT_AUTOMAP_CELL), j1 = (int)std::ceil((m.z + m.depth - p->z0) / PORT_AUTOMAP_CELL);
+    bool any = false;
+    for (int j = j0 < 0 ? 0 : j0; j < j1 && j < p->height; j++)
+        for (int i = i0 < 0 ? 0 : i0; i < i1 && i < p->width; i++) {
+            size_t cell = (size_t)j * p->width + i;
+            if (!cache.open[cell])
+                continue;
+            any = true;
+            if (cache.level[cell] && std::abs(cache.shown_y[cell] - (int)m.y) <= 400)
+                return std::abs((int)m.y - cache.py) <= MARK_LEVEL;
+        }
+    return !any;
+}
+
+// a door drawn along its leaf (m.x, m.z its one end)
+bool is_leaf(const PortAutomapMarker &m) {
+    return (m.kind == PORT_AUTOMAP_MARK_DOOR || m.kind == PORT_AUTOMAP_MARK_LOCKED_DOOR || m.kind == PORT_AUTOMAP_MARK_SECRET ||
+            m.kind == PORT_AUTOMAP_MARK_HIDDEN_DOOR) &&
+           m.length > 0.0f;
+}
+
 bool on_level_shown(const PortAutomapPlan *p, const PortAutomapMarker &m) {
-    int i = (int)std::floor((m.x - p->x0) / PORT_AUTOMAP_CELL), j = (int)std::floor((m.z - p->z0) / PORT_AUTOMAP_CELL);
+    if (m.kind == PORT_AUTOMAP_MARK_EXIT)
+        return exit_on_level(p, m);
+    float x = m.x, z = m.z;
+    if (is_leaf(m)) {
+        x += std::cos(m.angle) * m.length * 0.5f;
+        z += std::sin(m.angle) * m.length * 0.5f;
+    }
+    int i = (int)std::floor((x - p->x0) / PORT_AUTOMAP_CELL), j = (int)std::floor((z - p->z0) / PORT_AUTOMAP_CELL);
     if (i < 0 || j < 0 || i >= p->width || j >= p->height)
         return true;
     size_t cell = (size_t)j * p->width + i;
     if (cache.colours[cell] == 0)
         return true; // nothing drawn there: no level to tell
-    return cache.level[cell] && std::abs(cache.shown_y[cell] - (int)m.y) <= 400;
+    return cache.level[cell] && std::abs(cache.shown_y[cell] - (int)m.y) <= 400 && std::abs((int)m.y - cache.py) <= MARK_LEVEL;
 }
 
 void draw_markers(ImDrawList *dl, const PortAutomapPlan *p, const View &v, ImVec2 c0, ImVec2 c1, bool full, float r, float ts) {
     const PortAutomapMarker *list = shown_list;
     int count = shown_count;
-    for (int i = 0; i < count; i++)
-        if (list[i].kind == PORT_AUTOMAP_MARK_EXIT)
-        {
-            // one label for the joins to the same map that lie close together
-            bool labelled = false;
-            for (int k = 0; k < i && full; k++)
-                if (list[k].kind == PORT_AUTOMAP_MARK_EXIT && first_line(list[k].text) == first_line(list[i].text) &&
-                    std::fabs(list[k].x - list[i].x) < 2500.0f && std::fabs(list[k].z - list[i].z) < 2500.0f)
-                    labelled = true;
-            draw_exit(dl, p, v, list[i], c0, c1, full && !labelled, ts);
-        }
-    for (int pass = 0; pass < 2; pass++)
+    // the ways, other levels' first: their floor under the rest, their marker and name over the doors
+    auto ways = [&](int part) {
+        for (int pass = 0; pass < 2; pass++)
+            for (int i = 0; i < count; i++) {
+                if (list[i].kind != PORT_AUTOMAP_MARK_EXIT || on_level_shown(p, list[i]) != (pass == 1))
+                    continue;
+                // one label for the joins to the same map that lie close together
+                bool labelled = false;
+                for (int k = 0; k < i && full; k++)
+                    if (list[k].kind == PORT_AUTOMAP_MARK_EXIT && first_line(list[k].text) == first_line(list[i].text) &&
+                        std::fabs(list[k].x - list[i].x) < 2500.0f && std::fabs(list[k].z - list[i].z) < 2500.0f &&
+                        on_level_shown(p, list[k]))
+                        labelled = true;
+                draw_exit(dl, p, v, list[i], c0, c1, full && !labelled, pass == 1, ts, part);
+            }
+    };
+    ways(1);
+    // the others: other levels' first (faint, under the level's own), then the level's; people and enemies over the rest
+    for (int pass = 0; pass < 4; pass++) {
+        if (pass == 3)
+            ways(2);
         for (int i = 0; i < count; i++) {
             const PortAutomapMarker &m = list[i];
             if (m.kind == PORT_AUTOMAP_MARK_EXIT)
                 continue;
-            // people and enemies over the rest
             bool top = m.kind == PORT_AUTOMAP_MARK_PERSON || m.kind == PORT_AUTOMAP_MARK_ENEMY;
-            if (top != (pass == 1))
+            bool on_level = on_level_shown(p, m);
+            if ((on_level ? 2 : 0) + (top ? 1 : 0) != pass)
                 continue;
             ImVec2 q = v.at(m.x, m.z);
             float pad = 4.0f * r + m.length * v.s;
             if (q.x < c0.x - pad || q.y < c0.y - pad || q.x > c1.x + pad || q.y > c1.y + pad)
                 continue;
             int start = dl->VtxBuffer.Size;
-            draw_icon(dl, v, m, r);
-            if (!on_level_shown(p, m))
+            draw_icon(dl, v, m, r, p);
+            if (!on_level)
                 for (int k = start; k < dl->VtxBuffer.Size; k++) {
                     ImU32 &c = dl->VtxBuffer[k].col;
                     c = (c & 0x00FFFFFFu) | ((ImU32)((float)(c >> 24) * 0.4f) << 24);
                 }
         }
+    }
 }
 
 // the player's arrow, KF3's (and kf1-enhanced's): it points the way he faces
@@ -834,23 +1047,29 @@ void draw_player(ImDrawList *dl, const View &v, const PortAutomapPlayer &player,
     dl->AddQuad(tip, left, back, right, col(0, 0, 0), 1.5f);
 }
 
-// the marker under the mouse: the nearest within reach (pixels), or a way whose stretch it is over; -1 none
-int pick_marker(const View &v, ImVec2 mouse, float reach) {
+// the marker under the mouse of the level shown (on_level) or of the others: the nearest within reach (pixels),
+// or a way whose stretch it is over; -1 none. A way wins over a door (a way often lies in a doorway, the door
+// drawn over its stretch); anything else within reach wins over the way
+int pick_marker_of(const PortAutomapPlan *p, const View &v, ImVec2 mouse, float reach, bool on_level) {
     const PortAutomapMarker *list = shown_list;
     int count = shown_count;
     float best = reach * reach;
-    int bi = -1;
+    int bi = -1, way = -1;
     for (int i = 0; i < count; i++) {
         const PortAutomapMarker &m = list[i];
+        if (on_level_shown(p, m) != on_level || (m.flags & PORT_AUTOMAP_MARK_WALL))
+            continue; // (a hidden door not found is only wall)
         ImVec2 p = v.at(m.x, m.z);
         float d;
         if (m.kind == PORT_AUTOMAP_MARK_EXIT) {
             ImVec2 a = v.at(m.x, m.z), b = v.at(m.x + m.length, m.z + m.depth);
             bool over = mouse.x >= std::fmin(a.x, b.x) && mouse.x <= std::fmax(a.x, b.x) && mouse.y >= std::fmin(a.y, b.y) &&
                         mouse.y <= std::fmax(a.y, b.y);
-            d = over ? best * 0.99f : FLT_MAX;
+            if (over && way < 0)
+                way = i;
+            continue;
         } else {
-            if ((m.kind == PORT_AUTOMAP_MARK_DOOR || m.kind == PORT_AUTOMAP_MARK_LOCKED_DOOR) && m.length > 0.0f)
+            if (is_leaf(m))
                 p = v.at(m.x + std::cos(m.angle) * m.length * 0.5f, m.z + std::sin(m.angle) * m.length * 0.5f);
             d = (p.x - mouse.x) * (p.x - mouse.x) + (p.y - mouse.y) * (p.y - mouse.y);
         }
@@ -859,15 +1078,33 @@ int pick_marker(const View &v, ImVec2 mouse, float reach) {
             bi = i;
         }
     }
+    if (way >= 0 && (bi < 0 || is_leaf(list[bi]) || list[bi].kind == PORT_AUTOMAP_MARK_DOOR ||
+                     list[bi].kind == PORT_AUTOMAP_MARK_LOCKED_DOOR || list[bi].kind == PORT_AUTOMAP_MARK_HIDDEN_DOOR))
+        return way;
     return bi;
 }
 
-// the marker under the mouse, labelled beside it
-void draw_hover(ImDrawList *dl, const View &v, ImVec2 mouse, ImVec2 g0, ImVec2 g1, float ts, float reach) {
-    int bi = pick_marker(v, mouse, reach);
+// the marker under the mouse: the level's own first (where one of another level lies under it too, the one drawn
+// in full is meant), else another level's faint one
+int pick_marker(const PortAutomapPlan *p, const View &v, ImVec2 mouse, float reach) {
+    int bi = pick_marker_of(p, v, mouse, reach, true);
+    return bi >= 0 ? bi : pick_marker_of(p, v, mouse, reach, false);
+}
+
+// the marker under the mouse, labelled beside it (another level's: said so, above or below the player's)
+void draw_hover(ImDrawList *dl, const PortAutomapPlan *p, const View &v, ImVec2 mouse, ImVec2 g0, ImVec2 g1, float ts, float reach) {
+    int bi = pick_marker(p, v, mouse, reach);
     if (bi < 0)
         return;
     const char *label = shown_list[bi].text;
+    char text[300];
+    if (!on_level_shown(p, shown_list[bi])) {
+        // (y grows downward)
+        std::snprintf(text, sizeof(text), (int)shown_list[bi].y > cache.py ? port_own_text("%s\n(another level, below)")
+                                                                         : port_own_text("%s\n(another level, above)"),
+                      label);
+        label = text;
+    }
     ImFont *font = ImGui::GetFont();
     ImVec2 ext = font->CalcTextSizeA(ts, FLT_MAX, ts * 26.0f, label);
     float pad = ts * 0.4f;
@@ -930,7 +1167,7 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float widt
         const char *label;
         int shape;
     };
-    Entry entries[32];
+    Entry entries[40];
     int count = 0;
     auto entry = [&](ImU32 c, const char *label, int shape) {
         if (count < int(sizeof(entries) / sizeof(entries[0])))
@@ -958,6 +1195,8 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float widt
         entry(palette.barrel, port_own_text("Barrel, pot, box"), 3);
     if (any_marker(PORT_AUTOMAP_MARK_REMAINS))
         entry(palette.bone, port_own_text("Bones, grave"), 3);
+    if (any_marker(PORT_AUTOMAP_MARK_REMAINS, PORT_AUTOMAP_MARK_DONE))
+        entry(col(150, 145, 130), port_own_text("Bones, grave (checked)"), 3);
     if (any_marker(PORT_AUTOMAP_MARK_SAVE))
         entry(palette.save, port_own_text("Save point"), 0);
     if (any_marker(PORT_AUTOMAP_MARK_SWITCH))
@@ -968,6 +1207,8 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float widt
         entry(palette.passage, port_own_text("Symbol of passage"), 2);
     if (any_marker(PORT_AUTOMAP_MARK_EXAMINE))
         entry(palette.stone, port_own_text("Something to look at"), 3);
+    if (any_marker(PORT_AUTOMAP_MARK_EXAMINE, PORT_AUTOMAP_MARK_DONE))
+        entry(col(95, 95, 95), port_own_text("Something to look at (checked)"), 3);
     entry(palette.person, port_own_text("Person"), 3);
     if (any_marker(PORT_AUTOMAP_MARK_PERSON, PORT_AUTOMAP_MARK_ABSENT))
         entry(palette.person, port_own_text("Person, not here now"), 4);
@@ -979,7 +1220,9 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float widt
         entry(palette.enemy, port_own_text("Enemy"), 3);
     if (port_automap.secrets) {
         entry(palette.trap, port_own_text("Trap"), 0);
-        entry(palette.secret, port_own_text("Hidden wall"), 0);
+        entry(palette.secret, port_own_text("Hidden wall or door"), 0);
+        if (any_marker(PORT_AUTOMAP_MARK_HIDDEN_DOOR))
+            entry(palette.found_door, port_own_text("Hidden door (found)"), 1);
     }
     if (port_automap.items)
         entry(palette.item, port_own_text("Holds something (ring)"), 2);
@@ -1201,6 +1444,21 @@ void draw_full(const PortAutomapPlayer &own, ImVec2 g0, ImVec2 g1) {
         centre_x = (x0 + x1) * 0.5f;
         centre_z = (z0 + z1) * 0.5f;
     }
+    // KF4_AUTOMAP_ZOOM=zoom,x,z: the test pictures of the full map that close, centred there
+    static int test_zoom_read;
+    static float test_zoom, test_zoom_x, test_zoom_z;
+    if (!test_zoom_read) {
+        test_zoom_read = 1;
+        if (const char *t = std::getenv("KF4_AUTOMAP_ZOOM"))
+            if (std::sscanf(t, "%f,%f,%f", &test_zoom, &test_zoom_x, &test_zoom_z) != 3)
+                test_zoom = 0.0f;
+    }
+    if (shot_open && test_zoom > 0.0f) {
+        zoom = test_zoom;
+        centre_x = test_zoom_x;
+        centre_z = test_zoom_z;
+        centred = true;
+    }
     View v;
     v.o = ImVec2(area_x + area_w * 0.5f, area_y + area_h * 0.5f);
     v.cx = centre_x;
@@ -1271,7 +1529,7 @@ void draw_full(const PortAutomapPlayer &own, ImVec2 g0, ImVec2 g1) {
     }
     float reach = std::fmax(12.0f, r * 1.4f);
     if (inside)
-        draw_hover(dl, v, mouse, g0, g1, ts, reach);
+        draw_hover(dl, p, v, mouse, g0, g1, ts, reach);
 
     text(dl, ImVec2(g0.x + gh * 0.04f, g0.y + gh * 0.02f), ts * 1.4f, col(240, 220, 170), player.title);
     char sub[256];
@@ -1304,7 +1562,7 @@ void draw_full(const PortAutomapPlayer &own, ImVec2 g0, ImVec2 g1) {
         }
     }
     if (click && inside) {
-        int bi = pick_marker(v, mouse, reach);
+        int bi = pick_marker(p, v, mouse, reach);
         if (bi >= 0)
             browse_way(shown_list[bi]);
     }

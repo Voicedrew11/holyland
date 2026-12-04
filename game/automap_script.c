@@ -405,6 +405,12 @@ static int command(Run *run, Locals *thread, const u32 **cursor, int depth) {
             w->object_state[i] = number == 110 ? w->object_state[i] | MAP_OBJECT_IN_USE : w->object_state[i] & ~MAP_OBJECT_IN_USE;
         }
         break;
+    case 182: /* ScriptCmd_SignalMapObject: target_id, first (MapObject_Signal: not to one a script drives) */
+        i = object_of(w, a[0].value);
+        if (w->signals && i >= 0 && !(w->object_state[i] & MAP_OBJECT_SCRIPTED)) {
+            w->object_state[i] = a[1].value != 0 ? w->object_state[i] | MAP_OBJECT_ON : w->object_state[i] & ~MAP_OBJECT_ON;
+        }
+        break;
     case 115: /* ScriptCmd_IsMapObjectOpen: target_id, first (out) */
         i = object_of(w, a[0].value);
         store(run, thread, &a[1], i >= 0 ? (w->object_state[i] & MAP_OBJECT_ON) != 0 : 0);
@@ -511,8 +517,44 @@ static const u32 *find_label(const AutomapScriptWorld *w, int label) {
 }
 
 int Automap_RunStartScript(AutomapScriptWorld *world) {
+    return Automap_RunScript(world, 0x7FFF);
+}
+
+int Automap_ScriptSignalsOn(const AutomapScriptWorld *world, int label, int object) {
+    static AutomapScriptWorld w;
+    static u32 entity_flags[0x80], object_state[0x200];
+    static u8 item_placed[0x40], item_taken[0x40];
+    static f32 item_position[0x40][3];
+
+    if (label <= 0 || object < 0 || object >= world->object_count || world->object_count > 0x200 ||
+        world->spawn_count > 0x80 || world->item_count > 0x40) {
+        return 0;
+    }
+    w = *world;
+    memcpy(object_state, world->object_state, sizeof(u32) * world->object_count);
+    w.object_state = object_state;
+    if (world->spawn_count > 0) {
+        memcpy(entity_flags, world->entity_flags, sizeof(u32) * world->spawn_count);
+    }
+    w.entity_flags = entity_flags;
+    if (world->item_count > 0) {
+        memcpy(item_placed, world->item_placed, world->item_count);
+        memcpy(item_taken, world->item_taken, world->item_count);
+        memcpy(item_position, world->item_position, sizeof(item_position[0]) * world->item_count);
+    }
+    w.item_placed = item_placed;
+    w.item_taken = item_taken;
+    w.item_position = item_position;
+    w.record_count = 0; /* its records are left as they are (command 150 finds none) */
+    memset(w.record_by_prop, 0xFF, sizeof(w.record_by_prop));
+    w.signals = 1;
+    Automap_RunScript(&w, label);
+    return (object_state[object] & MAP_OBJECT_ON) != 0;
+}
+
+int Automap_RunScript(AutomapScriptWorld *world, int label) {
     static Run run; /* 4 KB: not on the stack */
-    const u32 *start = find_label(world, 0x7FFF);
+    const u32 *start = find_label(world, label);
     int k;
 
     if (start == NULL) {
