@@ -775,6 +775,8 @@ target_sources(game_data PRIVATE game/hands.c game/hands_cross.c game/hands_put.
 # the Recollection page scrolling a long text (game/recollection_scroll.c; ui.patch)
 target_sources(game_data PRIVATE game/recollection_scroll.c)
 target_sources(game_data PRIVATE game/menu_sounds.c)
+# Smith Job Timers: the smith's Receive list with the time left (game/smith_jobs.c; ui.patch)
+target_sources(game_data PRIVATE game/smith_jobs.c)
 # the font layout of the disc's release (game/release_text.h; ui.patch)
 target_sources(game_data PRIVATE game/release_text.c)
 # the mods' plugins (port/include/port/mod_api.h, modding/include/holyland_mod.h): the game's side of their events

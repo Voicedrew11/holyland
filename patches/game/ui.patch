@@ -5448,7 +5448,7 @@ index 2d93d8ffe6c19858a638f7e6f0beb307be469ea1..3adaa127017dca14e9b69bb4acce26c4
  
  /* Whether the player has any item other than the keys and the "none" items (the main menu's item screen). */
 diff --git a/src/game/ui/trade.c b/src/game/ui/trade.c
-index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3bae563fb 100644
+index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..0652756a0fd280858749d610cfd95a0b4f62450a 100644
 --- a/src/game/ui/trade.c
 +++ b/src/game/ui/trade.c
 @@ -17,6 +17,11 @@
@@ -5559,7 +5559,16 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
  #define PAGE_ROWS 7
  /* Scrolls the window and the cursor up one row; FALSE once the window is at the top of the list. */
  static inline s32 func_001ED738_ScrollUp(void) {
-@@ -285,12 +286,15 @@ extern s32 smith_step;              /* which of smith_steps runs */
+@@ -244,6 +245,8 @@ extern MenuItem *smith_collect_list_top[4]; /* the same three for the list of it
+ extern MenuItem *smith_collect_list_page_mark[4];
+ extern MenuItem *smith_collect_list_cursor[];
+ extern ClockTime current_play_time;
++s32 SmithJobs_SecondsLeft(s32 item_number);             /* PC: Smith job timers (game/smith_jobs.c) */
++void SmithJobs_DrawTime(s32 item_number, GsPackedWord pen); /* PC: the same */
+ void PlayTime_Update(void);
+ int PlayTime_SecondsBetween(ClockTime, ClockTime);
+ /* Adds a node to the end of the ring being built; `seventh` remembers the seventh one added. */
+@@ -285,12 +288,15 @@ extern s32 smith_step;              /* which of smith_steps runs */
  extern HandlerContext smith_context; /* what the smith steps and handlers get */
  extern u32 pretune_part_count;              /* how many parts the screen has */
  extern u32 tune_mess_part_count;
@@ -5577,7 +5586,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
  extern f32 smith_upgrade_list_model_position[4];
  extern u32 tune_part_count;              /* how many parts the screen has */
  extern SpritePacket *tune_parts;
-@@ -356,8 +360,8 @@ static inline s32 func_001F67C8_ScrollDown(void) {
+@@ -356,8 +362,8 @@ static inline s32 func_001F67C8_ScrollDown(void) {
  extern s32 save_screen_run_step;    /* which of save_screen_run_steps runs */
  extern int save_screen_step;        /* which of save_screen_steps runs */
  extern int save_screen_pad_change_frames; /* counts 20 frames without buttons after the pad type changed */
@@ -5588,7 +5597,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
  extern HandlerContext save_screen_context; /* what the save screen steps get */
  extern int (*save_screen_handler)(); /* the screen SaveScreen_RunHandler runs */
  extern float pulse_sprite_alpha;
-@@ -603,6 +607,7 @@ void Trade_Run(s32 value) {
+@@ -603,6 +609,7 @@ void Trade_Run(s32 value) {
                  menu_buttons = 0;
              }
          }
@@ -5596,7 +5605,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      }
      sceGsSyncPath(0, 0);
      while (sceGsSyncV(0) != 0) {
-@@ -628,7 +633,7 @@ static s32 Trade_CopyFrameToTexture(void) {
+@@ -628,7 +635,7 @@ static s32 Trade_CopyFrameToTexture(void) {
      packet[1] = 0x100B4000; // match: the tag word packet[0] is written last
      packet[2] = 0xE;
      packet[3] = 0;
@@ -5605,7 +5614,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      packet[6] = 0x4C;
      packet[7] = 0;
      packet[8] = 0;
-@@ -643,7 +648,7 @@ static s32 Trade_CopyFrameToTexture(void) {
+@@ -643,7 +650,7 @@ static s32 Trade_CopyFrameToTexture(void) {
      packet[17] = 0xE00000;
      packet[18] = 0x40;
      packet[19] = 0;
@@ -5614,7 +5623,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      packet[22] = 0x6;
      packet[23] = 0;
      packet[24] = 0x80808080;
-@@ -692,7 +697,7 @@ static s32 Trade_CopyFrameToTexture(void) {
+@@ -692,7 +699,7 @@ static s32 Trade_CopyFrameToTexture(void) {
      packet[69] = 0;
      packet[70] = 0x5;
      packet[71] = 0;
@@ -5623,7 +5632,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      packet[74] = 0x4C;
      packet[75] = 0;
      packet[76] = 0;
-@@ -726,7 +731,7 @@ static s32 Trade_CopyFrameToTexture(void) {
+@@ -726,7 +733,7 @@ static s32 Trade_CopyFrameToTexture(void) {
      packet[0] = 0x8019;
      while ((*D2_CHCR & D_CHCR_STR) || (*GIF_STAT & GIF_STAT_APATH));
      *D2_QWC = 26;
@@ -5632,7 +5641,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      *D2_CHCR = D_CHCR_STR;
      sceGsSyncPath(0, 0);
      trade_run_step++;
-@@ -776,7 +781,7 @@ static s32 Trade_Start(HandlerContext *context) {
+@@ -776,7 +783,7 @@ static s32 Trade_Start(HandlerContext *context) {
      packet[7] = 0;
      while ((*D2_CHCR & D_CHCR_STR) || (*GIF_STAT & GIF_STAT_APATH));
      *D2_QWC = 2;
@@ -5641,7 +5650,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      *D2_CHCR = D_CHCR_STR;
      Trade_BuildItemRings(context->arg);
      Menu_InitLoadBuffers();
-@@ -840,22 +845,22 @@ static void Trade_ChainModels(void) {
+@@ -840,22 +847,22 @@ static void Trade_ChainModels(void) {
          Menu_TakeLoadBuffer(&model_load_left);
          Menu_TakeLoadBuffer(&model_load_right);
          model_load_shown.next = &model_load_up;
@@ -5669,7 +5678,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
          model_load_right.done = 0;
          model_load_shown.stage = model_load_right.stage = 0;
          model_load_chain = &model_load_shown;
-@@ -899,6 +904,9 @@ static void Trade_UpdateSelectScreen(HandlerContext *context) {
+@@ -899,6 +906,9 @@ static void Trade_UpdateSelectScreen(HandlerContext *context) {
          }
      }
      context->active_list = (context->active_list + 2) % 2;
@@ -5679,7 +5688,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
  
      bar_drawn = 0;
      for (i = 0; i < preshop_part_count; i++) {
-@@ -923,7 +931,7 @@ static void Trade_UpdateSelectScreen(HandlerContext *context) {
+@@ -923,7 +933,7 @@ static void Trade_UpdateSelectScreen(HandlerContext *context) {
          }
          kind = preshop_parts[i].handler_index;
          SELECT_PART((s8)preshop_parts[i].blend_mode);
@@ -5688,7 +5697,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
          SELECT_PART(0);
      }
  
-@@ -1028,7 +1036,7 @@ static void Trade_UpdateStockList(HandlerContext *context) {
+@@ -1028,7 +1038,7 @@ static void Trade_UpdateStockList(HandlerContext *context) {
      SpritePacket *packets;
      u32 full_alpha;
      u32 count;
@@ -5697,7 +5706,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      s32 text_offset;
  
      if (trade_stock_list_cursor[0] == NULL) {
-@@ -1061,34 +1069,37 @@ static void Trade_UpdateStockList(HandlerContext *context) {
+@@ -1061,34 +1071,37 @@ static void Trade_UpdateStockList(HandlerContext *context) {
          if (kind == 3) {
              switch (shop_parts[i].slot) {
              case 0:
@@ -5741,7 +5750,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      bar_node = trade_stock_list_top[0];
      for (bar_row = 0; bar_row < 7; bar_row++, bar_node = bar_node->prev) {
          if (bar_node == trade_stock_list_cursor[0]) {
-@@ -1112,13 +1123,13 @@ static void Trade_UpdateStockList(HandlerContext *context) {
+@@ -1112,13 +1125,13 @@ static void Trade_UpdateStockList(HandlerContext *context) {
      }
  
      if (context->arg == 4) {
@@ -5757,7 +5766,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
              label = scales_label;
              break;
          case 3:
-@@ -1130,11 +1141,11 @@ static void Trade_UpdateStockList(HandlerContext *context) {
+@@ -1130,11 +1143,11 @@ static void Trade_UpdateStockList(HandlerContext *context) {
              break;
          }
          MenuText_SetPen(position);
@@ -5771,7 +5780,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      for (row = 0, node = trade_stock_list_top[0]; row < 7; node = node->prev, row++) {
          item = &item_name_defs[node->item_number];
          MenuText_SetPen(row_position);
-@@ -1323,10 +1334,10 @@ static void Trade_UpdateStockList(HandlerContext *context) {
+@@ -1323,10 +1336,10 @@ static void Trade_UpdateStockList(HandlerContext *context) {
      text_number = current->item_number + MSG_ITEM_TEXT_FIRST + 1; // match: a variable, so the offset is added before the index is scaled
      text_offset = ((s32 *)texts)[text_number];
      MenuText_SetColor(menu_draw_color);
@@ -5784,7 +5793,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      }
  
      if (modal_input_locked == 0) {
-@@ -1447,7 +1458,7 @@ static void Trade_UpdateTakeAmount(HandlerContext *context) {
+@@ -1447,7 +1460,7 @@ static void Trade_UpdateTakeAmount(HandlerContext *context) {
      SpritePacket *packets;
      u32 count;
      MenuItem *current;
@@ -5793,7 +5802,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      s32 text_offset;
      f32 angle;
  
-@@ -1510,23 +1521,23 @@ static void Trade_UpdateTakeAmount(HandlerContext *context) {
+@@ -1510,23 +1523,23 @@ static void Trade_UpdateTakeAmount(HandlerContext *context) {
          if (kind == 3) {
              switch (shop_parts[i].slot) {
              case 0:
@@ -5822,7 +5831,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
          }
          SELECT_PART(0);
      }
-@@ -1667,7 +1678,7 @@ static void Trade_UpdateTakeAmount(HandlerContext *context) {
+@@ -1667,7 +1680,7 @@ static void Trade_UpdateTakeAmount(HandlerContext *context) {
  
      node = trade_stock_list_top[0];
      MenuText_SetColor(menu_draw_color);
@@ -5831,7 +5840,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      for (row = 0; row < 7; row++) {
          item = &item_name_defs[node->item_number];
          MenuText_SetPen(position);
-@@ -1701,21 +1712,21 @@ static void Trade_UpdateTakeAmount(HandlerContext *context) {
+@@ -1701,21 +1714,21 @@ static void Trade_UpdateTakeAmount(HandlerContext *context) {
          SELECT_PART((s8)shop_mess_parts[i].blend_mode);
          kind = shop_mess_parts[i].handler_index;
          if (context->arg != 4) {
@@ -5859,7 +5868,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
          MenuText_SetPen(position);
          switch (item_name_defs[trade_stock_list_cursor[0]->item_number].upgrade_material_kind & 3) {
          case 1:
-@@ -1723,7 +1734,7 @@ static void Trade_UpdateTakeAmount(HandlerContext *context) {
+@@ -1723,7 +1736,7 @@ static void Trade_UpdateTakeAmount(HandlerContext *context) {
              break;
          case 2:
              label = scales_label;
@@ -5868,7 +5877,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
              break;
          case 3:
              label = claws_label;
-@@ -1732,19 +1743,19 @@ static void Trade_UpdateTakeAmount(HandlerContext *context) {
+@@ -1732,19 +1745,19 @@ static void Trade_UpdateTakeAmount(HandlerContext *context) {
              label = claws_label;
              break;
          }
@@ -5892,7 +5901,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      }
  
      if (modal_input_locked == 0) {
-@@ -1881,6 +1892,53 @@ static void Trade_UpdateTakeAmount(HandlerContext *context) {
+@@ -1881,6 +1894,53 @@ static void Trade_UpdateTakeAmount(HandlerContext *context) {
      }
  }
  
@@ -5946,7 +5955,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
  /* The trade screen while the list of what the player owns is shown: draws the list, the cursor bar, the turning
     model's matrix and the chosen item's values, and handles the buttons and the fades in and out. */
  static void Trade_UpdateOwnedList(HandlerContext *context) {
-@@ -1908,7 +1966,7 @@ static void Trade_UpdateOwnedList(HandlerContext *context) {
+@@ -1908,7 +1968,7 @@ static void Trade_UpdateOwnedList(HandlerContext *context) {
      s32 worn;
      SpritePacket *packets;
      u32 count;
@@ -5955,7 +5964,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      s32 text_offset;
      s32 group;
  
-@@ -1929,25 +1987,27 @@ static void Trade_UpdateOwnedList(HandlerContext *context) {
+@@ -1929,25 +1989,27 @@ static void Trade_UpdateOwnedList(HandlerContext *context) {
          if (kind == 3) {
              switch (shop_parts[i].slot) {
              case 0:
@@ -5987,7 +5996,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      for (bar_row = 0, bar_node = item_list_top[0]; bar_row < 7; bar_row++, bar_node = bar_node->prev) {
          if (bar_node == item_list_cursor[0]) {
              bar.first.f.lo16 = 0x6FE0;
-@@ -1970,7 +2030,7 @@ static void Trade_UpdateOwnedList(HandlerContext *context) {
+@@ -1970,7 +2032,7 @@ static void Trade_UpdateOwnedList(HandlerContext *context) {
      }
  
      MenuText_SetColor(menu_draw_color);
@@ -5996,7 +6005,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      row = 0;
      memset(&view_matrix, 0, 0x40);
      view_matrix.rows[2][2] = view_matrix.rows[1][1] = view_matrix.rows[0][0] = 0.8f;
-@@ -1987,7 +2047,7 @@ static void Trade_UpdateOwnedList(HandlerContext *context) {
+@@ -1987,7 +2049,7 @@ static void Trade_UpdateOwnedList(HandlerContext *context) {
      for (; row < 7; node = node->prev, row++) {
          item = &item_name_defs[node->item_number];
          MenuText_SetPen(position);
@@ -6005,7 +6014,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
          position.f.mid16 += 0xB0;
          if (item_list_page_mark[0]->prev == node) {
              break;
-@@ -2146,10 +2206,10 @@ static void Trade_UpdateOwnedList(HandlerContext *context) {
+@@ -2146,10 +2208,10 @@ static void Trade_UpdateOwnedList(HandlerContext *context) {
      texts = Message_GetFontText(menu_heap);
      text_index = current->item_number + MSG_ITEM_TEXT_FIRST + 1; // match: the index is worked out apart from the load
      text_offset = ((s32 *)texts)[text_index];
@@ -6018,7 +6027,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      }
  
      if (modal_input_locked == 0) {
-@@ -2258,7 +2318,7 @@ static void Trade_UpdateGiveAmount(HandlerContext *context) {
+@@ -2258,7 +2320,7 @@ static void Trade_UpdateGiveAmount(HandlerContext *context) {
      SpritePacket *packets;
      u32 count;
      MenuItem *current;
@@ -6027,7 +6036,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      s32 text_offset;
      f32 angle;
  
-@@ -2294,22 +2354,22 @@ static void Trade_UpdateGiveAmount(HandlerContext *context) {
+@@ -2294,22 +2356,22 @@ static void Trade_UpdateGiveAmount(HandlerContext *context) {
          if (kind == 3) {
              switch (shop_parts[i].slot) {
              case 0:
@@ -6054,7 +6063,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
          }
          SELECT_PART(0);
      }
-@@ -2452,10 +2512,10 @@ static void Trade_UpdateGiveAmount(HandlerContext *context) {
+@@ -2452,10 +2514,10 @@ static void Trade_UpdateGiveAmount(HandlerContext *context) {
      }
  
      node = item_list_top[0];
@@ -6067,7 +6076,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
          if (item_list_page_mark[0]->prev == node) {
              break;
          }
-@@ -2483,24 +2543,24 @@ static void Trade_UpdateGiveAmount(HandlerContext *context) {
+@@ -2483,24 +2545,24 @@ static void Trade_UpdateGiveAmount(HandlerContext *context) {
          }
          kind = shop_mess_parts[i].handler_index;
          SELECT_PART((s8)shop_mess_parts[i].blend_mode);
@@ -6097,24 +6106,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      }
  
      if (modal_input_locked == 0) {
-@@ -2719,6 +2779,16 @@ static s32 Trade_MoveListCursor(HandlerContext *context) {
-     return FALSE;
- }
- 
-+/* PC: the seconds of play time before the smith has finished the item numbered item_number (151 to 219: a weapon, 221
-+   to 379: worn), from current_play_time; 0 or less: done. The negation of Smith_BuildItemRings's test of the item. */
-+static s32 Smith_SecondsLeft(s32 item_number) {
-+    LevelRecord *record = item_number < 220 ? &weapon_level_records[item_number - 150] :
-+                                              &worn_item_level_records[item_number - 220];
-+
-+    return item_name_defs[item_number].upgrade_wait_minutes * 60 -
-+           PlayTime_SecondsBetween(record->last_upgraded.time, current_play_time);
-+}
-+
- /* Builds the two item rings of the smith's screens: the items that can be handed in (mode 0: those that can still
-    gain a level, mode 1: any idle one) at item_list_cursor, and at smith_collect_list_top the items handed in earlier whose time is
-    up. Each ring's count goes to handover_list_count / owned_list_count. */
-@@ -2727,6 +2797,7 @@ static void Smith_BuildItemRings(s32 mode) {
+@@ -2727,6 +2789,7 @@ static void Smith_BuildItemRings(s32 mode) {
      MenuItem *first = NULL;
      s32 count = 0;
      s32 i;
@@ -6122,7 +6114,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
  
      item_list_top[0] = NULL;
      item_list_page_mark[0] = NULL;
-@@ -2782,11 +2853,12 @@ static void Smith_BuildItemRings(s32 mode) {
+@@ -2782,11 +2845,12 @@ static void Smith_BuildItemRings(s32 mode) {
      owned_list_first = NULL;
      owned_list_last_page = NULL;
      PlayTime_Update();
@@ -6136,7 +6128,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                      // match: written out; through APPEND's `(node)->next` the item pointer is reduced differently
                      count++;
                      if (count == 7) {
-@@ -2802,7 +2874,7 @@ static void Smith_BuildItemRings(s32 mode) {
+@@ -2802,7 +2866,7 @@ static void Smith_BuildItemRings(s32 mode) {
                  }
              } else {
                  if (i != 220 && worn_item_level_records[i - 220].in_smith_rings != 0 && !(item_name_defs[i].state & 2) &&
@@ -6145,7 +6137,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                      count++;
                      if (count == 7) {
                          smith_collect_list_page_mark[0] = &all_item_entries[i];
-@@ -2887,6 +2959,7 @@ void Smith_Run(void) {
+@@ -2887,6 +2951,7 @@ void Smith_Run(void) {
                  menu_buttons = 0;
              }
          }
@@ -6153,7 +6145,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      }
      sceGsSyncPath(0, 0);
      while (sceGsSyncV(0) != 0) {
-@@ -2927,7 +3000,7 @@ static s32 Smith_Start(void) {
+@@ -2927,7 +2992,7 @@ static s32 Smith_Start(void) {
      packet[7] = 0;
      while ((*D2_CHCR & D_CHCR_STR) || (*GIF_STAT & GIF_STAT_APATH));
      *D2_QWC = 2;
@@ -6162,7 +6154,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      *D2_CHCR = D_CHCR_STR;
      memset(screen_part_alphas, 0, 0x400);
      memset(panel_part_alphas, 0, 0x400);
-@@ -2960,7 +3033,7 @@ static s32 Smith_CopyFrameToTexture(void) {
+@@ -2960,7 +3025,7 @@ static s32 Smith_CopyFrameToTexture(void) {
      packet[1] = 0x100B4000; // match: the tag word packet[0] is written last
      packet[2] = 0xE;
      packet[3] = 0;
@@ -6171,7 +6163,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      packet[6] = 0x4C;
      packet[7] = 0;
      packet[8] = 0;
-@@ -2975,7 +3048,7 @@ static s32 Smith_CopyFrameToTexture(void) {
+@@ -2975,7 +3040,7 @@ static s32 Smith_CopyFrameToTexture(void) {
      packet[17] = 0xE00000;
      packet[18] = 0x40;
      packet[19] = 0;
@@ -6180,7 +6172,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      packet[22] = 0x6;
      packet[23] = 0;
      packet[24] = 0x80808080;
-@@ -3024,7 +3097,7 @@ static s32 Smith_CopyFrameToTexture(void) {
+@@ -3024,7 +3089,7 @@ static s32 Smith_CopyFrameToTexture(void) {
      packet[69] = 0;
      packet[70] = 0x5;
      packet[71] = 0;
@@ -6189,7 +6181,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      packet[74] = 0x4C;
      packet[75] = 0;
      packet[76] = 0;
-@@ -3058,7 +3131,7 @@ static s32 Smith_CopyFrameToTexture(void) {
+@@ -3058,7 +3123,7 @@ static s32 Smith_CopyFrameToTexture(void) {
      packet[0] = 0x8019;
      while ((*D2_CHCR & D_CHCR_STR) || (*GIF_STAT & GIF_STAT_APATH));
      *D2_QWC = 26;
@@ -6198,7 +6190,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      *D2_CHCR = D_CHCR_STR;
      sceGsSyncPath(0, 0);
      smith_run_step++;
-@@ -3133,11 +3206,34 @@ static void Smith_ChainModels(void) {
+@@ -3133,11 +3198,34 @@ static void Smith_ChainModels(void) {
      }
  }
  
@@ -6215,7 +6207,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
 +            continue;
 +        }
 +        if ((i < 220 ? weapon_level_records[i - 150].in_smith_rings : worn_item_level_records[i - 220].in_smith_rings) != 0 &&
-+            !(item_name_defs[i].state & 2) && (held || Smith_SecondsLeft(i) <= 0)) {
++            !(item_name_defs[i].state & 2) && (held || SmithJobs_SecondsLeft(i) <= 0)) {
 +            count++;
 +        }
 +    }
@@ -6234,7 +6226,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      s32 bar_drawn;
      MenuCursorBar bar;
      u32 full_alpha;
-@@ -3152,8 +3248,16 @@ static void Smith_UpdateSelectScreen(HandlerContext *context) {
+@@ -3152,8 +3240,16 @@ static void Smith_UpdateSelectScreen(HandlerContext *context) {
              context->active_list++;
          }
      }
@@ -6253,7 +6245,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
  
      bar_drawn = FALSE;
      for (i = 0; i < pretune_part_count; i++) {
-@@ -3176,14 +3280,24 @@ static void Smith_UpdateSelectScreen(HandlerContext *context) {
+@@ -3176,14 +3272,24 @@ static void Smith_UpdateSelectScreen(HandlerContext *context) {
              MenuDraw_Bar(&bar);
          }
          ((int (*)(s8))Menu_SetBlendMode)(pretune_parts[i].blend_mode); // match: the byte is passed sign-extended here
@@ -6280,7 +6272,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
          }
      }
  
-@@ -3352,7 +3466,7 @@ static void Smith_UpdateUpgradeList(HandlerContext *context) {
+@@ -3352,7 +3458,7 @@ static void Smith_UpdateUpgradeList(HandlerContext *context) {
      s32 row;
      s32 number;
      s32 index;
@@ -6289,7 +6281,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      s32 entry;
      s32 variant;
      f32 angle;
-@@ -3388,22 +3502,24 @@ static void Smith_UpdateUpgradeList(HandlerContext *context) {
+@@ -3388,22 +3494,24 @@ static void Smith_UpdateUpgradeList(HandlerContext *context) {
          if (kind == 3) {
              switch (tune_parts[i].slot) {
              case 0:
@@ -6318,7 +6310,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      item = item_list_top[0];
      for (row = 0; row < 7; row++, item = item->prev) {
          if (item == item_list_cursor[0]) {
-@@ -3430,7 +3546,7 @@ static void Smith_UpdateUpgradeList(HandlerContext *context) {
+@@ -3430,7 +3538,7 @@ static void Smith_UpdateUpgradeList(HandlerContext *context) {
      for (line = 0, node = item_list_top[0]; line < 7; node = node->prev, line++) {
          def = &item_name_defs[node->item_number];
          MenuText_SetPen(word);
@@ -6327,7 +6319,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
          word.f.mid16 += 0xB0;
          if (item_list_page_mark[0]->prev == node) {
              break;
-@@ -3490,7 +3606,7 @@ static void Smith_UpdateUpgradeList(HandlerContext *context) {
+@@ -3490,7 +3598,7 @@ static void Smith_UpdateUpgradeList(HandlerContext *context) {
              }
              for (i = 0; i < shop_g_part_count; i++) {
                  SELECT_PART((s8)shop_g_parts[i].blend_mode);
@@ -6336,7 +6328,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                  SELECT_PART(0);
              }
              parts = shop_g_parts;
-@@ -3522,7 +3638,7 @@ static void Smith_UpdateUpgradeList(HandlerContext *context) {
+@@ -3522,7 +3630,7 @@ static void Smith_UpdateUpgradeList(HandlerContext *context) {
              }
              for (i = 0; i < shop_g2_part_count; i++) {
                  SELECT_PART((s8)shop_g2_parts[i].blend_mode);
@@ -6345,7 +6337,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                  SELECT_PART(0);
              }
              parts = shop_g2_parts;
-@@ -3555,7 +3671,7 @@ static void Smith_UpdateUpgradeList(HandlerContext *context) {
+@@ -3555,7 +3663,7 @@ static void Smith_UpdateUpgradeList(HandlerContext *context) {
              }
              for (i = 0; i < shop_a_part_count; i++) {
                  SELECT_PART((s8)shop_a_parts[i].blend_mode);
@@ -6354,7 +6346,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                  SELECT_PART(0);
              }
              parts = shop_a_parts;
-@@ -3599,7 +3715,7 @@ static void Smith_UpdateUpgradeList(HandlerContext *context) {
+@@ -3599,7 +3707,7 @@ static void Smith_UpdateUpgradeList(HandlerContext *context) {
      word.raw = 0x000A875083207080;
      MenuText_SetPen(word);
      if (entry != 0) {
@@ -6363,7 +6355,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      }
      if ((menu_buttons & PAD_CROSS) && modal_input_locked == 0) {
          if ((item_list_cursor[0]->item_number < 220 ? GetWeaponLevel(item_list_cursor[0]->item_number - 150) < 100
-@@ -3687,6 +3803,114 @@ static void Smith_UpdateUpgradeList(HandlerContext *context) {
+@@ -3687,6 +3795,114 @@ static void Smith_UpdateUpgradeList(HandlerContext *context) {
      }
  }
  
@@ -6478,7 +6470,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
  /* The screen Smith_UpdateUpgradeList opens for the item chosen from its list: draws the parts, the list with the item's panel,
     its name and its text, waits for accept or cancel and fades out. On accept the item's record gets level 100, the
     play time of now and the flag that makes that time count (LevelDef.upgrade_wait_minutes minutes, shown through D_00446E38); item
-@@ -3706,7 +3930,7 @@ static void Smith_UpdateUpgradeConfirm(HandlerContext *context) {
+@@ -3706,7 +3922,7 @@ static void Smith_UpdateUpgradeConfirm(HandlerContext *context) {
      s32 row;
      s32 number;
      s32 index;
@@ -6487,7 +6479,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      s32 entry;
      s32 variant;
      f32 angle;
-@@ -3734,19 +3958,19 @@ static void Smith_UpdateUpgradeConfirm(HandlerContext *context) {
+@@ -3734,19 +3950,19 @@ static void Smith_UpdateUpgradeConfirm(HandlerContext *context) {
          if (kind == 3) {
              switch (tune_parts[i].slot) {
              case 0:
@@ -6511,7 +6503,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
          }
          SELECT_PART(0);
      }
-@@ -3805,7 +4029,7 @@ static void Smith_UpdateUpgradeConfirm(HandlerContext *context) {
+@@ -3805,7 +4021,7 @@ static void Smith_UpdateUpgradeConfirm(HandlerContext *context) {
              }
              for (i = 0; i < shop_g_part_count; i++) {
                  SELECT_PART((s8)shop_g_parts[i].blend_mode);
@@ -6520,7 +6512,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                  SELECT_PART(0);
              }
              parts = shop_g_parts;
-@@ -3838,7 +4062,7 @@ static void Smith_UpdateUpgradeConfirm(HandlerContext *context) {
+@@ -3838,7 +4054,7 @@ static void Smith_UpdateUpgradeConfirm(HandlerContext *context) {
              for (i = 0; i < shop_g2_part_count; i++) {
                  SELECT_PART((s8)shop_g2_parts[i].blend_mode);
                  // match: called as returning a value, which keeps $2 away from the pointer formed for the next call
@@ -6529,7 +6521,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                  SELECT_PART((s8)shop_g2_parts[i].blend_mode); // match: the other lists hand 0 here
              }
              parts = shop_g2_parts;
-@@ -3871,7 +4095,7 @@ static void Smith_UpdateUpgradeConfirm(HandlerContext *context) {
+@@ -3871,7 +4087,7 @@ static void Smith_UpdateUpgradeConfirm(HandlerContext *context) {
              }
              for (i = 0; i < shop_a_part_count; i++) {
                  SELECT_PART((s8)shop_a_parts[i].blend_mode);
@@ -6538,7 +6530,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                  SELECT_PART(0);
              }
              parts = shop_a_parts;
-@@ -3909,24 +4133,45 @@ static void Smith_UpdateUpgradeConfirm(HandlerContext *context) {
+@@ -3909,24 +4125,45 @@ static void Smith_UpdateUpgradeConfirm(HandlerContext *context) {
      for (row = 0, item = item_list_top[0]; row < 7; item = item->prev, row++) {
          def = &item_name_defs[item->item_number];
          MenuText_SetPen(word);
@@ -6588,7 +6580,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      selected = item_list_cursor[0];
      table = Message_GetFontText(menu_heap);
      text_index = selected->item_number + MSG_ITEM_TEXT_FIRST + 1;
-@@ -3937,7 +4182,10 @@ static void Smith_UpdateUpgradeConfirm(HandlerContext *context) {
+@@ -3937,7 +4174,10 @@ static void Smith_UpdateUpgradeConfirm(HandlerContext *context) {
          MenuText_DrawWordWrappedLong((u16 *)(table + entry), 0x33);
      }
      if (modal_input_locked == 0) {
@@ -6600,7 +6592,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
              Sound_PlayMenu(0);
              smith_screen_state = 2;
              smith_panel_state = 2;
-@@ -4017,6 +4265,7 @@ static void Smith_UpdateUpgradeConfirm(HandlerContext *context) {
+@@ -4017,6 +4257,7 @@ static void Smith_UpdateUpgradeConfirm(HandlerContext *context) {
                  if (smith_screen_state == 4) {
                      PlayTime_Update();
                      bought = item_list_cursor[0];
@@ -6608,7 +6600,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                      if (bought->item_number < 220) {
                          if (bought->item_number == ITEM_BROKEN_KATANA) {
                              item_counts[ITEM_BROKEN_KATANA] = 0;
-@@ -4025,22 +4274,23 @@ static void Smith_UpdateUpgradeConfirm(HandlerContext *context) {
+@@ -4025,22 +4266,23 @@ static void Smith_UpdateUpgradeConfirm(HandlerContext *context) {
                              // forming the table's address out of this one (it does for "- 149")
                              *(ClockTime *)weapon_level_records[bought->item_number - 150 + 1].last_upgraded.bytes = current_play_time;
                              GetWeaponRecord(bought->item_number - 149)->level = 100;
@@ -6637,7 +6629,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                          Menu_ClearEquipSlot(item_list_cursor[0]->group);
                      }
                      context->active_list = 0;
-@@ -4085,7 +4335,7 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
+@@ -4085,7 +4327,7 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
      s32 row;
      s32 number;
      s32 index;
@@ -6646,7 +6638,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      s32 entry;
      s32 variant;
      f32 angle;
-@@ -4122,24 +4372,24 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
+@@ -4122,24 +4364,24 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
          if (kind == 3) {
              switch (tune_parts[i].slot) {
              case 0:
@@ -6676,7 +6668,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
          }
          SELECT_PART(0);
      }
-@@ -4148,6 +4398,8 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
+@@ -4148,6 +4390,8 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
          // the loop body: its three fields then leave the loop in the first loop pass and 0xFF only in the second.
          // The word's top byte is not used and cannot be told from the code.
          corner.raw = 0x000864707C306FE0;
@@ -6685,7 +6677,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
          item = item_list_top[0];
          for (row = 0; row < 7; row++, item = item->prev) {
              if (item == item_list_cursor[0]) {
-@@ -4178,7 +4430,7 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
+@@ -4178,7 +4422,7 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
      for (line = 0, node = item_list_top[0]; line < 7; node = node->prev, line++) {
          def = &item_name_defs[node->item_number];
          MenuText_SetPen(word);
@@ -6694,7 +6686,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
          word.f.mid16 += 0xB0;
          if (item_list_page_mark[0]->prev == node) {
              break;
-@@ -4241,7 +4493,7 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
+@@ -4241,7 +4485,7 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
              }
              for (i = 0; i < shop_g_part_count; i++) {
                  SELECT_PART((s8)shop_g_parts[i].blend_mode);
@@ -6703,7 +6695,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                  SELECT_PART(0);
              }
              parts = shop_g_parts;
-@@ -4273,7 +4525,7 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
+@@ -4273,7 +4517,7 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
              }
              for (i = 0; i < shop_g2_part_count; i++) {
                  SELECT_PART((s8)shop_g2_parts[i].blend_mode);
@@ -6712,7 +6704,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                  SELECT_PART(0);
              }
              parts = shop_g2_parts;
-@@ -4306,7 +4558,7 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
+@@ -4306,7 +4550,7 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
              }
              for (i = 0; i < shop_a_part_count; i++) {
                  SELECT_PART((s8)shop_a_parts[i].blend_mode);
@@ -6721,7 +6713,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                  SELECT_PART(0);
              }
              parts = shop_a_parts;
-@@ -4341,18 +4593,50 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
+@@ -4341,18 +4585,50 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
          }
      }
      if (smith_confirm_shown != 0) {
@@ -6774,7 +6766,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      }
      selected = item_list_cursor[0];
      table = Message_GetFontText(menu_heap);
-@@ -4364,12 +4648,16 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
+@@ -4364,12 +4640,16 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
          MenuText_DrawWordWrappedLong((u16 *)(table + entry), 0x33);
      }
      if (modal_input_locked == 0) {
@@ -6792,7 +6784,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                  Sound_PlayMenu(0);
                  smith_screen_state = 3;
                  modal_input_locked = 1;
-@@ -4475,20 +4763,21 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
+@@ -4475,20 +4755,21 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
                      smith_upgrade_choice = 0;
                  } else if (smith_screen_state == 7) {
                      PlayTime_Update();
@@ -6817,7 +6809,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                              break;
                          }
                      } else {
-@@ -4496,23 +4785,24 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
+@@ -4496,23 +4777,24 @@ static void Smith_UpdateListWithConfirm(HandlerContext *context) {
                          switch (smith_upgrade_choice) {
                          case 0:
                              worn_item_level_records[item_list_cursor[0]->item_number - 220].gained_values[0]++;
@@ -6847,7 +6839,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                          Menu_ClearEquipSlot(item_list_cursor[0]->group);
                      }
                      smith_handler = Smith_UpdateSelectScreen;
-@@ -4563,7 +4853,7 @@ static void Smith_UpdateItemScreen(HandlerContext *context) {
+@@ -4563,7 +4845,7 @@ static void Smith_UpdateItemScreen(HandlerContext *context) {
      s32 line_offset;
      s32 number;
      s32 index;
@@ -6856,7 +6848,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      s32 entry;
      s32 variant;
      f32 angle;
-@@ -4582,6 +4872,9 @@ static void Smith_UpdateItemScreen(HandlerContext *context) {
+@@ -4582,6 +4864,9 @@ static void Smith_UpdateItemScreen(HandlerContext *context) {
      }
      line_count = 3;
      smith_upgrade_choice = (s8)(smith_upgrade_choice + 3) % line_count;
@@ -6866,7 +6858,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      D_00446E30 = 100;
      if (item_list_cursor[0]->item_number < 220) {
          D_00446E34 = GetWeaponLevel(item_list_cursor[0]->item_number - 150);
-@@ -4596,7 +4889,7 @@ static void Smith_UpdateItemScreen(HandlerContext *context) {
+@@ -4596,7 +4881,7 @@ static void Smith_UpdateItemScreen(HandlerContext *context) {
      bar_drawn = FALSE;
      for (i = 0; i < tune_s_part_count; i++) {
          if (!bar_drawn && tune_s_parts[i].has_cursor_bar == 1) {
@@ -6875,7 +6867,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
              bar_drawn = TRUE;
              bar.first.f.lo16 = word.f.lo16;
              line_offset = smith_upgrade_choice * 0xB0; // match: kept in a variable, or the sums below fold to constants
-@@ -4621,7 +4914,7 @@ static void Smith_UpdateItemScreen(HandlerContext *context) {
+@@ -4621,7 +4906,7 @@ static void Smith_UpdateItemScreen(HandlerContext *context) {
          }
          kind = tune_s_parts[i].handler_index;
          SELECT_PART((s8)tune_s_parts[i].blend_mode);
@@ -6884,7 +6876,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
          SELECT_PART(0);
      }
      MenuText_SetColor(menu_draw_color);
-@@ -4675,7 +4968,7 @@ static void Smith_UpdateItemScreen(HandlerContext *context) {
+@@ -4675,7 +4960,7 @@ static void Smith_UpdateItemScreen(HandlerContext *context) {
              variant = player_weapon[item_list_cursor[0]->group];
              for (i = 0; i < shop_g_part_count; i++) {
                  SELECT_PART((s8)shop_g_parts[i].blend_mode);
@@ -6893,7 +6885,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                  SELECT_PART(0);
              }
              parts = shop_g_parts;
-@@ -4700,7 +4993,7 @@ static void Smith_UpdateItemScreen(HandlerContext *context) {
+@@ -4700,7 +4985,7 @@ static void Smith_UpdateItemScreen(HandlerContext *context) {
              variant = player_weapon[item_list_cursor[0]->group];
              for (i = 0; i < shop_g2_part_count; i++) {
                  SELECT_PART((s8)shop_g2_parts[i].blend_mode);
@@ -6902,7 +6894,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                  SELECT_PART(0);
              }
              parts = shop_g2_parts;
-@@ -4726,7 +5019,7 @@ static void Smith_UpdateItemScreen(HandlerContext *context) {
+@@ -4726,7 +5011,7 @@ static void Smith_UpdateItemScreen(HandlerContext *context) {
              D_00446E2C = 100;
              for (i = 0; i < shop_a_part_count; i++) {
                  SELECT_PART((s8)shop_a_parts[i].blend_mode);
@@ -6911,7 +6903,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                  SELECT_PART(0);
              }
              parts = shop_a_parts;
-@@ -4764,10 +5057,10 @@ static void Smith_UpdateItemScreen(HandlerContext *context) {
+@@ -4764,10 +5049,10 @@ static void Smith_UpdateItemScreen(HandlerContext *context) {
      table = Message_GetFontText(menu_heap);
      text_index = selected->item_number + MSG_ITEM_TEXT_FIRST + 1;
      entry = ((s32 *)table)[text_index];
@@ -6924,44 +6916,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      }
      if (modal_input_locked == 0) {
          if (menu_buttons & PAD_CROSS) {
-@@ -4852,6 +5145,36 @@ static void Smith_UpdateItemScreen(HandlerContext *context) {
-     }
- }
- 
-+/* PC: Smith job timers: a row of Receive's list before its name is drawn: the colour the name takes (the menus' grey,
-+   0x40, while the smith is still at work on the item, else menu_draw_color) and the time left, m:ss in the menus' Latin
-+   glyphs, at the row's right end (the cursor bar's, less a glyph: the names start a glyph in from its left). */
-+static void Smith_DrawJobTime(s32 item_number, GsPackedWord pen) {
-+    ColorBytes grey = menu_draw_color;
-+    char digits[16];
-+    u16 text[16];
-+    s32 left;
-+    s32 length;
-+    s32 i;
-+
-+    if (!port_smith_jobs() || (left = Smith_SecondsLeft(item_number)) <= 0) {
-+        MenuText_SetColor(menu_draw_color);
-+        return;
-+    }
-+    grey.red = grey.green = grey.blue = 0x40;
-+    MenuText_SetColor(grey);
-+    if (left > 999 * 60 + 59) {
-+        left = 999 * 60 + 59;
-+    }
-+    length = sprintf(digits, "%d:%02d", left / 60, left % 60);
-+    for (i = 0; i < length; i++) {
-+        text[i] = (u16)(0x0800 | (digits[i] - 0x20)); /* the menus' Latin glyphs: 0x0800 + (character - 0x20) */
-+    }
-+    text[length] = 0xFFFF;
-+    pen.f.lo16 = 0x6FE0 + 0x1240 - 0xA0 - length * 0xA0;
-+    MenuText_SetPen(pen);
-+    MenuText_DrawLine(text, 0x1A);
-+}
-+
- /* The item list screen over the smith_collect_list_cursor ring, a twin of Smith_UpdateUpgradeList: draws the seven rows, the turning model
-    and the selected item's panel, and fades the screen in and out. Leaving with the 0x4000 button clears the
-    chosen item's LevelRecord.in_smith_rings before going back to Smith_UpdateSelectScreen. */
-@@ -4869,7 +5192,7 @@ static void Smith_UpdateCollectList(HandlerContext *context) {
+@@ -4869,7 +5154,7 @@ static void Smith_UpdateCollectList(HandlerContext *context) {
      s32 row;
      s32 number;
      s32 index;
@@ -6970,7 +6925,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      s32 entry;
      s32 variant;
      f32 angle;
-@@ -4885,6 +5208,9 @@ static void Smith_UpdateCollectList(HandlerContext *context) {
+@@ -4885,6 +5170,9 @@ static void Smith_UpdateCollectList(HandlerContext *context) {
          smith_handler = Smith_UpdateSelectScreen;
          return;
      }
@@ -6980,7 +6935,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      if (smith_screen_state < 2) {
          Smith_MoveListCursor(context);
      }
-@@ -4905,22 +5231,25 @@ static void Smith_UpdateCollectList(HandlerContext *context) {
+@@ -4905,22 +5193,25 @@ static void Smith_UpdateCollectList(HandlerContext *context) {
          if (kind == 3) {
              switch (tune_parts[i].slot) {
              case 0:
@@ -7010,11 +6965,11 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      item = smith_collect_list_top[0];
      for (row = 0; row < 7; row++, item = item->prev) {
          if (item == smith_collect_list_cursor[0]) {
-@@ -4946,13 +5275,15 @@ static void Smith_UpdateCollectList(HandlerContext *context) {
+@@ -4946,13 +5237,15 @@ static void Smith_UpdateCollectList(HandlerContext *context) {
      word.raw = 0x0C7A12007C307080;
      for (line = 0, node = smith_collect_list_top[0]; line < 7; node = node->prev, line++) {
          def = &item_name_defs[node->item_number];
-+        Smith_DrawJobTime(node->item_number, word); /* PC: Smith job timers: grey, with the time left */
++        SmithJobs_DrawTime(node->item_number, word); /* PC: Smith job timers: grey, with the time left */
          MenuText_SetPen(word);
 -        MenuText_DrawLine((u16 *)def, 0x1A);
 +        Trade_DrawOwnedName(node->item_number); /* PC: " (E)" after what is equipped */
@@ -7023,11 +6978,11 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
              break;
          }
      }
-+    MenuText_SetColor(menu_draw_color); /* PC: (Smith_DrawJobTime's grey) */
++    MenuText_SetColor(menu_draw_color); /* PC: (SmithJobs_DrawTime's grey) */
      memset(scale, 0, 0x40);
      scale[10] = scale[5] = scale[0] = 0.8f;
      scale[15] = 1.0f;
-@@ -5007,7 +5338,7 @@ static void Smith_UpdateCollectList(HandlerContext *context) {
+@@ -5007,7 +5300,7 @@ static void Smith_UpdateCollectList(HandlerContext *context) {
              }
              for (i = 0; i < shop_g_part_count; i++) {
                  SELECT_PART((s8)shop_g_parts[i].blend_mode);
@@ -7036,7 +6991,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                  SELECT_PART(0);
              }
              parts = shop_g_parts;
-@@ -5039,7 +5370,7 @@ static void Smith_UpdateCollectList(HandlerContext *context) {
+@@ -5039,7 +5332,7 @@ static void Smith_UpdateCollectList(HandlerContext *context) {
              }
              for (i = 0; i < shop_g2_part_count; i++) {
                  SELECT_PART((s8)shop_g2_parts[i].blend_mode);
@@ -7045,7 +7000,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                  SELECT_PART(0);
              }
              parts = shop_g2_parts;
-@@ -5072,7 +5403,7 @@ static void Smith_UpdateCollectList(HandlerContext *context) {
+@@ -5072,7 +5365,7 @@ static void Smith_UpdateCollectList(HandlerContext *context) {
              }
              for (i = 0; i < shop_a_part_count; i++) {
                  SELECT_PART((s8)shop_a_parts[i].blend_mode);
@@ -7054,7 +7009,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                  SELECT_PART(0);
              }
              parts = shop_a_parts;
-@@ -5114,10 +5445,12 @@ static void Smith_UpdateCollectList(HandlerContext *context) {
+@@ -5114,10 +5407,12 @@ static void Smith_UpdateCollectList(HandlerContext *context) {
      word.raw = 0x000A875083207080;
      MenuText_SetPen(word);
      if (entry != 0) {
@@ -7063,13 +7018,13 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      }
      if (modal_input_locked == 0) {
 -        if (menu_buttons & PAD_CROSS) {
-+        if ((menu_buttons & PAD_CROSS) && port_smith_jobs() && Smith_SecondsLeft(smith_collect_list_cursor[0]->item_number) > 0) {
++        if ((menu_buttons & PAD_CROSS) && port_smith_jobs() && SmithJobs_SecondsLeft(smith_collect_list_cursor[0]->item_number) > 0) {
 +            Sound_PlayMenu(3); /* PC: Smith job timers: not finished yet */
 +        } else if (menu_buttons & PAD_CROSS) {
              Sound_PlayMenu(0);
              smith_screen_state = 2;
              smith_panel_state = 3;
-@@ -5313,6 +5646,7 @@ void SaveScreen_Run(void) {
+@@ -5313,6 +5608,7 @@ void SaveScreen_Run(void) {
                  menu_buttons = 0;
              }
          }
@@ -7077,7 +7032,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      }
      sceGsSyncPath(0, 0);
      while (sceGsSyncV(0) != 0) {
-@@ -5400,7 +5734,7 @@ static s32 SaveScreen_DrawBackground(void) {
+@@ -5400,7 +5696,7 @@ static s32 SaveScreen_DrawBackground(void) {
      packet->first_frame_z_corner1 = 0;
      packet->first_frame_xy_corner1_register = 5;
      packet->first_frame_xy_corner1_pad = 0;
@@ -7086,7 +7041,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      packet->second_frame_register = 0x4C;
      packet->second_frame_pad = 0;
      packet->second_frame_st_corner0_s = 0;
-@@ -5434,7 +5768,7 @@ static s32 SaveScreen_DrawBackground(void) {
+@@ -5434,7 +5730,7 @@ static s32 SaveScreen_DrawBackground(void) {
      packet->gif_tag = 0x8019;
      while ((*D2_CHCR & D_CHCR_STR) || (*GIF_STAT & GIF_STAT_APATH));
      *D2_QWC = 0x1A;
@@ -7095,7 +7050,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      *D2_CHCR = D_CHCR_STR;
      sceGsSyncPath(0, 0);
      menu_draw_color.red = menu_draw_color.green = menu_draw_color.blue = 0x80;
-@@ -5489,11 +5823,11 @@ static int SaveScreen_Start(HandlerContext *context) {
+@@ -5489,11 +5785,11 @@ static int SaveScreen_Start(HandlerContext *context) {
      packet[7] = 0;
      while ((*D2_CHCR & D_CHCR_STR) || (*GIF_STAT & GIF_STAT_APATH));
      *D2_QWC = 2;
@@ -7109,7 +7064,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
      screen = &save_screen_state;
      screen->dialog_id = -1;
      screen->card_update_result = 0;
-@@ -5544,8 +5878,25 @@ static int SaveScreen_CutModelChain(void) {
+@@ -5544,8 +5840,25 @@ static int SaveScreen_CutModelChain(void) {
      return 1;
  }
  
@@ -7136,7 +7091,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
  static void SaveScreen_UpdateCardSelect(void) {
      MenuCursorBar bar;
      GsPackedWord unused_corner;
-@@ -5555,6 +5906,9 @@ static void SaveScreen_UpdateCardSelect(void) {
+@@ -5555,6 +5868,9 @@ static void SaveScreen_UpdateCardSelect(void) {
      s32 slot;
      s32 card_flags;
      PadReport *report;
@@ -7146,7 +7101,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
  
      card_result = SaveCard_Update();
      if (SaveCard_HasCard(save_screen_state.selected_card) == 0 && save_screen_state.dialog_id == 14) {
-@@ -5563,30 +5917,32 @@ static void SaveScreen_UpdateCardSelect(void) {
+@@ -5563,30 +5879,32 @@ static void SaveScreen_UpdateCardSelect(void) {
      if (save_screen_state.check_finished == 0 && SaveCard_IsCheckRunning() == 0) {
          save_screen_state.input_locked = 0;
          save_screen_state.check_finished = 1;
@@ -7186,7 +7141,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                  }
              }
              break;
-@@ -5600,75 +5956,78 @@ static void SaveScreen_UpdateCardSelect(void) {
+@@ -5600,75 +5918,78 @@ static void SaveScreen_UpdateCardSelect(void) {
              case 14:
              case 15:
              case 21:
@@ -7284,7 +7239,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
          // match: a depth nothing reads; without it the 64-bit mask of the bar's depth field is loaded after the branch below
          unused_corner.f.mid24 = 0x5F370;
          bar.first.f.lo16 = 0x7580;
-@@ -5781,19 +6140,27 @@ static void SaveScreen_UpdateCardSelect(void) {
+@@ -5781,19 +6102,27 @@ static void SaveScreen_UpdateCardSelect(void) {
          save_screen_state.card_op_running = 0;
          SaveCard_StartCheck(1);
      } else if (save_screen_state.card_op_running == 0 && save_screen_state.input_locked == 0) {
@@ -7321,7 +7276,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                      if (save_screen_state.dialog_id == 14) {
                          if (SaveCard_StartReadList(save_screen_state.selected_card, 0) == 0) {
                              save_screen_state.card_op_running = 1;
-@@ -5929,8 +6296,11 @@ static void SaveScreen_UpdateSaveList(void) {
+@@ -5929,8 +6258,11 @@ static void SaveScreen_UpdateSaveList(void) {
      PadReport *report;
      s32 same_count;
      s32 save_state;
@@ -7333,7 +7288,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
  
      info[0] = (CardSaveInfo *)SaveCard_GetSaveInfo(save_line_slots[0]);
      D_00446DF4 = info[0]->level;
-@@ -6030,29 +6400,44 @@ static void SaveScreen_UpdateSaveList(void) {
+@@ -6030,29 +6362,44 @@ static void SaveScreen_UpdateSaveList(void) {
          }
      }
  
@@ -7383,7 +7338,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
              break;
          }
          SET_PART_MODE(0);
-@@ -6066,8 +6451,10 @@ static void SaveScreen_UpdateSaveList(void) {
+@@ -6066,8 +6413,10 @@ static void SaveScreen_UpdateSaveList(void) {
              if (kind != 0) {
                  text = (char *)table + kind;
                  MenuText_SetPen(word);
@@ -7396,7 +7351,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
              }
          }
          word.f.mid16 += 0x340;
-@@ -6079,25 +6466,25 @@ static void SaveScreen_UpdateSaveList(void) {
+@@ -6079,25 +6428,25 @@ static void SaveScreen_UpdateSaveList(void) {
          if (kind == 3) {
              switch (save_screen_state.list_step) {
              case 6:
@@ -7429,7 +7384,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
                  break;
              }
          } else {
-@@ -6109,14 +6496,17 @@ static void SaveScreen_UpdateSaveList(void) {
+@@ -6109,14 +6458,17 @@ static void SaveScreen_UpdateSaveList(void) {
              case 10:
              case 11:
              case 20:
@@ -7449,7 +7404,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..b03a5ccfde11b5d603d0f773972b1ed3
          bar.first.f.lo16 = 0x7490;
          bar.first.f.mid16 = save_screen_state.confirm_choice * 0xC0 + 0x80A0;
          bar.first.f.mid24 = 0x5F370;
-@@ -6370,4 +6760,8 @@ static void SaveScreen_UpdateSaveList(void) {
+@@ -6370,4 +6722,8 @@ static void SaveScreen_UpdateSaveList(void) {
          }
          break;
      }
