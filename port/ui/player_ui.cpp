@@ -47,6 +47,7 @@
 
 #include "../overlay/update_badge.h"
 
+#include "port/game_restart.h"
 #include "port/mod_api.h" // the mods' pages (modding/include/holyland_mod.h)
 #include "port/mod_link_request.hpp"
 
@@ -372,6 +373,10 @@ void end_setup() {
     port_settings_changed();
     menu.model.open_at(0);
     set_open(false);
+    if (ui::language_restart_due()) {
+        std::fprintf(stderr, "[ui] setup chose another of the disc's languages: starting again in it\n");
+        port_game_restart(); // (the settings saved first; does not return)
+    }
 }
 
 void press(ui::MenuInput input) {

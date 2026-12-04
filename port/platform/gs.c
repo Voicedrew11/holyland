@@ -236,6 +236,7 @@ static int open_pc_renderer(void) {
     port_options.native_aniso = gsr_set_aniso(port_options.native_aniso);
     gsr_set_2d(port_options.native_2d);
     gsr_set_font(port_options.font);
+    gsr_set_disc(port_disc_played());
     send_glyphs(port_options.glyphs);
     gsr_set_layer_z(port_options.native_layer_z);
     gsr_set_native_draw(GSN_NATIVE_DRAW_NATIVE);
@@ -1096,7 +1097,7 @@ int port_hint_parts(float x0, float x1, float y0, float y1, float u0, float u1, 
     for (int i = 0; i < 4; i++) {
         widths_u[i] = atomic_load(&face_widths_u[i]);
     }
-    count = gsr_hint_parts(&sprite, widths_u, out);
+    count = gsr_hint_parts(&sprite, widths_u, port_disc_played(), out);
     for (int i = 0; i < count; i++) {
         parts[i] = (PortHintPart){out[i].x0, out[i].x1, out[i].u0, out[i].u1, out[i].v0, out[i].v1};
     }

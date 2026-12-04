@@ -27,6 +27,7 @@ SetupRowRef own(SetupOwn row) {
 
 // ---- The pages ----------------------------------------------------------------------------------------------------
 const SetupRowRef welcome_rows[] = {
+    {"general", "Language"}, // (only for a disc with several: the European one)
     own(SetupOwn::card_ps2), own(SetupOwn::card_balanced), own(SetupOwn::card_modern), own(SetupOwn::card_keep),
     own(SetupOwn::skip),     own(SetupOwn::cancel),
 };

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Holyland (named Darker Reality from 2026-11-18 to 2026-11-20) is a native PC port (Windows, Linux; 64-bit) of King's Field IV, built from the
 [kfiv-decomp](https://github.com/Voicedrew11/kfiv-decomp) decompilation of the PS2 game. The game's own
-C is compiled as is (with patches); `port/` stands in for the PS2 beneath it. No game data is in the repo:
+C is compiled as is (with patches); `port/` stands in for the PS2 beneath it. Any of the North American, European or Japanese discs plays (docs/port/DISCS.md). No game data is in the repo:
 running needs the owner's disc image (`--disc <iso, chd or folder>` or `KF4_DISC`).
 
 `README.md` is out of date (it still says "step 0"). Trust the code and the git log.
@@ -119,6 +119,10 @@ Test scripts in `tools/` (see `tools/README.md`): `boot_test.py`, `frame_test.py
   (`port/platform/ee_address.c`, `memory.c`).
 - Save states are exact but tied to one build. Quick saves (F2/F4) are the game's own save and survive
   updates.
+- Discs (`docs/port/DISCS.md`): the North American, European and Japanese discs all play, in any language the disc
+  has (`--language`, F1 General Language). `port/platform/disc_release.c` picks the archive and maps the game's names
+  to it; `port/platform/disc_fixes.c` makes every member that is not language the North American one's, from hashes
+  and small edits made by `tools/make_disc_fixes.py`.
 - Mods (`port/platform/mods.c`, `docs/port/MODS.md`): `<data folder>/mods/<mod>/files/` (whole KF4.DAT members) and
   `text.json` (messages, item and spell names), read after the disc opens. `port_disc_replace_member` serves the new
   contents from memory past the disc's end and changes KF4.DAT's table as it is read; the game code is unchanged.

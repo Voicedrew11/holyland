@@ -176,8 +176,8 @@ void only_the_disc_pictures_known() {
     t.indices.assign(button_texels, 3);
     CHECK(may_be_text_picture(t));
     std::vector<uint32_t> colours = button(black_ground, 100, 150);
-    CHECK(sharper_text_picture(t, colours).empty());
-    FinerPicture none = finer_picture(t, colours, std::array<uint32_t, 256>{}, FinerAsked{true, {}});
+    CHECK(sharper_text_picture(t, colours, "SLUS-20318 en").empty());
+    FinerPicture none = finer_picture(t, colours, std::array<uint32_t, 256>{}, FinerAsked{true, {}, "SLUS-20318 en"});
     CHECK(none.colours.empty() && none.scale == 1);
     t.width_px = 200; // (no picture is 200 wide)
     CHECK(!may_be_text_picture(t));
@@ -191,8 +191,26 @@ void only_the_disc_pictures_known() {
 
 } // namespace
 
+// Words in other letters than English's (UTF-8 in the table): the German disc's "Schlüssel" and the Japanese disc's
+// "交換" are drawn, centred, as wide as their letters make them
+void other_languages_drawn() {
+    for (std::string_view word : {std::string_view("Schlüssel"), std::string_view("交換")}) {
+        size_t p = picture_of(word);
+        std::vector<uint32_t> colours = button(glow, 60, 196);
+        std::vector<uint32_t> fine = redrawn_text_picture(p, colours, 256, 64);
+        CHECK(fine.size() == fine_width * 64 * k);
+        auto [left, right] = ink_columns(fine, 256 * k, 10 * k, 56 * k);
+        CHECK(left < right);
+        CHECK(std::abs(int32_t(left + right) / 2 - int32_t(128 * k)) <= int32_t(2 * k));
+    }
+    // (each disc's picture known only on its disc: a European word's picture is not the USA disc's)
+    CHECK(std::string_view(data::pictures[picture_of("Schlüssel")].discs).find(" SLUS-20318 en ") ==
+          std::string_view::npos);
+}
+
 int main() {
     enlarged_as_bilinear();
+    other_languages_drawn();
     glow_painted_under_the_word();
     plain_painted_under_the_word();
     no_ink_nothing_drawn();

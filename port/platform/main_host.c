@@ -52,6 +52,10 @@
        --font MODE       the game's font: ps2 (the default: the disc's) or sharp (its English letters,
                          and the words the menu draws as pictures, drawn again from IPA
                          Mincho four times as fine, crisp at any resolution)
+       --language CODE   which of the disc's languages to play, where it holds more than one (the
+                         European disc: en, fr, de, it or es; docs/port/DISCS.md). The default is
+                         the settings' Language, else the system's language if the disc has it,
+                         else English
        --glyphs STYLE    the controller's buttons the menus show: auto (the default: those of what
                          was used last, the keyboard and mouse or a controller), original (the
                          disc's), playstation (drawn again sharper), xbox (the Xbox controller's
@@ -240,6 +244,8 @@
 #include "port/debug.h"
 #include "port/host.h"
 #include "port/host_load.h"
+#include "port/disc_fixes.h"
+#include "port/disc_release.h"
 #include "port/platform.h"
 #include "port/play_priority.h"
 #include "port/thread_name.h"
@@ -344,6 +350,7 @@ static void usage(const char *program) {
             "          [--screen-shader off|scanlines|crt|crt_curved|crt_hyllian]\n"
             "          [--native-lod scale|ps2|full] [--native-aniso 1|2|4|8|16]\n"
             "          [--native-2d smooth|ps2] [--font sharp|ps2]\n"
+            "          [--language en|fr|de|it|es|ja]\n"
             "          [--glyphs auto|original|playstation|xbox|keyboard] [--scene-depth high|medium|low|unsettled]\n"
             "          [--native-layer-z tolerant|ps2]\n"
             "          [--native-wave-uvs ps2|gpu|cpu|late] [--sky modern|ps2] [--reflection-clip on|off]\n"
@@ -749,6 +756,15 @@ static void parse_options(int argc, char **argv) {
                 exit(2);
             }
             port_options.font_forced = 1;
+        } else if (strcmp(option, "--language") == 0) {
+            DiscLanguage language;
+
+            if (!disc_language_from_code(value, &language)) {
+                fprintf(stderr, "--language wants en, fr, de, it, es or ja, not %s\n", value);
+                exit(2);
+            }
+            port_options.language = value;
+            port_options.language_forced = 1;
         } else if (strcmp(option, "--glyphs") == 0) {
             port_options.glyphs = port_glyphs_from_name(value);
             if (port_options.glyphs < 0) {
@@ -1192,6 +1208,41 @@ static void log_clock_cost(void) {
     }
 }
 
+/* The system's language as a two-letter code ("fr"), for a disc with several when neither the command line nor the
+   settings name one; NULL when it cannot be told */
+static const char *system_language(void) {
+    static char code[3];
+#ifdef _WIN32
+    wchar_t name[LOCALE_NAME_MAX_LENGTH];
+
+    if (GetUserDefaultLocaleName(name, LOCALE_NAME_MAX_LENGTH) < 3) {
+        return NULL;
+    }
+    code[0] = (char)name[0];
+    code[1] = (char)name[1];
+#else
+    const char *names[] = {getenv("LC_ALL"), getenv("LC_MESSAGES"), getenv("LANG")};
+    const char *name = NULL;
+
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]) && name == NULL; i++) {
+        if (names[i] != NULL && names[i][0] != 0) {
+            name = names[i];
+        }
+    }
+    if (name == NULL || strlen(name) < 2) {
+        return NULL;
+    }
+    code[0] = name[0];
+    code[1] = name[1];
+#endif
+    code[2] = 0;
+    {
+        DiscLanguage language;
+
+        return disc_language_from_code(code, &language) ? code : NULL;
+    }
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
@@ -1235,7 +1286,10 @@ int main(int argc, char **argv) {
     atexit(port_frame_profiler_stop);
     port_memory_init();
     port_address_init();
-    port_disc_open(port_options.disc);
+    port_disc_open(port_options.disc, port_options.language != NULL && port_options.language[0] != 0
+                                          ? port_options.language
+                                          : system_language());
+    port_disc_fixes_apply(); /* another release's data made the USA release's where it is not language */
     port_mods_open(port_options.mods); /* replacement files and text, read in place of the disc's */
     port_mod_plugins_load(); /* the mods' plugins (port/include/port/mod_api.h) */
     open_save_folder();

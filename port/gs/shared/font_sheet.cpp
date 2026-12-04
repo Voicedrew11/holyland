@@ -20,24 +20,59 @@ struct LetterSet {
     uint32_t x0, y0;              // (texels: the first cell's corner)
     uint32_t cell_width, cell_height, across;
     bool high_bits;               // (the picture in the indices' high two bits, else the low two)
-    std::string_view characters;  // (in the cells' order; each drawn as font_letters' ASCII letter)
-    std::array<uint64_t, 2> known; // (the cells' bits as the disc has them: FNV-1a, letters_hash; 0 none)
+    std::u32string_view characters; // (in the cells' order; each drawn as font_letters' letter for it, \x01 none)
+    std::array<uint64_t, 3> known;  // (the cells' bits as the discs have them: FNV-1a, letters_hash; 0 none)
     // (a set known when the set at this index in letter_sets is, as its sheet's: its own `known` unused; -1 none)
     int known_with = -1;
 };
 
-constexpr std::string_view half_width_characters =
-    " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz";
+constexpr std::u32string_view half_width_characters =
+    U" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz";
+constexpr std::u32string_view menu_characters =
+    U"0123456789(),.:<>*-+abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
-// SLUS-20318's sheets: the messages' set on font.tmr and menu/font.tmr, the menus' on font.tmr, and on the same sheet
-// the full-width punctuation the English menus use from the kana's last row (cell 243, the slash of "50 / 50", and
-// the ! and ? beside it; its other cells, \x01, past font_letters' characters, are kept as the game has them)
-constexpr std::array<LetterSet, 3> letter_sets = {{
-    {0, 460, 10, 20, 50, true, half_width_characters, {0xcee01d3f1f8b8365ull, 0x5ce7fe8a58334073ull}},
-    {0, 0, 20, 20, 25, false, "0123456789(),.:<>*-+abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
-     {0x1a8f6d3e6aa4fb59ull, 0}},
-    {0, 180, 20, 20, 25, false, "\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01!?\x01\x01\x01\x01\x01/", {0, 0}, 1},
+// (n cells of none)
+#define NONE_1 U"\x01"
+#define NONE_5 NONE_1 NONE_1 NONE_1 NONE_1 NONE_1
+#define NONE_10 NONE_5 NONE_5
+
+// The sets on each release's sheets, known by their cells:
+// - SLUS-20318's, and SLPS-25057's (its messages' set the same letters, a few texels other): the messages' set on
+//   font.tmr and menu/font.tmr, the menus' on font.tmr, and on the same sheet the full-width punctuation the English
+//   menus use from the kana's last row (cell 243, the slash of "50 / 50", and the ! and ? beside it);
+// - SLES-50920's (all five languages' sheets the same): its half-width set at the sheets' top (game/release_text.c),
+//   ASCII to z then its accented letters (cell 134 ß, 145 on the capitals and 167 the small letters, in the order
+//   the disc's names use them), and the menus' set with accented letters where the kana were in rows 6 to 10.
+// A cell of none (\x01) is kept as the game has it.
+constexpr std::array<LetterSet, 6> letter_sets = {{
+    {0, 460, 10, 20, 50, true, half_width_characters,
+     {0xcee01d3f1f8b8365ull, 0x5ce7fe8a58334073ull, 0xe28d41b032313bd0ull}},
+    {0, 0, 20, 20, 25, false, menu_characters, {0x1a8f6d3e6aa4fb59ull, 0, 0}},
+    {0, 180, 20, 20, 25, false, NONE_10 NONE_1 U"!?" NONE_5 U"/", {0, 0, 0}, 1},
+    {0, 0, 10, 20, 50, true,
+     U" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz"
+     NONE_10 NONE_10 NONE_10 NONE_10 NONE_1 NONE_1 NONE_1 U"ß¡" NONE_5 NONE_1 NONE_1 NONE_1 NONE_1
+     U"ÁÀÄÂÇÉÈÊËÍÌÏÎÑÓÒÖÔÚÙÜÛáàäâçéèêëíìïîñóòöôúùüû¿",
+     {0x46f5432c7b793d86ull, 0, 0}},
+    {0, 0, 20, 20, 25, false, menu_characters, {0x9dd3add813f3ff37ull, 0, 0}},
+    {0, 120, 20, 20, 25, false,
+     NONE_5 NONE_1 NONE_1 U"Ä" NONE_1 NONE_1 U"É" NONE_10 NONE_1 NONE_1 NONE_1 NONE_1 U"Ü" NONE_1
+     U"áàäâçéèêëíìïîñóòöôúùüûß¿" NONE_10 NONE_10 NONE_5 NONE_1 U"¡œŒ°" NONE_5 U"!?" NONE_5 U"/" NONE_5 NONE_1
+     U"&…’®@",
+     {0, 0, 0}, 4},
 }};
+
+#undef NONE_1
+#undef NONE_5
+#undef NONE_10
+static_assert(letter_sets[3].characters.size() == 190 && letter_sets[5].characters.size() == 105,
+              "SLES-50920's sets: cells 0 to 189 and 150 to 254");
+
+// font_letters' letter for a character; count when it has none
+uint32_t letter_of(char32_t c) {
+    return uint32_t(std::find(std::begin(font_letters::characters), std::end(font_letters::characters), c) -
+                    std::begin(font_letters::characters));
+}
 
 uint32_t rows_of(const LetterSet &set) {
     return uint32_t((set.characters.size() + set.across - 1) / set.across);
@@ -150,7 +185,7 @@ void draw_set(const LetterSet &set, const DecodedTexture &texture, std::span<con
     }
     uint32_t fine_w = set.cell_width * k, fine_h = set.cell_height * k;
     for (size_t n = 0; n < set.characters.size(); n++) {
-        uint32_t letter = uint8_t(set.characters[n]) - font_letters::first;
+        uint32_t letter = letter_of(set.characters[n]);
         if (letter >= font_letters::count) {
             continue;
         }

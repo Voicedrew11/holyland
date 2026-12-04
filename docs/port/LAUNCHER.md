@@ -19,9 +19,10 @@ first start after the rename moves the `darker-reality` data and local folders b
    the one chosen last time (`launcher.json`), else it asks. The player drops the disc on the window, or clicks the
    drop area for the system's own file chooser (SDL's: the desktop's portal on Linux, IFileOpenDialog on Windows;
    where SDL has none, kdialog or zenity as before), or types a path. The disc is checked as the game checks it
-   (`SYSTEM.CNF`, `DATA\KF4.DAT`, read with the game's own readers: an `.iso` or `.chd` image through
-   `port/platform/disc_image.c`, its files through `iso9660.c`) and must boot `SLUS_203.18`, the USA release the
-   decomp is of; a wrong disc says why under the drop area.
+   (`SYSTEM.CNF` and a data archive, read with the game's own readers: an `.iso` or `.chd` image through
+   `port/platform/disc_image.c`, its files through `iso9660.c`) and must boot one of the releases in
+   `port/platform/disc_release.c`: the North American `SLUS_203.18`, the European `SLES_509.20` or the Japanese
+   `SLPS_250.57` (docs/port/DISCS.md); a wrong disc says why under the drop area.
    Options to pick before the first game go after the disc, a page each (`make_..._page` in `setup_pages.h` and a
    line in `Session::setup_pages`); none exist yet. They show until the setup is gone through once
    (`setup_done` in `launcher.json`).
@@ -305,8 +306,10 @@ releases, by `recomplauncher.json` (its guide: that repository's `docs/DEVELOPER
 the repository; `build-appimage.sh` puts it at the AppImage's root and `build-windows.sh` beside `holyland.exe`
 (and `payload.sh` leaves it out of `content/src`, so editing it never changes the build key).
 
-- The player's disc: `check.ids` (the disc's serial; a `.chd` is taken because the label names it) and the Redump
-  dump of the USA disc for the verified badge (Redump disc 27994: 3464921088 bytes, CRC-32 `879215a7`).
+- The player's disc: `check.ids` (the three releases' serials; a `.chd` is taken because the label names it) and the
+  dumps for the verified badge: the USA disc's Redump dump (Redump disc 27994: 3464921088 bytes, CRC-32 `879215a7`),
+  and the European (4294508544 bytes, `6ade8fcd`) and Japanese (3502997504 bytes, `87edf9db`) dumps as the
+  Redump-named copies have them (checked against the owner's discs and other lists, not against redump.org itself).
   RecompLauncher hashes the picked file as it is, so only a plain `.iso` can get the badge: a `.chd` is hashed
   compressed and a folder isn't hashed at all (both still play). It reads the serial only from an `.iso`, so a
   `.chd` or folder is never refused for being another game. Don't add `check.iso9660`: RecompLauncher can't read

@@ -202,6 +202,9 @@ add_library(kf4_port STATIC
     port/platform/mouse_lead.c
     port/platform/screen_vblank.c
     port/platform/disc.c
+    port/platform/disc_release.c
+    port/platform/disc_fixes.c
+    port/platform/own_text.c
     port/platform/mods.c
     port/platform/mod_api.c
     port/platform/mod_hooks.c
@@ -771,6 +774,8 @@ target_sources(game_data PRIVATE game/hands.c game/hands_cross.c game/hands_put.
 # the Recollection page scrolling a long text (game/recollection_scroll.c; ui.patch)
 target_sources(game_data PRIVATE game/recollection_scroll.c)
 target_sources(game_data PRIVATE game/menu_sounds.c)
+# the font layout of the disc's release (game/release_text.h; ui.patch)
+target_sources(game_data PRIVATE game/release_text.c)
 # the mods' plugins (port/include/port/mod_api.h, modding/include/holyland_mod.h): the game's side of their events
 target_sources(game_data PRIVATE game/mod_events.c)
 target_sources(game_data PRIVATE game/arachnophobia.c game/arachnophobia_picture.c game/arachnophobia_billboard.c) # Arachnophobia mode (game/arachnophobia.h)
@@ -986,6 +991,16 @@ if(KF4_TESTS)
     add_test(NAME file_replace COMMAND file_replace_test ${CMAKE_CURRENT_BINARY_DIR})
 endif()
 
+# The releases' table and the data fixes (port/platform/disc_release.c, disc_fixes.c; docs/port/DISCS.md)
+add_executable(disc_release_test tests/disc_release_test.c port/platform/disc_release.c port/platform/disc_fixes.c)
+target_include_directories(disc_release_test PRIVATE port/include)
+if(NOT WIN32)
+    target_compile_options(disc_release_test PRIVATE -Wall -Wextra -Wshadow)
+endif()
+if(KF4_TESTS)
+    add_test(NAME disc_release COMMAND disc_release_test)
+endif()
+
 # The screen shaders' grid and names (port/platform/screen_shader.c, port/include/port/screen_shader.h)
 add_executable(screen_shader_test tests/screen_shader_test.c port/platform/screen_shader.c)
 target_include_directories(screen_shader_test PRIVATE port/include)
@@ -1042,7 +1057,7 @@ endif()
 
 # Mods (port/platform/mods.c): the text code, the rebuilt message table and name records, and a small extracted
 # disc whose KF4.DAT members a mods folder replaces, read back as the game reads them (with port/platform/disc.c)
-add_executable(mods_test tests/mods_test.c port/platform/mods.c port/platform/disc.c port/platform/disc_image.c
+add_executable(mods_test tests/mods_test.c port/platform/mods.c port/platform/disc.c port/platform/disc_release.c port/platform/disc_image.c
                port/platform/iso9660.c port/platform/signs.c third_party/cjson/cJSON.c)
 target_include_directories(mods_test PRIVATE port/include third_party/cjson)
 target_link_libraries(mods_test PRIVATE kf4_mods_install kf4_chdr Threads::Threads)

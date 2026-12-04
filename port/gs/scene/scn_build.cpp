@@ -276,6 +276,9 @@ public:
         }
         finer_asked_.buttons = std::move(looks);
     }
+    void set_disc(std::string_view disc) override {
+        finer_asked_.disc.assign(disc);
+    }
 
     // ---- The front end's events ----
     void primitive(const GsRegisterFile &file, const GifPrimitive &p) override {
@@ -5778,7 +5781,7 @@ private:
     };
     std::vector<AlphaWatch> alpha_watches_;
     const bool sampler_on_ = !getenv("KF4_PC_SAMPLER") || strcmp(getenv("KF4_PC_SAMPLER"), "0") != 0;
-    FinerAsked finer_asked_{true, {}}; // (set_font, set_glyphs: what is made finer; finer_pictures.h)
+    FinerAsked finer_asked_{true, {}, {}}; // (set_font, set_glyphs, set_disc: what is made finer; finer_pictures.h)
     const bool unblend_on_ = !(getenv("KF4_PC_UNBLEND") && strcmp(getenv("KF4_PC_UNBLEND"), "0") == 0);
     // (slice 3d's bound, developers' only: the picture lacks the shine) program 0x280's second, sphere-mapped passes
     // left out, so that its time with them gone is the most drawing both passes as one could save

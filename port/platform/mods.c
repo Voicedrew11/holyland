@@ -16,6 +16,7 @@
 #include "port/mods.h"
 #include "port/mods_install.h"
 #include "port/controls.h"
+#include "port/disc_release.h"
 
 #ifndef MODS_TEST
 #include "port/host.h"
@@ -1053,7 +1054,11 @@ void port_mods_open(const char *folder) {
         snprintf(part, sizeof(part), "%s/text.json", m->folder);
         read_text(part, i);
     }
-    if (text_found) {
+    if (text_found && port_disc_info()->language != DISC_LANGUAGE_ENGLISH) {
+        /* (text.json's letters are written in the English font's codes: another language's font has others there) */
+        fprintf(stderr, "[mods] text.json left out: the disc plays %s, and mods' text is English\n",
+                disc_language_name((DiscLanguage)port_disc_info()->language));
+    } else if (text_found) {
         apply_text();
     }
 }

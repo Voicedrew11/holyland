@@ -1,16 +1,19 @@
 // The disc check (disc_check.h)
 #include "disc_check.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <memory>
 #include <optional>
 #include <system_error>
+#include <vector>
 
 #include "launcher_files.h"
 
 extern "C" {
 #include "port/disc_image.h"
+#include "port/disc_release.h"
 #include "port/iso9660.h"
 }
 
@@ -20,7 +23,6 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr std::string_view kBoot = "SLUS_203.18"; // the USA release, the decomp's (decomp/config/sha1sums.txt)
 constexpr std::uint32_t kMaxSystemCnf = 4096;
 
 std::string upper(std::string_view text) {
@@ -30,22 +32,11 @@ std::string upper(std::string_view text) {
     return out;
 }
 
-// what "BOOT2 = cdrom0:\SLUS_203.18;1" boots: "SLUS_203.18"
+// what "BOOT2 = cdrom0:\SLUS_203.18;1" boots: "SLUS_203.18" (port/disc_release.h)
 std::string boot_of(std::string_view system_cnf) {
-    std::string text = upper(system_cnf);
-    std::size_t at = text.find("BOOT2");
-    if (at == std::string::npos)
-        return {};
-    at = text.find("CDROM0:", at);
-    if (at == std::string::npos)
-        return {};
-    at += 7;
-    while (at < text.size() && (text[at] == '\\' || text[at] == '/'))
-        at++;
-    std::size_t end = at;
-    while (end < text.size() && text[end] != ';' && !std::isspace((unsigned char)text[end]))
-        end++;
-    return text.substr(at, end - at);
+    char boot[64];
+    disc_boot_of(system_cnf.data(), system_cnf.size(), boot, sizeof(boot));
+    return boot;
 }
 
 struct FileCloser {
@@ -60,7 +51,7 @@ struct IsoListing {
     std::uint32_t system_cnf_lsn = 0;
     std::uint32_t system_cnf_size = 0;
     bool has_system_cnf = false;
-    bool has_kf4_dat = false;
+    std::vector<std::string> paths; // every file's, upper case: "\DATA\KF4_FRA.DAT"
 };
 
 void note_file(void *context, const char *path, std::uint32_t lsn, std::uint32_t size) {
@@ -70,9 +61,20 @@ void note_file(void *context, const char *path, std::uint32_t lsn, std::uint32_t
         listing->has_system_cnf = true;
         listing->system_cnf_lsn = lsn;
         listing->system_cnf_size = size;
-    } else if (name == "\\DATA\\KF4.DAT") {
-        listing->has_kf4_dat = true;
     }
+    listing->paths.push_back(name);
+}
+
+// whether a list of upper-case paths holds one (port/disc_release.h's DiscHasFile)
+int listed(const char *path, void *context) {
+    const auto *paths = static_cast<const std::vector<std::string> *>(context);
+    return std::find(paths->begin(), paths->end(), upper(path)) != paths->end();
+}
+
+// whether the disc has a data archive: DATA\KF4.DAT, or the European release's DATA\KF4_ENG.DAT and the others
+bool has_archive(const std::string &boot, std::vector<std::string> &paths) {
+    DiscArchive archives[DISC_LANGUAGE_COUNT];
+    return disc_archives_of(boot.c_str(), listed, &paths, archives) > 0;
 }
 
 DiscCheck check_image(const fs::path &path) {
@@ -99,7 +101,7 @@ DiscCheck check_image(const fs::path &path) {
         if (disc_image_read(image.get(), listing.system_cnf_lsn, sectors, buffer.data()))
             system_cnf = buffer.substr(0, listing.system_cnf_size);
     }
-    return judge_disc(system_cnf, listing.has_kf4_dat);
+    return judge_disc(system_cnf, has_archive(boot_of(system_cnf), listing.paths));
 }
 
 // a file in `dir` by name in any case
@@ -123,10 +125,12 @@ DiscCheck check_folder(const fs::path &dir) {
                 system_cnf.assign(buffer, std::fread(buffer, 1, sizeof(buffer), f.get()));
         }
     }
-    bool has_kf4_dat = false;
+    std::vector<std::string> paths;
+    std::error_code error;
     if (auto data = find_any_case(dir, "DATA"))
-        has_kf4_dat = find_any_case(*data, "KF4.DAT").has_value();
-    return judge_disc(system_cnf, has_kf4_dat);
+        for (fs::directory_iterator it(*data, error), end; !error && it != end; it.increment(error))
+            paths.push_back("\\DATA\\" + upper(it->path().filename().u8string()));
+    return judge_disc(system_cnf, has_archive(boot_of(system_cnf), paths));
 }
 
 } // namespace
@@ -140,7 +144,8 @@ fs::path disc_meant(const fs::path &path) {
 
 namespace {
 
-constexpr const char *kNeeded = "Holyland needs the USA release, King's Field: The Ancient City (SLUS-20318).";
+constexpr const char *kNeeded = "Holyland plays the North American (SLUS-20318), European (SLES-50920) and Japanese "
+                                "(SLPS-25057) releases.";
 
 // the region a PS2 product code's prefix names ("SLPS_250.57": "Japanese"), or "" when it is not one known
 std::string region_of(std::string_view boot) {
@@ -160,25 +165,27 @@ std::string region_of(std::string_view boot) {
 
 } // namespace
 
-DiscCheck judge_disc(std::string_view system_cnf, bool has_kf4_dat) {
+DiscCheck judge_disc(std::string_view system_cnf, bool has_archive) {
     std::string boot = boot_of(system_cnf);
-    if (boot == kBoot && !has_kf4_dat)
+    const DiscRelease *release = disc_release_by_boot(boot.c_str());
+    if (release != nullptr && !has_archive)
         return {DiscVerdict::not_kf4,
-                "This is King's Field IV's disc, but DATA\\KF4.DAT is missing from it: the copy is incomplete. "
+                "This is King's Field IV's disc, but its DATA folder has no game data: the copy is incomplete. "
                 "Copy the whole disc again.",
                 boot};
     if (system_cnf.empty())
         return {DiscVerdict::not_kf4, "This is not a PlayStation 2 disc: it has no SYSTEM.CNF.", boot};
-    if (!has_kf4_dat)
+    if (!has_archive)
         return {DiscVerdict::not_kf4,
                 "This is a PlayStation 2 disc, but not King's Field IV" +
                     (boot.empty() ? std::string(".") : " (it starts " + boot + ").") + " " + kNeeded,
                 boot};
-    if (boot != kBoot) {
+    if (release == nullptr) {
         std::string region = region_of(boot);
         std::string which = region.empty() ? "a release of King's Field IV Holyland does not know" +
                                                  (boot.empty() ? std::string() : " (" + boot + ")")
-                                           : "the " + region + " release of King's Field IV (" + boot + ")";
+                                           : "a " + region + " release of King's Field IV Holyland does not know (" +
+                                                 boot + ")";
         return {DiscVerdict::other_release, "This is " + which + ". " + kNeeded, boot};
     }
     return {DiscVerdict::ok, {}, boot};

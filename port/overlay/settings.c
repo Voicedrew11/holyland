@@ -23,6 +23,7 @@
        "mods":     {"game_speed": 1, "door_speed": 1, "myus_necklace": false, "no_hit_jolt": false, "auto_loot_gold": false,
                     "equipped_mark": false, "item_categories": false, "detailed_notices": false, "instant_smith": false,
                     "attack_tracking": 100, "sidestep_room": 100},
+       "game":     {"language": "fr"},
        "overlay":  {"pause_when_open": false, "show_fps": false, "scale": 1.0, "save_slot": 0, "quick_slot": 0,
                     "cheats_shown": false, "setup_version": 1}
      }
@@ -71,6 +72,7 @@
 #include "port/controls.h"
 #include "port/scene_depth.h"
 #include "port/data_dir.h"
+#include "port/disc_release.h"
 #include "port/twin_stick.h"
 #include "port/walk_keys.h"
 #include "port/host.h"
@@ -585,6 +587,14 @@ void port_settings_load(void) {
     port_stats_settings_read(cJSON_GetObjectItemCaseSensitive(document, "mods")); /* the extended stats mod */
     port_automap_settings_read(cJSON_GetObjectItemCaseSensitive(document, "mods")); /* the automap mod */
     port_hands_settings_read(cJSON_GetObjectItemCaseSensitive(document, "mods")); /* the hands mod */
+    {
+        const char *language = read_string(cJSON_GetObjectItemCaseSensitive(document, "game"), "language");
+        DiscLanguage known;
+
+        if (language != NULL && disc_language_from_code(language, &known)) {
+            snprintf(s->language, sizeof(s->language), "%s", disc_language_code(known));
+        }
+    }
     overlay = cJSON_GetObjectItemCaseSensitive(document, "overlay");
     s->pause_when_open = read_bool(overlay, "pause_when_open", s->pause_when_open);
     s->show_fps = read_bool(overlay, "show_fps", s->show_fps);
@@ -688,6 +698,9 @@ void port_settings_load(void) {
     }
     if (!port_options.glyphs_forced) {
         port_options.glyphs = s->glyphs;
+    }
+    if (!port_options.language_forced && s->language[0] != 0) {
+        port_options.language = s->language;
     }
     if (!port_options.native_layer_z_forced) {
         port_options.native_layer_z = s->native_layer_z;
@@ -881,6 +894,9 @@ void port_settings_save(void) {
     port_stats_settings_write(section("mods")); /* the extended stats mod */
     port_automap_settings_write(section("mods")); /* the automap mod */
     port_hands_settings_write(section("mods")); /* the hands mod */
+    if (s->language[0] != 0) {
+        put(section("game"), "language", cJSON_CreateString(s->language));
+    }
     overlay = section("overlay");
     put(overlay, "pause_when_open", cJSON_CreateBool(s->pause_when_open));
     put(overlay, "show_fps", cJSON_CreateBool(s->show_fps));

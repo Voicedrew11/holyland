@@ -16,6 +16,8 @@ extern "C" {
 #include "port/cheats.h"
 #include "port/cinematic.h"
 #include "port/controls.h"
+#include "port/disc_release.h"
+#include "port/game_restart.h"
 #include "port/hands.h"
 #include "port/host.h"
 #include "port/live_settings.h"
@@ -1532,7 +1534,68 @@ const SettingRow interface_rows[] = {
      get_stats_panel, set_stats_panel, nullptr, nullptr, nullptr, stats_on},
 };
 
+// ---- Language (port/include/port/disc_release.h): which of the disc's languages to play, for a disc with several
+// (the European one). The archive is chosen as the disc opens, so a new one is played from the next start.
+bool disc_language_present(DiscLanguage language) {
+    return (port_disc_info()->languages >> language & 1u) != 0;
+}
+bool english_present() { return disc_language_present(DISC_LANGUAGE_ENGLISH); }
+bool french_present() { return disc_language_present(DISC_LANGUAGE_FRENCH); }
+bool german_present() { return disc_language_present(DISC_LANGUAGE_GERMAN); }
+bool italian_present() { return disc_language_present(DISC_LANGUAGE_ITALIAN); }
+bool spanish_present() { return disc_language_present(DISC_LANGUAGE_SPANISH); }
+bool japanese_present() { return disc_language_present(DISC_LANGUAGE_JAPANESE); }
+const Choice languages[] = {
+    {disc_language_name(DISC_LANGUAGE_ENGLISH), DISC_LANGUAGE_ENGLISH, english_present},
+    {disc_language_name(DISC_LANGUAGE_FRENCH), DISC_LANGUAGE_FRENCH, french_present},
+    {disc_language_name(DISC_LANGUAGE_GERMAN), DISC_LANGUAGE_GERMAN, german_present},
+    {disc_language_name(DISC_LANGUAGE_ITALIAN), DISC_LANGUAGE_ITALIAN, italian_present},
+    {disc_language_name(DISC_LANGUAGE_SPANISH), DISC_LANGUAGE_SPANISH, spanish_present},
+    {disc_language_name(DISC_LANGUAGE_JAPANESE), DISC_LANGUAGE_JAPANESE, japanese_present},
+};
+static_assert(std::size(languages) == DISC_LANGUAGE_COUNT);
+bool several_languages() {
+    unsigned mask = port_disc_info()->languages;
+    return (mask & (mask - 1)) != 0;
+}
+// the language chosen: the settings', else the one played
+int get_language() {
+    DiscLanguage language;
+    if (disc_language_from_code(port_settings.language, &language) && disc_language_present(language)) {
+        return language;
+    }
+    return port_disc_info()->language;
+}
+void set_language(int language) {
+    std::snprintf(port_settings.language, sizeof(port_settings.language), "%s",
+                  disc_language_code((DiscLanguage)language));
+    changed();
+}
+bool language_overridden() {
+    return port_options.language_forced != 0;
+}
+bool language_waits() {
+    return several_languages() && !language_overridden() && get_language() != port_disc_info()->language;
+}
+const char *language_note() {
+    if (!language_waits()) {
+        return nullptr;
+    }
+    static char note[96];
+    std::snprintf(note, sizeof(note), "From the next start. Now: %s.",
+                  disc_language_name((DiscLanguage)port_disc_info()->language));
+    return note;
+}
+void restart_for_language() {
+    port_game_restart(); // (the settings are saved first; does not return)
+}
+
 const SettingRow general_rows[] = {
+    {"Language", "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, several_languages},
+    {"Language", "The disc's text, menus and movies in this language.", RowKind::choice, languages, {}, get_language,
+     set_language, nullptr, nullptr, several_languages, nullptr, language_overridden, language_note},
+    {"Restart Now", "Starts Holyland again in the new language. Play since your last save is lost.", RowKind::action,
+     {}, {}, nullptr, nullptr, restart_for_language, nullptr, language_waits},
     {"Update Available", "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, update_due},
     {"Update Now", "Closes the game; the launcher downloads and installs the new release and starts again.",
      RowKind::action, {}, {}, nullptr, nullptr, update_badge_update_now, nullptr, update_due, nullptr, nullptr,
@@ -1704,6 +1767,10 @@ int catalogue_index(int tab, int shown) {
 }
 
 } // namespace
+
+bool language_restart_due() {
+    return language_waits();
+}
 
 std::span<const SettingTab> setting_tabs() {
     return tabs;

@@ -56,6 +56,10 @@ struct SettingTab {
 
 std::span<const SettingTab> setting_tabs();
 
+// A language other than the one played was chosen (General's Language), for the next start: the first-start setup
+// restarts the game as it ends
+bool language_restart_due();
+
 // ---- The Mods tab (port/ui/mods_rows.cpp): the list of mods, a mod's page, or a package to install ----------------
 // Its rows made from the mod list, when the menu starts
 void mods_tab_start();

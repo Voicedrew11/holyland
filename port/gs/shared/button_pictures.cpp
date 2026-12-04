@@ -440,11 +440,12 @@ uint64_t ButtonLooks::hash() const {
     return h;
 }
 
-size_t hint_parts(const HintSprite &sprite, std::span<const float, face_button_count> widths_u,
+size_t hint_parts(const HintSprite &sprite, std::span<const float, face_button_count> widths_u, std::string_view disc,
                   std::span<HintPart, hint_part_count> out) {
     const data::Picture *hints = nullptr;
+    const std::string spaced = " " + std::string(disc) + " ";
     for (const data::Picture &p : data::pictures) {
-        if (std::string_view(p.name) == hints_picture) {
+        if (std::string_view(p.name) == hints_picture && std::string_view(p.discs).find(spaced) != std::string_view::npos) {
             hints = &p;
         }
     }

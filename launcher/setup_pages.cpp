@@ -14,8 +14,8 @@ constexpr const char *kDiscPageRml = R"(
 	<h1 id="drop-heading">Drop your disc here</h1>
 	<p id="drop-sub" class="dim">or click to find it: an .iso, a .chd, or a copied disc's folder</p>
 </div>
-<p>Needs King's Field: The Ancient City, USA release (SLUS-20318)</p>
-<p class="dim">The Japanese and European releases will not work.</p>
+<p>King's Field IV: the North American, European or Japanese release</p>
+<p class="dim">The text, menus and movies are your disc's.</p>
 <p id="disc-error" class="error"></p>
 <div id="path-row" class="row hidden">
 	<input id="path" type="text" data-enter="use-path"/>

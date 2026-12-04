@@ -12,18 +12,19 @@ namespace pcr {
 namespace {
 
 std::vector<uint32_t> font_sheet_colours(const DecodedTexture &texture, std::span<const uint32_t> colours,
-                                         std::span<const uint32_t, 256> clut) {
-    return sharper_font_sheet(texture, colours, clut);
+                                         std::span<const uint32_t, 256> clut, std::string_view) {
+    return sharper_font_sheet(texture, colours, clut); // (known by its cells on every disc)
 }
 
 std::vector<uint32_t> text_picture_colours(const DecodedTexture &texture, std::span<const uint32_t> colours,
-                                           std::span<const uint32_t, 256>) {
-    return sharper_text_picture(texture, colours);
+                                           std::span<const uint32_t, 256>, std::string_view disc) {
+    return sharper_text_picture(texture, colours, disc);
 }
 
 struct Kind {
     bool (*may_be)(const DecodedTexture &);
-    std::vector<uint32_t> (*make)(const DecodedTexture &, std::span<const uint32_t>, std::span<const uint32_t, 256>);
+    std::vector<uint32_t> (*make)(const DecodedTexture &, std::span<const uint32_t>, std::span<const uint32_t, 256>,
+                                  std::string_view disc);
     uint32_t scale;
 };
 
@@ -44,7 +45,11 @@ uint32_t channel(uint32_t colour, uint32_t c) {
 } // namespace
 
 uint64_t FinerAsked::hash() const {
-    return (sharp_font ? 0x5BD1E995ull : 0) ^ buttons.hash();
+    uint64_t h = (sharp_font ? 0x5BD1E995ull : 0) ^ buttons.hash();
+    for (char c : disc) { // (each disc's words are its own)
+        h = (h ^ uint8_t(c)) * 0x100000001b3ull;
+    }
+    return h;
 }
 
 bool may_be_finer(const DecodedTexture &texture, const FinerAsked &asked) {
@@ -56,12 +61,12 @@ bool may_be_finer(const DecodedTexture &texture, const FinerAsked &asked) {
 namespace {
 
 FinerPicture made_by_a_kind(const DecodedTexture &texture, std::span<const uint32_t> colours,
-                            std::span<const uint32_t, 256> clut) {
+                            std::span<const uint32_t, 256> clut, std::string_view disc) {
     for (const Kind &k : kinds) {
         if (!k.may_be(texture)) {
             continue;
         }
-        std::vector<uint32_t> made = k.make(texture, colours, clut);
+        std::vector<uint32_t> made = k.make(texture, colours, clut, disc);
         if (!made.empty()) {
             return {std::move(made), k.scale};
         }
@@ -73,7 +78,7 @@ FinerPicture made_by_a_kind(const DecodedTexture &texture, std::span<const uint3
 
 FinerPicture finer_picture(const DecodedTexture &texture, std::span<const uint32_t> colours,
                            std::span<const uint32_t, 256> clut, const FinerAsked &asked) {
-    FinerPicture made = asked.sharp_font ? made_by_a_kind(texture, colours, clut) : FinerPicture{};
+    FinerPicture made = asked.sharp_font ? made_by_a_kind(texture, colours, clut, asked.disc) : FinerPicture{};
     if (!asked.buttons.redrawn() || !may_have_buttons(texture) || !has_buttons(texture)) {
         return made;
     }
