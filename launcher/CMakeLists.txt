@@ -28,6 +28,7 @@ add_library(launcher_core STATIC
     ${ROOT}/port/platform/data_dir.c
     ${ROOT}/port/platform/disc_image.c
     ${ROOT}/port/platform/disc_release.c   # the releases the disc may be (port/disc_release.h)
+    ${ROOT}/port/platform/own_text.cpp     # Holyland's own words in the player's language (port/own_text.h)
     ${ROOT}/port/platform/iso9660.c
     ${ROOT}/port/platform/update_notice.c
     ${ROOT}/third_party/cjson/cJSON.c

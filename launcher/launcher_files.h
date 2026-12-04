@@ -7,6 +7,8 @@
 #include <optional>
 #include <string>
 
+#include "port/disc_release.h"
+
 namespace launcher {
 
 namespace fs = std::filesystem;
@@ -31,6 +33,11 @@ struct DataPaths {
 
 // The same folders the game uses (port/platform/data_dir.c); nullopt if a path is too long
 std::optional<DataPaths> data_paths();
+
+// The language the launcher shows Holyland's own words in (port/own_text.h): the game's Language setting
+// (settings.json's game.language), else the system's when the game has it, else English, as the game chooses
+// (port/platform/main_host.c)
+DiscLanguage player_language(const fs::path &settings_json);
 
 // launcher.json; the defaults when missing or broken
 LauncherChoices read_choices(const fs::path &file);

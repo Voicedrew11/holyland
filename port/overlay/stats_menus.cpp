@@ -46,7 +46,7 @@ const ImVec4 colour_head(0.62f, 0.70f, 0.82f, 1.0f);
 const ImVec4 colour_bad(0.88f, 0.52f, 0.46f, 1.0f);
 const ImVec4 colour_good(0.64f, 0.80f, 0.60f, 1.0f);
 
-const char *const ailment_names[6] = {"Poison", "Paralysis", "Darkness", "Curse", "Slow", "Magic seal"};
+const char *const ailment_names[6] = {OWN_WORD("Poison"), OWN_WORD("Paralysis"), OWN_WORD("Darkness"), OWN_WORD("Curse"), OWN_WORD("Slow"), OWN_WORD("Magic seal")};
 
 // ---- The places (the 640 x 448 picture of the menus) -----------------------------------------------
 struct Box {
@@ -418,8 +418,8 @@ void equipment(ImDrawList *dl, const Frame &f, const PortStatsSnapshot &s, float
         top.rows.push_back(pair(port_own_text("Guards"), guards, -1.0f, colour_good));
 
     // left of the figure: each piece's wear (LevelRecord.level: the percent its values count at)
-    static const char *const slots[PORT_STATS_SLOTS] = {"Weapon", "Shield", "Head",  "Chest", "Hands",
-                                                        "Legs",   "Ring",   "Wrist", "Neck"};
+    static const char *const slots[PORT_STATS_SLOTS] = {OWN_WORD("Weapon"), OWN_WORD("Shield"), OWN_WORD("Head"),  OWN_WORD("Body"), OWN_WORD("Hands"),
+                                                        OWN_WORD("Legs"),   OWN_WORD("Ring"),   OWN_WORD("Wrist"), OWN_WORD("Neck")};
     if (port_stats_options.durability) {
         left.rows.push_back(head(port_own_text("Durability")));
         bool any = false;

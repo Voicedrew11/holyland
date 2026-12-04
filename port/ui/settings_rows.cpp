@@ -22,6 +22,7 @@ extern "C" {
 #include "port/hands.h"
 #include "port/host.h"
 #include "port/live_settings.h"
+#include "port/own_text.h"
 #include "port/overlay.h"
 #include "port/platform.h"
 #include "port/player_ui.h"
@@ -101,7 +102,8 @@ void describe_window_size(int index, char *out, size_t size) {
         width = window_sizes[index].width;
         height = window_sizes[index].height;
     }
-    std::snprintf(out, size, index >= 0 ? "%d x %d" : "%d x %d (resized)", window_width(width, height), height);
+    std::snprintf(out, size, index >= 0 ? "%d x %d" : port_own_text("%d x %d (resized)"), window_width(width, height),
+                  height);
 }
 bool windowed() {
     return !port_video_fullscreen();
@@ -180,9 +182,9 @@ void set_frame_rate(int rate) {
 }
 void describe_frame_rate(int rate, char *out, size_t size) {
     if (rate == PORT_FRAME_RATE_MONITOR) {
-        std::snprintf(out, size, "Refresh Rate (%d Hz)", port_frame_rate_hz());
+        std::snprintf(out, size, port_own_text("Refresh Rate (%d Hz)"), port_frame_rate_hz());
     } else if (rate == PORT_FRAME_RATE_UNLOCKED) {
-        std::snprintf(out, size, "Unlocked (%.0f FPS)", port_video_pictures_per_second());
+        std::snprintf(out, size, port_own_text("Unlocked (%.0f FPS)"), port_video_pictures_per_second());
     } else {
         out[0] = 0; // (the choice's label)
         (void)size;
@@ -397,9 +399,9 @@ void set_scale(int scale) {
 }
 void describe_scale(int scale, char *out, size_t size) {
     if (scale >= 1) {
-        std::snprintf(out, size, "%dx (%d x %d)", scale, 640 * scale, 448 * scale);
+        std::snprintf(out, size, "%dx (%d x %d)", scale, 640 * scale, 448 * scale); // (no words)
     } else {
-        std::snprintf(out, size, "Auto (%dx)", port_gs_native_scale());
+        std::snprintf(out, size, port_own_text("Auto (%dx)"), port_gs_native_scale());
     }
 }
 
@@ -641,7 +643,8 @@ const char *scene_depth_note() {
     }
     static char note[96];
     const PortSceneDepth *now = port_scene_depth(port_options.scene_depth);
-    std::snprintf(note, sizeof(note), "Restart the game to use it. Now: %s.", now ? now->label : "?");
+    std::snprintf(note, sizeof(note), port_own_text("Restart the game to use it. Now: %s."),
+                  now ? port_own_text(now->label) : "?");
     return note;
 }
 
@@ -944,7 +947,7 @@ void describe_attack_tracking(int hundredths, char *out, size_t size) {
         out[0] = '\0'; // (the choice's label)
         return;
     }
-    std::snprintf(out, size, "Auto (%gx)", double(port_attack_tracking_scale()));
+    std::snprintf(out, size, port_own_text("Auto (%gx)"), double(port_attack_tracking_scale()));
 }
 // (percent, as port_options.sidestep_room)
 const Choice sidestep_rooms[] = {{"100% (Original)", 100}, {"75%", 75}, {"50%", 50}, {"25%", 25}};
@@ -1162,7 +1165,7 @@ int get_hands_corner() {
 void set_hands_corner(int corner) {
     port_hands_set_corner(PortHandsCorner(corner));
 }
-const Choice hands_layouts[] = {{"Cross", PORT_HANDS_LAYOUT_CROSS}, {"Row", PORT_HANDS_LAYOUT_ROW}};
+const Choice hands_layouts[] = {{"Cross-Shaped", PORT_HANDS_LAYOUT_CROSS}, {"Row", PORT_HANDS_LAYOUT_ROW}};
 static_assert(std::size(hands_layouts) == PORT_HANDS_LAYOUT_COUNT);
 int get_hands_layout() {
     return int(port_hands.layout);
@@ -1170,7 +1173,7 @@ int get_hands_layout() {
 void set_hands_layout(int layout) {
     port_hands_set_layout(PortHandsLayout(layout));
 }
-const Choice hands_cards[] = {{"Tall", PORT_HANDS_CARDS_TALL}, {"Square", PORT_HANDS_CARDS_SQUARE}};
+const Choice hands_cards[] = {{"Tall", PORT_HANDS_CARDS_TALL}, {"Square-Shaped", PORT_HANDS_CARDS_SQUARE}};
 static_assert(std::size(hands_cards) == PORT_HANDS_CARDS_COUNT);
 int get_hands_cards() {
     return int(port_hands.cards);
@@ -1181,12 +1184,15 @@ void set_hands_cards(int cards) {
 
 
 // ---- Saves ----------------------------------------------------------------------------------------------------------
+// (whole words, so that each is translated as it is shown)
+const char *const quick_slot_names[] = {OWN_WORD("Slot 0"), OWN_WORD("Slot 1"), OWN_WORD("Slot 2"), OWN_WORD("Slot 3"),
+                                        OWN_WORD("Slot 4"), OWN_WORD("Slot 5"), OWN_WORD("Slot 6"), OWN_WORD("Slot 7"),
+                                        OWN_WORD("Slot 8"), OWN_WORD("Slot 9")};
+static_assert(std::size(quick_slot_names) == PORT_QUICK_SLOTS);
 const std::array<Choice, PORT_QUICK_SLOTS> quick_slots = [] {
-    static char names[PORT_QUICK_SLOTS][16];
     std::array<Choice, PORT_QUICK_SLOTS> choices = {};
     for (int slot = 0; slot < PORT_QUICK_SLOTS; slot++) {
-        std::snprintf(names[slot], sizeof(names[slot]), "Slot %d", slot);
-        choices[size_t(slot)] = {names[slot], slot};
+        choices[size_t(slot)] = {quick_slot_names[slot], slot};
     }
     return choices;
 }();
@@ -1200,9 +1206,9 @@ void set_quick_slot(int slot) {
 void describe_quick_slot(int slot, char *out, size_t size) {
     PortQuickInfo info;
     if (port_quick_info(slot, &info)) {
-        std::snprintf(out, size, "Slot %d: level %d, HP %d/%d", slot, info.level, info.hp, info.hp_max);
+        std::snprintf(out, size, port_own_text("Slot %d: level %d, HP %d/%d"), slot, info.level, info.hp, info.hp_max);
     } else {
-        std::snprintf(out, size, "Slot %d: empty", slot);
+        std::snprintf(out, size, port_own_text("Slot %d: empty"), slot);
     }
 }
 void quick_save() {
@@ -1240,17 +1246,17 @@ void describe_history_choice(int index, char *out, size_t size) {
     }
     const long long minutes = std::max(0LL, (long long)(std::time(nullptr) - info.time) / 60);
     if (minutes < 1) {
-        std::snprintf(out, size, "Just now");
+        std::snprintf(out, size, "%s", port_own_text("Just now"));
     } else if (minutes < 60) {
-        std::snprintf(out, size, "%lld min ago", minutes);
+        std::snprintf(out, size, port_own_text("%lld min ago"), minutes);
     } else if (minutes < 24 * 60 && minutes % 60 == 0) {
-        std::snprintf(out, size, "%lld h ago", minutes / 60);
+        std::snprintf(out, size, port_own_text("%lld h ago"), minutes / 60);
     } else if (minutes < 24 * 60) {
-        std::snprintf(out, size, "%lld h %lld min ago", minutes / 60, minutes % 60);
+        std::snprintf(out, size, port_own_text("%lld h %lld min ago"), minutes / 60, minutes % 60);
     } else if (minutes < 2 * 24 * 60) {
-        std::snprintf(out, size, "1 day ago");
+        std::snprintf(out, size, "%s", port_own_text("1 day ago"));
     } else {
-        std::snprintf(out, size, "%lld days ago", minutes / (24 * 60));
+        std::snprintf(out, size, port_own_text("%lld days ago"), minutes / (24 * 60));
     }
 }
 // where and how the chosen one was: the map's name, the level and HP, the play time
@@ -1260,10 +1266,14 @@ const char *history_choice_note() {
     if (!port_quick_history_info(get_history_choice(), &info)) {
         return "";
     }
-    const char *name = port_teleport_map_name(info.map_tag & 0xFF);
+    const char *name = port_own_text(port_teleport_map_name(info.map_tag & 0xFF));
     const unsigned played = info.play_seconds;
-    std::snprintf(text, sizeof(text), "%s%sLevel %d, HP %d/%d. Played %u:%02u:%02u.", name, name[0] != 0 ? ". " : "",
-                  info.level, info.hp, info.hp_max, played / 3600, played / 60 % 60, played % 60);
+    std::snprintf(text, sizeof(text), port_own_text("Level %d, HP %d/%d. Played %u:%02u:%02u."), info.level, info.hp,
+                  info.hp_max, played / 3600, played / 60 % 60, played % 60);
+    if (name[0] != 0) {
+        std::string named = std::string(name) + ". " + text; // (the map's name: the disc's, in its language)
+        std::snprintf(text, sizeof(text), "%s", named.c_str());
+    }
     return text;
 }
 void history_load() {
@@ -1488,7 +1498,7 @@ const SettingRow gameplay_rows[] = {
      set_hands_size, nullptr, describe_percent, nullptr, hands_on},
     {"HUD Position", "Top Left places the slots below the health and magic bars.", RowKind::choice, hands_corners, {},
      get_hands_corner, set_hands_corner, nullptr, nullptr, nullptr, hands_on},
-    {"HUD Layout", "Cross: item slot set lower.\nRow: all three in a line.", RowKind::choice, hands_layouts,
+    {"HUD Layout", "Cross-Shaped: item slot set lower.\nRow: all three in a line.", RowKind::choice, hands_layouts,
      {}, get_hands_layout, set_hands_layout, nullptr, nullptr, nullptr, hands_on},
     {"Card Shape", "", RowKind::choice, hands_cards, {}, get_hands_cards, set_hands_cards, nullptr, nullptr, nullptr,
      hands_on},
@@ -1583,7 +1593,7 @@ const char *language_note() {
         return nullptr;
     }
     static char note[96];
-    std::snprintf(note, sizeof(note), "From the next start. Now: %s.",
+    std::snprintf(note, sizeof(note), port_own_text("From the next start. Now: %s."),
                   disc_language_name((DiscLanguage)port_disc_info()->language));
     return note;
 }

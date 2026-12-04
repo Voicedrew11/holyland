@@ -10,6 +10,7 @@
 #define PORT_WIDESCREEN_H
 
 #include <string.h>
+#include "port/own_text.h" /* OWN_WORD */
 
 #ifdef __cplusplus
 extern "C" {
@@ -38,12 +39,12 @@ typedef struct {
 
 static inline const PortShapeChoice *port_shape_choice(int choice) {
     static const PortShapeChoice choices[PORT_SHAPE_COUNT] = {
-        {"off", "Off", {4, 3}},          /* PORT_SHAPE_4_3 (in the enum's order) */
+        {"off", OWN_WORD("Off"), {4, 3}},          /* PORT_SHAPE_4_3 (in the enum's order) */
         {"16:9", "16:9", {16, 9}},       /* PORT_SHAPE_16_9 */
         {"16:10", "16:10", {8, 5}},      /* PORT_SHAPE_16_10 */
         {"21:9", "21:9", {64, 27}},      /* PORT_SHAPE_21_9 */
         {"32:9", "32:9", {32, 9}},       /* PORT_SHAPE_32_9 */
-        {"fill", "Fill Screen", {16, 9}}, /* PORT_SHAPE_FILL */
+        {"fill", OWN_WORD("Fill Screen"), {16, 9}}, /* PORT_SHAPE_FILL */
     };
     return choice >= 0 && choice < PORT_SHAPE_COUNT ? &choices[choice] : NULL;
 }
@@ -141,8 +142,8 @@ typedef struct {
 
 static inline const PortHudArea *port_hud_area(int area) {
     static const PortHudArea areas[PORT_HUD_COUNT] = {
-        {"corner", "Screen Edges", {0, 0}},  /* PORT_HUD_EDGES (in the enum's order) */
-        {"centred", "4:3 (Centred)", {4, 3}}, /* PORT_HUD_CENTRED */
+        {"corner", OWN_WORD("Screen Edges"), {0, 0}},  /* PORT_HUD_EDGES (in the enum's order) */
+        {"centred", OWN_WORD("4:3 (Centred)"), {4, 3}}, /* PORT_HUD_CENTRED */
         {"16:9", "16:9", {16, 9}},           /* PORT_HUD_16_9 */
         {"21:9", "21:9", {64, 27}},          /* PORT_HUD_21_9 */
     };

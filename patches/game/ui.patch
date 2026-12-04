@@ -3543,16 +3543,16 @@ index 20134d3592c5983cca603bd8a3a3a217a3eff6f5..e01038a12124f0fd752ee5efc4f83922
 +    USE_CATEGORY_COUNT
 +};
 +static const char *const use_category_names[USE_CATEGORY_COUNT] = {
-+    "Consumables", "Wands and Stones", "Keys", "Special Items", "Maps", "Arrows", "Other",
++    OWN_WORD("Consumables"), OWN_WORD("Wands and Stones"), OWN_WORD("Keys"), OWN_WORD("Special Items"), OWN_WORD("Maps"), OWN_WORD("Arrows"), OWN_WORD("Other"),
 +};
 +static const char *const use_category_texts[USE_CATEGORY_COUNT] = {
-+    "Herbs, waters, crystals and seeds, used up when used.",
-+    "The wands of passage and the guide stones they lead to.",
-+    "Keys that open locked doors.",
-+    "Icons, relics and other items used on things in the world.",
-+    "Maps of the places you have been.",
-+    "Arrows and bolts for bows and crossbows.",
-+    "Materials and curiosities.",
++    OWN_WORD("Herbs, waters, crystals and seeds, used up when used."),
++    OWN_WORD("The wands of passage and the guide stones they lead to."),
++    OWN_WORD("Keys that open locked doors."),
++    OWN_WORD("Icons, relics and other items used on things in the world."),
++    OWN_WORD("Maps of the places you have been."),
++    OWN_WORD("Arrows and bolts for bows and crossbows."),
++    OWN_WORD("Materials and curiosities."),
 +};
 +static s32 use_category_cursor;         /* the row the cursor is on */
 +static s8 use_category_state;           /* 0: fading in, 1: open, 2: fading out to the main menu, 3: to the key items */
@@ -6702,7 +6702,7 @@ index 1fa1e2e263be3170d4e7d5a334417a1db1053a38..d64f3b6ea832c5580bbc68720eea43eb
          MenuText_SetPen(word);
          MenuText_DrawLineCentered((u16 *)chosen, 0x18);
 +        if (port_instant_smith()) { /* PC: what the upgrade does: the kind picked and its upgrades, before and after */
-+            static const char *const kinds[3] = {"Slash", "Hit", "Stab"};
++            static const char *const kinds[3] = {OWN_WORD("Slash"), OWN_WORD("Hit"), OWN_WORD("Stab")};
 +            s32 number = item_list_cursor[0]->item_number;
 +            LevelRecord *record = number < 220 ? &weapon_level_records[number - 150] : &worn_item_level_records[number - 220];
 +            s32 base = number < 220 ? weapon_defs[number - 150].attack_by_level[record->level_index].values[smith_upgrade_choice]

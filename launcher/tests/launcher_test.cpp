@@ -406,7 +406,7 @@ void test_local_build() {
     Recorder p2;
     BuildResult bad = local_cmake_build().build(failing, BuildRequest{"/content", dir / "def", "0.2.0"}, p2);
     check("configure failure stops it", !bad.ok && failing.started.size() == 1 &&
-                                            bad.message.find("code 1") != std::string::npos);
+                                            bad.message.find("(1)") != std::string::npos);
 
     FakePlatform no_tools;
     no_tools.have_tools = false;

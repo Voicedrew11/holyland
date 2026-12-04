@@ -25,7 +25,8 @@ typedef struct {
 /* The maps on the disc (KF4.DAT's NNN.map), in order: how many, and the n'th one's number */
 int port_teleport_map_count(void);
 int port_teleport_map(int n);
-/* The map's name in the decomp's docs/GAME_DATA.md (Prima's guide), or "" */
+/* The map's name in the decomp's docs/GAME_DATA.md (Prima's guide), or "": in English (port_own_text gives the
+   language played's) */
 const char *port_teleport_map_name(int map);
 /* The places in the map (read from the disc the first time a map is asked for): how many, at most
    PORT_TELEPORT_PLACES, written to places */

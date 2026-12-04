@@ -10,6 +10,8 @@ extern "C" {
 #include "port/controls.h"
 }
 
+#include "port/own_text.h"
+
 namespace ui {
 
 void rml_escaped(std::string &out, std::string_view text) {
@@ -217,7 +219,8 @@ std::string help_rml(const RowSource &rows, const MenuModel &model) {
     std::string out = "<h2>";
     rml_escaped(out, r.label);
     out += "</h2>";
-    std::string_view help = r.help;
+    // (translated whole before it is cut into paragraphs, which RmlUi would translate one by one)
+    std::string_view help = port_own_text(r.help);
     while (!help.empty()) {
         size_t end = help.find('\n');
         out += "<p>";

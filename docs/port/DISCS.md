@@ -79,12 +79,35 @@ program draws them. `ReleaseText_FitMessageFont` (end of `Message_Init`) and `Re
   each set by a hash of its cells). The Japanese sheet's kana, kanji and full-width signs are drawn again from IPA P
   Mincho (`port/gs/shared/full_letters.zst`, by `tools/make_full_letters.py`); which character each of its cells holds
   was read by eye and checked against the menus' words and font.txc's messages (`tools/jp_font_cells.py`).
-- Words the North American program writes itself (the Item menu's "Owned", the Status rows) stay English: the
-  European program has them per language, and Japanese in its own, but ours is the North American one's.
 - Save states record the disc's serial and the language played, and load only with the same (the text and fonts are in
   game memory). Quick saves and the save points' saves are the game's own and load with any disc.
 - Emulator save import (`port/platform/card_import.c`) knows the North American card folder (`BASLUS-20318S`) only:
   the European and Japanese saves' layout is not checked.
+
+## Holyland's own words (`port/include/port/own_text.h`, `port/text/`)
+
+Everything Holyland adds that a player reads (the F1 menu and the first-start setup, the launcher, notices, the
+automap and its creature names, the extended stats, the Item menu's categories and the Smith's costs) is written in
+English in the code and shown in the language played: `port/text/fr.inc`, `de.inc`, `it.inc`, `es.inc`, `ja.inc`,
+looked up by the English. The launcher, which has no disc yet, uses `game.language` in settings.json, else the
+system's language.
+
+- The RmlUi screens translate every text as RmlUi reads it (`ui::SystemTies::TranslateString`): their words need no
+  call. Anywhere else the code asks, `port_own_text("...")`, or marks a constant table's English with `OWN_WORD`. A
+  sentence with numbers or names is translated as one format (`port_own_text` on the format, `port_own_format`),
+  never pieced together, and the launcher's messages put a sentence on its own line and its details (a path, a
+  code) on the next.
+- The translations use each disc's own terms (its menu words, item and spell names: `tools/text_glossary.py` lists
+  them side by side from the three discs), and one translation for an English term throughout. One English word
+  with two meanings needs two English words ("Body", the armour slot, and "Chest", the container).
+- Words drawn with the game's font (`port_own_glyphs`) need every letter on the disc's sheet; the Japanese sheet has
+  only the kana and the kanji the game uses, so a translation it cannot draw shows the English.
+- `python3 tools/own_text.py check` (the `own_text_complete` test) finds the English in the code and names any word a
+  language lacks, a format whose conversions differ, and text that would be translated in pieces. `missing LANG`
+  writes the untranslated as JSON, `merge LANG file.json` takes translations back, `tidy` drops unused ones.
+  `port/text/not_words.txt` lists the shown files' text that is not words (CSS classes, ids, names).
+- Left English: the developers' tools (save states, the profiler, debug notices), SDL's key names, technical details
+  under a message (an error's code, a path), crash reports, and the console's `--progress-lines`.
 
 ## Not done
 

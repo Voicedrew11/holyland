@@ -30,6 +30,7 @@
 
 #include "../build_strategy.h"
 #include "../platform.h"
+#include "port/own_text.h" // OWN_WORD
 #include "../update_delta.h"
 #include "../product.h"
 
@@ -406,9 +407,9 @@ public:
         if (env_or_empty("KF4_TOOLCHAIN") == "system" || !fs::exists(content / "toolchain/ID"))
             return {};
         if (translocated())
-            return "macOS is running Holyland from a read-only copy of where it was downloaded, where it cannot "
-                   "prepare its tools. Move Holyland to your Applications folder (drag it there in Finder), then "
-                   "open it from there.";
+            return OWN_WORD("macOS is running Holyland from a read-only copy of where it was downloaded, where it "
+                            "cannot prepare its tools. Move Holyland to your Applications folder (drag it there in "
+                            "Finder), then open it from there.");
         if (!developer_tool("clang")) {
             // Apple's installer, once a run: a window of its own asks the player to install them
             static bool asked = false;
@@ -416,9 +417,9 @@ public:
                 asked = true;
                 run_and_wait({"/usr/bin/xcode-select", "--install"});
             }
-            return "Holyland builds the game with Apple's Command Line Tools, which are not installed. macOS's "
-                   "installer has been opened: choose Install, wait for it to finish, then press Try again. (If "
-                   "it did not open: run xcode-select --install in Terminal.)";
+            return OWN_WORD("Holyland builds the game with Apple's Command Line Tools, which are not installed. "
+                            "macOS's installer has been opened: choose Install, wait for it to finish, then press Try "
+                            "again. (If it did not open: run xcode-select --install in Terminal.)");
         }
         return {};
     }

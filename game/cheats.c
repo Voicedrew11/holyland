@@ -23,6 +23,7 @@
 #include "map/map.h"
 #include "player/player.h"
 #include "port/cheats.h"
+#include "port/own_text.h"
 #include "port/platform.h"
 
 #define SPELL_SCHOOLS 6
@@ -138,7 +139,7 @@ static void test_ailments(void) {
 }
 
 void Cheat_Poll(void) {
-    char text[160];
+    char text[320];
     int cheats, n;
     const char *why;
     size_t at = 0;
@@ -149,7 +150,7 @@ void Cheat_Poll(void) {
     }
     why = Quick_WhyNotInPlay();
     if (why != NULL) {
-        snprintf(text, sizeof(text), "waiting: %s", why);
+        snprintf(text, sizeof(text), port_own_text(OWN_WORD("waiting: %s")), port_own_text(why));
         port_cheat_set_message(text);
         return;
     }
@@ -157,20 +158,22 @@ void Cheat_Poll(void) {
     text[0] = 0;
     if (cheats & PORT_CHEAT_SPELLS) {
         n = learn_spells();
-        at += (size_t)snprintf(text + at, sizeof(text) - at, "%d spells set to level %d; ", n,
+        at += (size_t)snprintf(text + at, sizeof(text) - at, port_own_text(OWN_WORD("%d spells set to level %d; ")), n,
                                port_cheat_spell_level());
     }
     if (cheats & PORT_CHEAT_EQUIPMENT) {
         n = add_equipment();
-        at += (size_t)snprintf(text + at, sizeof(text) - at, "%d pieces of equipment added; ", n);
+        at += (size_t)snprintf(text + at, sizeof(text) - at, port_own_text(OWN_WORD("%d pieces of equipment added; ")),
+                               n);
     }
     if (cheats & PORT_CHEAT_ITEMS) {
         n = add_items();
-        at += (size_t)snprintf(text + at, sizeof(text) - at, "%d kinds of item filled; ", n);
+        at += (size_t)snprintf(text + at, sizeof(text) - at, port_own_text(OWN_WORD("%d kinds of item filled; ")), n);
     }
     if (cheats & PORT_CHEAT_MAGIC) {
         max_magic();
-        at += (size_t)snprintf(text + at, sizeof(text) - at, "MP %d, Magic Power %d; ", player_state.mp_max,
+        at += (size_t)snprintf(text + at, sizeof(text) - at, port_own_text(OWN_WORD("MP %d, Magic Power %d; ")),
+                               player_state.mp_max,
                                player_state.magic);
     }
     if (at >= 2 && at < sizeof(text)) {

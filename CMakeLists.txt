@@ -204,7 +204,7 @@ add_library(kf4_port STATIC
     port/platform/disc.c
     port/platform/disc_release.c
     port/platform/disc_fixes.c
-    port/platform/own_text.c
+    port/platform/own_text.cpp port/platform/own_glyphs.cpp port/platform/own_text_played.cpp
     port/platform/mods.c
     port/platform/mod_api.c
     port/platform/mod_hooks.c
@@ -999,6 +999,22 @@ if(NOT WIN32)
 endif()
 if(KF4_TESTS)
     add_test(NAME disc_release COMMAND disc_release_test)
+endif()
+
+# Holyland's own words in each language and the game font's codes (port/platform/own_text.cpp, own_glyphs.cpp), and
+# every word in the code translated in every language (tools/own_text.py check)
+add_executable(own_text_test tests/own_text_test.cpp port/platform/own_text.cpp port/platform/own_glyphs.cpp)
+target_include_directories(own_text_test PRIVATE port/include)
+set_target_properties(own_text_test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+if(NOT WIN32)
+    target_compile_options(own_text_test PRIVATE -Wall -Wextra -Wshadow)
+endif()
+if(KF4_TESTS)
+    add_test(NAME own_text COMMAND own_text_test)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND AND EXISTS ${CMAKE_SOURCE_DIR}/launcher) # (a release's source has no launcher/)
+        add_test(NAME own_text_complete COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/own_text.py check)
+    endif()
 endif()
 
 # The screen shaders' grid and names (port/platform/screen_shader.c, port/include/port/screen_shader.h)

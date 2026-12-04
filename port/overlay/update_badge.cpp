@@ -16,6 +16,8 @@
 #include "cJSON.h"
 #include "imgui.h"
 
+#include "port/own_text.h"
+
 extern "C" {
 #include "port/file_replace.h"
 #include "port/platform.h"
@@ -127,9 +129,9 @@ bool offer_open;
 
 void show_offer(std::string title, std::string message) { // the offer's thread
     const SDL_MessageBoxButtonData buttons[] = {
-        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, kOfferUpdate, "Update"},
-        {0, kOfferSkip, "Skip this version"},
-        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, kOfferLater, "Later"},
+        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, kOfferUpdate, port_own_text("Update")},
+        {0, kOfferSkip, port_own_text("Skip this version")},
+        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, kOfferLater, port_own_text("Later")},
     };
     SDL_MessageBoxData box{};
     box.flags = SDL_MESSAGEBOX_INFORMATION | SDL_MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT;
@@ -194,9 +196,8 @@ void port_update_title() {
         return;
     offered = true;
     offer_open = true;
-    std::string message =
-        std::string(kProductName) + " " + release.tag + " is available. You have " + port_version + ".";
-    std::thread(show_offer, std::string("Update available"), std::move(message)).detach();
+    std::string message = port_own_format("%s %s is available. You have %s.", kProductName, release.tag, port_version);
+    std::thread(show_offer, std::string(port_own_text("Update available")), std::move(message)).detach();
 }
 
 bool update_badge_poll(unsigned now_ms) {
@@ -223,7 +224,7 @@ const char *update_badge_version_line() {
     if (port_version[0] != 0)
         std::snprintf(line, sizeof(line), "%s %s", kProductName, port_version);
     else
-        std::snprintf(line, sizeof(line), "%s (developer's build %s)", kProductName, KF4_BUILD_REV);
+        std::snprintf(line, sizeof(line), port_own_text("%s (developer's build %s)"), kProductName, KF4_BUILD_REV);
     return line;
 }
 
@@ -232,9 +233,9 @@ bool update_badge_due() {
 }
 
 const char *update_badge_summary() {
-    static char summary[160];
-    std::snprintf(summary, sizeof(summary), "%s %s is out. You have %s. Your settings and saves are kept.", kProductName,
-                  release.tag, port_version[0] != 0 ? port_version : "a developer's build");
+    static char summary[256];
+    std::snprintf(summary, sizeof(summary), port_own_text("%s %s is out. You have %s. Your settings and saves are kept."),
+                  kProductName, release.tag, port_version[0] != 0 ? port_version : port_own_text("a developer's build"));
     return summary;
 }
 

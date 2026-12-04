@@ -29,6 +29,9 @@
 
 #include "automap_view.h" // the automap mod
 #include "update_badge.h" // a new release, found by the launcher
+#ifdef KF4_HAVE_PLAYER_UI
+#include "../ui/ui_assets.hpp" // the menu's Mincho, carried inside the game
+#endif
 
 extern "C" {
 #include "port/automap.h"
@@ -81,14 +84,27 @@ void load_font() {
         "/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf",
         "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
     };
+    bool loaded = false;
     for (const char *path : candidates) {
         if (FILE *file = std::fopen(path, "rb")) {
             std::fclose(file);
-            if (io.Fonts->AddFontFromFileTTF(path, 18.0f))
-                return;
+            if (io.Fonts->AddFontFromFileTTF(path, 18.0f)) {
+                loaded = true;
+                break;
+            }
         }
     }
-    io.Fonts->AddFontDefault();
+    if (!loaded)
+        io.Fonts->AddFontDefault();
+#ifdef KF4_HAVE_PLAYER_UI
+    // the letters the system's font lacks (the Japanese disc's words, port/own_text.h) from the menu's Mincho
+    if (const UiAsset *mincho = ui_asset("fonts/HolylandMincho.ttf")) {
+        ImFontConfig config;
+        config.MergeMode = true;
+        config.FontDataOwnedByAtlas = false; // (the game's own array, never freed)
+        io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char *>(mincho->data), int(mincho->size), 18.0f, &config);
+    }
+#endif
 }
 
 // Windows' display scaling (150% is 1.5), as the window is in the screen's own pixels

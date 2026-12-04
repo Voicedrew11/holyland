@@ -38,6 +38,7 @@
 #include "collision/collision.h"
 #include "script/script.h"
 #include "port/platform.h"
+#include "port/own_text.h"
 #include "port/automap.h"
 #include "port/hands.h"
 #include "port/mod_api.h"
@@ -471,31 +472,31 @@ static void fill_info(PortQuickInfo *info) {
 /* Why the player is not in control now (NULL: he is); the cheats (game/cheats.c) ask too */
 const char *Quick_WhyNotInPlay(void) {
     if (game_status.bit9) {
-        return "the game is leaving play";
+        return OWN_WORD("the game is leaving play");
     }
     if (player_state.death_timer != 0) {
-        return "the player is dying";
+        return OWN_WORD("the player is dying");
     }
     if (!map_slots[current_map_slot & 1].loaded) {
-        return "no map is loaded";
+        return OWN_WORD("no map is loaded");
     }
     if (game_status.player_control == 0 || (game_status.update_hold_flags & 1)) {
-        return "an event has the player's control";
+        return OWN_WORD("an event has the player's control");
     }
     if (game_status.paused || (game_status.bit12 && game_status.bit13)) {
-        return "the game is paused";
+        return OWN_WORD("the game is paused");
     }
     if (Message_IsBoxOpen()) {
-        return "a message is open";
+        return OWN_WORD("a message is open");
     }
     if (screen_fade.step != 0 || map_load_committed != 0) {
-        return "the map is changing";
+        return OWN_WORD("the map is changing");
     }
     if (D_00447000[3] != 0 && fade_frames_left > 0) {
-        return "the screen is fading";
+        return OWN_WORD("the screen is fading");
     }
     if (game_status.bit2 || game_status.bit3 || game_status.bit4 || game_status.save_requested || game_status.bit8) {
-        return "a menu is opening";
+        return OWN_WORD("a menu is opening");
     }
     return NULL;
 }
@@ -506,7 +507,7 @@ const char *Quick_WhyNotInPlay(void) {
    to close (the Dark Knight's on map 036, which then never shows his text nor sets him on), a lever half thrown.
    A save point's save is taken there, where no such script runs. */
 static const char *why_not_now(void) {
-    static char text[96];
+    static char text[256];
     const char *why = Quick_WhyNotInPlay();
     int script;
 
@@ -515,7 +516,8 @@ static const char *why_not_now(void) {
     }
     script = Script_EventRunning();
     if (script != 0) {
-        snprintf(text, sizeof(text), "an event is still under way (map script %d: a door, a lever, a trap)", script);
+        snprintf(text, sizeof(text),
+                 port_own_text(OWN_WORD("an event is still under way (map script %d: a door, a lever, a trap)")), script);
         return text;
     }
     return NULL;
@@ -529,7 +531,7 @@ static void quick_save(void) {
 
     if (why != NULL || kept == NULL) {
         free(kept);
-        port_quick_refuse(why != NULL ? why : "out of memory");
+        port_quick_refuse(why != NULL ? why : OWN_WORD("out of memory"));
         return;
     }
     memcpy(kept, save_image, SAVE_IMAGE_SIZE);
@@ -654,7 +656,7 @@ static void teleport(void) {
     player_state.rotation.y = kept_rotation[1];
     player_state.rotation.z = kept_rotation[2];
     if (!Game_CheckSaveImage()) {
-        port_quick_refuse("the game's check of the image failed");
+        port_quick_refuse(OWN_WORD("the game's check of the image failed"));
         return;
     }
     info.made_up = 1;
@@ -685,13 +687,13 @@ void Quick_PollGame(void) {
         quick_save();
     } else if (wanted == PORT_QUICK_TELEPORT) {
         if (game_status.bit9) {
-            port_quick_refuse("the game is leaving play");
+            port_quick_refuse(OWN_WORD("the game is leaving play"));
             return;
         }
         teleport();
     } else if (wanted == PORT_QUICK_LOAD) {
         if (game_status.bit9) {
-            port_quick_refuse("the game is leaving play");
+            port_quick_refuse(OWN_WORD("the game is leaving play"));
             return;
         }
         if (!port_quick_load_exact() && quick_load_image()) {
@@ -708,7 +710,7 @@ int Quick_PollTitle(void) {
     port_mod_title(); /* the mods' plugins: HL_EVENT_TITLE (port/include/port/mod_api.h) */
     port_update_title(); /* a new release: the offer to update, once (port/overlay/update_badge.cpp) */
     if (wanted == PORT_QUICK_SAVE || wanted == PORT_QUICK_TELEPORT) {
-        port_quick_refuse("no game is being played");
+        port_quick_refuse(OWN_WORD("no game is being played"));
     } else if (wanted == PORT_QUICK_LOAD) {
         return !port_quick_load_exact() && quick_load_image();
     }

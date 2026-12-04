@@ -6,6 +6,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <system_error>
 
@@ -70,6 +71,42 @@ std::optional<DataPaths> data_paths() {
         !data_dir_resolve_builds(system, read_env, builds, sizeof(builds)))
         return std::nullopt;
     return DataPaths{fs::u8path(data), fs::u8path(builds)};
+}
+
+namespace {
+
+// The system's language's two letters ("fr"), or "" when it cannot be told
+std::string system_language() {
+#ifdef _WIN32
+    wchar_t name[LOCALE_NAME_MAX_LENGTH];
+    if (GetUserDefaultLocaleName(name, LOCALE_NAME_MAX_LENGTH) < 3)
+        return {};
+    return {char(name[0]), char(name[1])};
+#else
+    for (const char *variable : {"LC_ALL", "LC_MESSAGES", "LANG"}) {
+        const char *name = std::getenv(variable);
+        if (name != nullptr && name[0] != 0)
+            return std::strlen(name) >= 2 ? std::string(name, 2) : std::string();
+    }
+    return {};
+#endif
+}
+
+} // namespace
+
+DiscLanguage player_language(const fs::path &settings_json) {
+    DiscLanguage language = DISC_LANGUAGE_ENGLISH;
+    if (auto text = read_file(settings_json)) {
+        std::unique_ptr<cJSON, JsonDeleter> json(cJSON_Parse(text->c_str()));
+        const cJSON *game = json ? cJSON_GetObjectItemCaseSensitive(json.get(), "game") : nullptr;
+        const cJSON *code = game ? cJSON_GetObjectItemCaseSensitive(game, "language") : nullptr;
+        if (cJSON_IsString(code) && code->valuestring[0] != 0 && disc_language_from_code(code->valuestring, &language))
+            return language;
+    }
+    std::string code = system_language();
+    if (!code.empty() && disc_language_from_code(code.c_str(), &language))
+        return language;
+    return DISC_LANGUAGE_ENGLISH;
 }
 
 std::FILE *open_file(const fs::path &file, const char *mode) {

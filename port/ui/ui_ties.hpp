@@ -9,6 +9,8 @@
 
 #include <vector>
 
+#include "port/disc_release.h"
+
 struct SDL_Cursor;
 struct UiAsset;
 
@@ -28,8 +30,14 @@ public:
     void SetMouseCursor(const Rml::String &cursor_name) override;
     void SetClipboardText(const Rml::String &text) override;
     void GetClipboardText(Rml::String &text) override;
+    // Each text RmlUi reads (the documents' and what is put in them): Holyland's own words in the language set
+    // (port/own_text.h), its spaces at either end and RML's escapes kept; any other text as it is
+    int TranslateString(Rml::String &translated, const Rml::String &input) override;
+    // English until set
+    void set_language(DiscLanguage language) { language_ = language; }
 
 private:
+    DiscLanguage language_ = DISC_LANGUAGE_ENGLISH;
     SDL_Cursor *hand_ = nullptr;
     SDL_Cursor *arrow_ = nullptr;
 };

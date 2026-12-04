@@ -41,6 +41,7 @@
 
 #include "port/automap.h"
 #include "port/controls.h"
+#include "port/own_text.h" /* OWN_WORD */
 #include "port/debug.h"
 #include "port/host.h"
 #include "port/menu_pointer.h"
@@ -105,50 +106,50 @@ static const struct {
     const char *label;
     unsigned int bit; /* libpad's button (0: a stick or the PC's own) */
 } actions[ACTION_COUNT] = {
-    [ACTION_UP] = {"up", "D-pad up", 0x0010},
-    [ACTION_DOWN] = {"down", "D-pad down", 0x0040},
-    [ACTION_LEFT] = {"left", "D-pad left", 0x0080},
-    [ACTION_RIGHT] = {"right", "D-pad right", 0x0020},
-    [ACTION_CROSS] = {"cross", "Cross", 0x4000},
-    [ACTION_CIRCLE] = {"circle", "Circle", 0x2000},
-    [ACTION_SQUARE] = {"square", "Square", 0x8000},
-    [ACTION_TRIANGLE] = {"triangle", "Triangle", 0x1000},
-    [ACTION_L1] = {"l1", "L1", 0x0400},
-    [ACTION_R1] = {"r1", "R1", 0x0800},
-    [ACTION_L2] = {"l2", "L2", 0x0100},
-    [ACTION_R2] = {"r2", "R2", 0x0200},
-    [ACTION_L3] = {"l3", "L3 (left stick press)", 0x0002},
-    [ACTION_R3] = {"r3", "R3 (right stick press)", 0x0004},
-    [ACTION_START] = {"start", "Start", 0x0008},
-    [ACTION_SELECT] = {"select", "Select", 0x0001},
-    [ACTION_LEFT_STICK_UP] = {"left_stick_up", "Walk forward", 0},
-    [ACTION_LEFT_STICK_DOWN] = {"left_stick_down", "Walk back", 0},
-    [ACTION_LEFT_STICK_LEFT] = {"left_stick_left", "Step left", 0},
-    [ACTION_LEFT_STICK_RIGHT] = {"left_stick_right", "Step right", 0},
-    [ACTION_RIGHT_STICK_UP] = {"right_stick_up", "Right stick up", 0},
-    [ACTION_RIGHT_STICK_DOWN] = {"right_stick_down", "Right stick down", 0},
-    [ACTION_RIGHT_STICK_LEFT] = {"right_stick_left", "Right stick left", 0},
-    [ACTION_RIGHT_STICK_RIGHT] = {"right_stick_right", "Right stick right", 0},
-    [ACTION_RUN] = {"run", "Run (hold)", 0},
-    [ACTION_CAPTURE_MOUSE] = {"capture_mouse", "Release / take back the mouse", 0},
-    [ACTION_QUICK_SAVE] = {"quick_save", "Save state (debugging, same build)", 0},
-    [ACTION_QUICK_LOAD] = {"quick_load", "Load state (debugging, same build)", 0},
-    [ACTION_GAME_SAVE] = {"game_quick_save", "Quick save", 0},
-    [ACTION_GAME_LOAD] = {"game_quick_load", "Quick load", 0},
-    [ACTION_GS_CAPTURE] = {"gs_capture", "GS frame capture (debug)", 0},
-    [ACTION_STATE_DUMP] = {"state_dump", "Game state dump (debug)", 0},
-    [ACTION_AUDIO_TAIL] = {"audio_tail", "Last 20 s of sound (debug)", 0},
-    [ACTION_FLASH_RECORD] = {"flash_record", "Flash recorder: the last pictures (debug)", 0},
-    [ACTION_SHOW_FPS] = {"show_fps", "Show / hide the frame rate", 0},
-    [ACTION_STATS_PANEL] = {"stats_panel", "Show / hide the stats panel (mod)", 0},
-    [ACTION_MAP] = {"map", "Map (the automap mod)", 0},
-    [ACTION_WEAPON_SWAP] = {"weapon_swap", "Swap weapon (hands mod)", 0},
-    [ACTION_SPELL_SWAP] = {"spell_swap", "Swap spell (hands mod)", 0},
-    [ACTION_HOTKEY_NEXT] = {"hotkey_next", "Next hotkey (hands mod)", 0},
-    [ACTION_HOTKEY_PREVIOUS] = {"hotkey_previous", "Previous hotkey (hands mod)", 0},
-    [ACTION_CINEMATIC_CAMERA] = {"cinematic_camera", "Cinematic camera: fly / land (cheat)", 0},
-    [ACTION_FLY_UP] = {"fly_up", "Cinematic camera: fly up", 0},
-    [ACTION_FLY_DOWN] = {"fly_down", "Cinematic camera: fly down", 0},
+    [ACTION_UP] = {"up", OWN_WORD("D-pad up"), 0x0010},
+    [ACTION_DOWN] = {"down", OWN_WORD("D-pad down"), 0x0040},
+    [ACTION_LEFT] = {"left", OWN_WORD("D-pad left"), 0x0080},
+    [ACTION_RIGHT] = {"right", OWN_WORD("D-pad right"), 0x0020},
+    [ACTION_CROSS] = {"cross", OWN_WORD("Cross"), 0x4000},
+    [ACTION_CIRCLE] = {"circle", OWN_WORD("Circle"), 0x2000},
+    [ACTION_SQUARE] = {"square", OWN_WORD("Square"), 0x8000},
+    [ACTION_TRIANGLE] = {"triangle", OWN_WORD("Triangle"), 0x1000},
+    [ACTION_L1] = {"l1", OWN_WORD("L1"), 0x0400},
+    [ACTION_R1] = {"r1", OWN_WORD("R1"), 0x0800},
+    [ACTION_L2] = {"l2", OWN_WORD("L2"), 0x0100},
+    [ACTION_R2] = {"r2", OWN_WORD("R2"), 0x0200},
+    [ACTION_L3] = {"l3", OWN_WORD("L3 (left stick press)"), 0x0002},
+    [ACTION_R3] = {"r3", OWN_WORD("R3 (right stick press)"), 0x0004},
+    [ACTION_START] = {"start", OWN_WORD("Start"), 0x0008},
+    [ACTION_SELECT] = {"select", OWN_WORD("Select"), 0x0001},
+    [ACTION_LEFT_STICK_UP] = {"left_stick_up", OWN_WORD("Walk forward"), 0},
+    [ACTION_LEFT_STICK_DOWN] = {"left_stick_down", OWN_WORD("Walk back"), 0},
+    [ACTION_LEFT_STICK_LEFT] = {"left_stick_left", OWN_WORD("Step left"), 0},
+    [ACTION_LEFT_STICK_RIGHT] = {"left_stick_right", OWN_WORD("Step right"), 0},
+    [ACTION_RIGHT_STICK_UP] = {"right_stick_up", OWN_WORD("Right stick up"), 0},
+    [ACTION_RIGHT_STICK_DOWN] = {"right_stick_down", OWN_WORD("Right stick down"), 0},
+    [ACTION_RIGHT_STICK_LEFT] = {"right_stick_left", OWN_WORD("Right stick left"), 0},
+    [ACTION_RIGHT_STICK_RIGHT] = {"right_stick_right", OWN_WORD("Right stick right"), 0},
+    [ACTION_RUN] = {"run", OWN_WORD("Run (hold)"), 0},
+    [ACTION_CAPTURE_MOUSE] = {"capture_mouse", OWN_WORD("Release / take back the mouse"), 0},
+    [ACTION_QUICK_SAVE] = {"quick_save", OWN_WORD("Save state (debugging, same build)"), 0},
+    [ACTION_QUICK_LOAD] = {"quick_load", OWN_WORD("Load state (debugging, same build)"), 0},
+    [ACTION_GAME_SAVE] = {"game_quick_save", OWN_WORD("Quick save"), 0},
+    [ACTION_GAME_LOAD] = {"game_quick_load", OWN_WORD("Quick load"), 0},
+    [ACTION_GS_CAPTURE] = {"gs_capture", OWN_WORD("GS frame capture (debug)"), 0},
+    [ACTION_STATE_DUMP] = {"state_dump", OWN_WORD("Game state dump (debug)"), 0},
+    [ACTION_AUDIO_TAIL] = {"audio_tail", OWN_WORD("Last 20 s of sound (debug)"), 0},
+    [ACTION_FLASH_RECORD] = {"flash_record", OWN_WORD("Flash recorder: the last pictures (debug)"), 0},
+    [ACTION_SHOW_FPS] = {"show_fps", OWN_WORD("Show / hide the frame rate"), 0},
+    [ACTION_STATS_PANEL] = {"stats_panel", OWN_WORD("Show / hide the stats panel (mod)"), 0},
+    [ACTION_MAP] = {"map", OWN_WORD("Map (the automap mod)"), 0},
+    [ACTION_WEAPON_SWAP] = {"weapon_swap", OWN_WORD("Swap weapon (hands mod)"), 0},
+    [ACTION_SPELL_SWAP] = {"spell_swap", OWN_WORD("Swap spell (hands mod)"), 0},
+    [ACTION_HOTKEY_NEXT] = {"hotkey_next", OWN_WORD("Next hotkey (hands mod)"), 0},
+    [ACTION_HOTKEY_PREVIOUS] = {"hotkey_previous", OWN_WORD("Previous hotkey (hands mod)"), 0},
+    [ACTION_CINEMATIC_CAMERA] = {"cinematic_camera", OWN_WORD("Cinematic camera: fly / land (cheat)"), 0},
+    [ACTION_FLY_UP] = {"fly_up", OWN_WORD("Cinematic camera: fly up"), 0},
+    [ACTION_FLY_DOWN] = {"fly_down", OWN_WORD("Cinematic camera: fly down"), 0},
 };
 
 /* The hands mod's key of the action, -1 none */
@@ -624,7 +625,8 @@ PortDevice port_controls_device(void) {
 
 /* ---- Names ------------------------------------------------------------------------------------ */
 static const char *const mouse_ids[6] = {"", "left", "middle", "right", "x1", "x2"};
-static const char *const mouse_labels[6] = {"", "Mouse left", "Mouse middle", "Mouse right", "Mouse 4", "Mouse 5"};
+static const char *const mouse_labels[6] = {"", OWN_WORD("Mouse left"), OWN_WORD("Mouse middle"), OWN_WORD("Mouse right"),
+                                            OWN_WORD("Mouse 4"), OWN_WORD("Mouse 5")};
 
 /* the PlayStation's name next to the controller's own, as SDL lays the buttons out (Xbox's) */
 static const char *pad_label(int button) {
