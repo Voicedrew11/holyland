@@ -265,8 +265,8 @@ def marked_files():
         for base, _, names in os.walk(os.path.join(ROOT, d)):
             for name in sorted(names):
                 if name.endswith((".c", ".cpp", ".h", ".hpp")):
-                    path = os.path.relpath(os.path.join(base, name), ROOT)
-                    if path not in shown and not path.startswith(("launcher/tests", "launcher/build")):
+                    path = os.path.relpath(os.path.join(base, name), ROOT).replace(os.sep, "/")
+                    if path not in shown and not path.startswith(("launcher/tests/", "launcher/build/")):
                         yield path
 
 

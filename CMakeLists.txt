@@ -267,6 +267,7 @@ target_include_directories(kf4_port PRIVATE third_party/cjson)
 include(cmake/libchdr.cmake) # CHD disc images (port/platform/disc_image.c)
 kf4_add_libchdr(${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(kf4_port PRIVATE kf4_chdr)
+set_target_properties(kf4_port PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON) # (Apple clang defaults to an older standard)
 # mod packages (.hlmod) and the mods folder's waiting changes (port/include/port/mods_install.h): C++17, the launcher
 # may build it too
 enable_language(CXX)
