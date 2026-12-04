@@ -1100,7 +1100,9 @@ void draw_hover(ImDrawList *dl, const PortAutomapPlan *p, const View &v, ImVec2 
     char text[300];
     if (!on_level_shown(p, shown_list[bi])) {
         // (y grows downward)
-        std::snprintf(text, sizeof(text), "%s\n(another level, %s)", label, (int)shown_list[bi].y > cache.py ? "below" : "above");
+        std::snprintf(text, sizeof(text), (int)shown_list[bi].y > cache.py ? port_own_text("%s\n(another level, below)")
+                                                                         : port_own_text("%s\n(another level, above)"),
+                      label);
         label = text;
     }
     ImFont *font = ImGui::GetFont();
@@ -1165,7 +1167,7 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float widt
         const char *label;
         int shape;
     };
-    Entry entries[32];
+    Entry entries[40];
     int count = 0;
     auto entry = [&](ImU32 c, const char *label, int shape) {
         if (count < int(sizeof(entries) / sizeof(entries[0])))
@@ -1194,7 +1196,7 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float widt
     if (any_marker(PORT_AUTOMAP_MARK_REMAINS))
         entry(palette.bone, port_own_text("Bones, grave"), 3);
     if (any_marker(PORT_AUTOMAP_MARK_REMAINS, PORT_AUTOMAP_MARK_DONE))
-        entry(col(150, 145, 130), "Bones, grave (checked)", 3);
+        entry(col(150, 145, 130), port_own_text("Bones, grave (checked)"), 3);
     if (any_marker(PORT_AUTOMAP_MARK_SAVE))
         entry(palette.save, port_own_text("Save point"), 0);
     if (any_marker(PORT_AUTOMAP_MARK_SWITCH))
@@ -1206,7 +1208,7 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float widt
     if (any_marker(PORT_AUTOMAP_MARK_EXAMINE))
         entry(palette.stone, port_own_text("Something to look at"), 3);
     if (any_marker(PORT_AUTOMAP_MARK_EXAMINE, PORT_AUTOMAP_MARK_DONE))
-        entry(col(95, 95, 95), "Something to look at (checked)", 3);
+        entry(col(95, 95, 95), port_own_text("Something to look at (checked)"), 3);
     entry(palette.person, port_own_text("Person"), 3);
     if (any_marker(PORT_AUTOMAP_MARK_PERSON, PORT_AUTOMAP_MARK_ABSENT))
         entry(palette.person, port_own_text("Person, not here now"), 4);
@@ -1220,7 +1222,7 @@ void draw_legend(ImDrawList *dl, const PortAutomapPlan *p, ImVec2 at, float widt
         entry(palette.trap, port_own_text("Trap"), 0);
         entry(palette.secret, port_own_text("Hidden wall or door"), 0);
         if (any_marker(PORT_AUTOMAP_MARK_HIDDEN_DOOR))
-            entry(palette.found_door, "Hidden door (found)", 1);
+            entry(palette.found_door, port_own_text("Hidden door (found)"), 1);
     }
     if (port_automap.items)
         entry(palette.item, port_own_text("Holds something (ring)"), 2);

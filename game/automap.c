@@ -1963,7 +1963,7 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
             m->angle = -src->rotation.y;
         }
         add_line(m->text, sizeof(m->text),
-                 mark == PORT_AUTOMAP_MARK_HIDDEN_DOOR ? "Hidden door (found)"
+                 mark == PORT_AUTOMAP_MARK_HIDDEN_DOOR ? port_own_text(OWN_WORD("Hidden door (found)"))
                  : name[0]                            ? name
                  : mark == PORT_AUTOMAP_MARK_LOCKED_DOOR ? port_own_text(OWN_WORD("Locked door"))
                                                          : port_own_text(OWN_WORD("Door")));
@@ -2008,7 +2008,7 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
         /* used by the player (CHECKED), or emptied (a save from before the bit): checked, full or not */
         if (mark == PORT_AUTOMAP_MARK_REMAINS && (emptied || ((found = found_door_cell(src)) != NULL && (*found & CHECKED)))) {
             m->flags |= PORT_AUTOMAP_MARK_DONE;
-            add_line(m->text, sizeof(m->text), "(checked)");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(checked)")));
         }
         break;
     case PORT_AUTOMAP_MARK_SAVE:
@@ -2062,7 +2062,7 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
         }
         if ((found = found_door_cell(src)) != NULL && (*found & CHECKED)) {
             m->flags |= PORT_AUTOMAP_MARK_DONE;
-            add_line(m->text, sizeof(m->text), "(checked)");
+            add_line(m->text, sizeof(m->text), port_own_text(OWN_WORD("(checked)")));
         }
         break;
     case PORT_AUTOMAP_MARK_LADDER: add_line(m->text, sizeof(m->text), name[0] ? name : port_own_text(OWN_WORD("Ladder"))); break;
