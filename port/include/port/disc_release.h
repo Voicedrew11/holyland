@@ -3,7 +3,7 @@
    USA release's program whatever the disc; only the data comes from the disc (docs/port/DISCS.md).
 
    The releases and the archive names are tables in port/platform/disc_release.c: a new release is a new row.
-   The game's disc reader (port/platform/disc.c) and the launcher's disc check (launcher/disc_check.cpp) both
+   The game's disc reader (port/platform/disc.c) and the disc check (port/disc_check.hpp) both
    use this. Plain C with no state and nothing else of the port's. */
 #ifndef PORT_DISC_RELEASE_H
 #define PORT_DISC_RELEASE_H
@@ -44,7 +44,12 @@ typedef struct {
     const char *region;   /* an adjective: "European" */
     const char *title;    /* its own title: "King's Field: The Ancient City" */
     const DiscRename *renames; /* ended by a row of NULLs; NULL for none */
+    unsigned languages;   /* the languages its disc holds (1u << DiscLanguage each): offered before it is added */
 } DiscRelease;
+
+/* The known releases, in the table's order: how many, and the n'th (NULL past the end) */
+int disc_release_count(void);
+const DiscRelease *disc_release_at(int index);
 
 /* The program a SYSTEM.CNF's text boots ("BOOT2 = cdrom0:\SLUS_203.18;1" gives "SLUS_203.18"), upper case, into
    boot (boot_size bytes with the end); "" when it names none */

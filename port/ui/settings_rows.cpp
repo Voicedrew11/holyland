@@ -2,6 +2,8 @@
 // overlay's control did (port/overlay/overlay.cpp), so settings.json and the command line work as they did.
 #include "settings_rows.hpp"
 
+#include "disc_choice.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -1545,92 +1547,26 @@ const SettingRow interface_rows[] = {
      get_stats_panel, set_stats_panel, nullptr, nullptr, nullptr, stats_on},
 };
 
-// ---- Language (port/include/port/disc_release.h): which of the disc's languages to play, for a disc with several
-// (the European one). The archive is chosen as the disc opens, so a new one is played from the next start.
-bool disc_language_present(DiscLanguage language) {
-    return (port_disc_info()->languages >> language & 1u) != 0;
-}
-bool english_present() { return disc_language_present(DISC_LANGUAGE_ENGLISH); }
-bool french_present() { return disc_language_present(DISC_LANGUAGE_FRENCH); }
-bool german_present() { return disc_language_present(DISC_LANGUAGE_GERMAN); }
-bool italian_present() { return disc_language_present(DISC_LANGUAGE_ITALIAN); }
-bool spanish_present() { return disc_language_present(DISC_LANGUAGE_SPANISH); }
-bool japanese_present() { return disc_language_present(DISC_LANGUAGE_JAPANESE); }
-const Choice languages[] = {
-    {disc_language_name(DISC_LANGUAGE_ENGLISH), DISC_LANGUAGE_ENGLISH, english_present},
-    {disc_language_name(DISC_LANGUAGE_FRENCH), DISC_LANGUAGE_FRENCH, french_present},
-    {disc_language_name(DISC_LANGUAGE_GERMAN), DISC_LANGUAGE_GERMAN, german_present},
-    {disc_language_name(DISC_LANGUAGE_ITALIAN), DISC_LANGUAGE_ITALIAN, italian_present},
-    {disc_language_name(DISC_LANGUAGE_SPANISH), DISC_LANGUAGE_SPANISH, spanish_present},
-    {disc_language_name(DISC_LANGUAGE_JAPANESE), DISC_LANGUAGE_JAPANESE, japanese_present},
-};
-static_assert(std::size(languages) == DISC_LANGUAGE_COUNT);
-bool several_languages() {
-    unsigned mask = port_disc_info()->languages;
-    return (mask & (mask - 1)) != 0;
-}
-// the language chosen: the settings', else the one played
-int get_language() {
-    DiscLanguage language;
-    if (disc_language_from_code(port_settings.language, &language) && disc_language_present(language)) {
-        return language;
-    }
-    return port_disc_info()->language;
-}
-void set_language(int language) {
-    std::snprintf(port_settings.language, sizeof(port_settings.language), "%s",
-                  disc_language_code((DiscLanguage)language));
-    changed();
-}
+// ---- Language: General's Language row and Add Disc... (disc_choice.hpp) --------------------------------------------------
 bool language_overridden() {
     return port_options.language_forced != 0;
 }
-bool language_waits() {
-    return several_languages() && !language_overridden() && get_language() != port_disc_info()->language;
-}
-const char *language_note() {
-    if (!language_waits()) {
-        return nullptr;
-    }
-    static char note[96];
-    std::snprintf(note, sizeof(note), port_own_text("From the next start. Now: %s."),
-                  disc_language_name((DiscLanguage)port_disc_info()->language));
-    return note;
-}
-// Each language's flag beside its name, so a player who chose a language they cannot read by mistake still finds
-// the row and their own. English's is the disc's: the USA's on the North American disc, the UK's on the European.
-const char *const language_flags[] = { // (by DiscLanguage)
-    nullptr,                            // English: english_flag
-    "flag_fr.rgba",                     // French
-    "flag_de.rgba",                     // German
-    "flag_it.rgba",                     // Italian
-    "flag_es.rgba",                     // Spanish
-    "flag_jp.rgba",                     // Japanese
-};
-static_assert(std::size(language_flags) == DISC_LANGUAGE_COUNT);
-const char *english_flag() {
-    return std::strcmp(port_disc_info()->region, "European") == 0 ? "flag_uk.rgba" : "flag_us.rgba";
-}
-const char *language_flag(int language) {
-    if (language < 0 || language >= DISC_LANGUAGE_COUNT) {
-        return nullptr;
-    }
-    return language == DISC_LANGUAGE_ENGLISH ? english_flag() : language_flags[language];
-}
-void restart_for_language() {
-    port_game_restart(); // (the settings are saved first; does not return)
-}
 
 const SettingRow general_rows[] = {
-    // (on every disc, so that a player with one language learns the others are on another release's disc)
+    // (on every disc: every release's languages, those of discs not added dimmed, so that a player learns another disc
+    // plays in another language)
     {"Language", "", RowKind::heading},
     {"Language",
-     "The disc's text, menus and movies in this language.\nDimmed: not on this disc. The European release has "
-     "English, French, German, Italian and Spanish; the Japanese release, Japanese.",
-     RowKind::choice, languages, {}, get_language, set_language, nullptr, nullptr, nullptr, nullptr,
-     language_overridden, language_note, -1, nullptr, language_flag},
+     "The disc's text, menus and movies in this language.\nDimmed: on a disc not added (Add Disc...). The European "
+     "release has English, French, German, Italian and Spanish; the Japanese release, Japanese.",
+     RowKind::choice, language_choices(), {}, language_chosen, language_choose, nullptr, nullptr, nullptr, nullptr,
+     language_overridden, language_note, -1, nullptr, language_flag, language_available},
+    {"Add Disc...",
+     "Another King's Field IV disc to play: an image (.iso, .chd) or a copied disc's folder. Its languages join the "
+     "list above. The disc is not copied: keep it where it is.",
+     RowKind::action, {}, {}, nullptr, nullptr, add_disc, nullptr, nullptr, nullptr, nullptr, add_disc_note},
     {"Restart Now", "Starts Holyland again in the new language. Play since your last save is lost.", RowKind::action,
-     {}, {}, nullptr, nullptr, restart_for_language, nullptr, language_waits},
+     {}, {}, nullptr, nullptr, language_restart, nullptr, language_waits},
     {"Update Available", "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, update_due},
     {"Update Now", "Closes the game; the launcher downloads and installs the new release and starts again.",
      RowKind::action, {}, {}, nullptr, nullptr, update_badge_update_now, nullptr, update_due, nullptr, nullptr,

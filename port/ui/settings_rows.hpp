@@ -47,6 +47,9 @@ struct SettingRow {
     // a choice's picture before its words, as a menu file (the Language row's flags: "flag_fr.rgba"); nullptr, or it
     // gives nullptr for that value: none
     const char *(*choice_picture)(int value) = nullptr;
+    // a choice that can be chosen now, by its value, beside its own enabled() (the Language row's: its disc is there);
+    // nullptr: by enabled() alone
+    bool (*choice_available)(int value) = nullptr;
 };
 
 struct SettingTab {

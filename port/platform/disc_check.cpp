@@ -1,15 +1,15 @@
-// The disc check (disc_check.h)
-#include "disc_check.h"
+// The disc check (port/include/port/disc_check.hpp)
+#include "port/disc_check.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <optional>
 #include <system_error>
+#include <utility>
 #include <vector>
-
-#include "launcher_files.h"
 
 #include "port/own_text.h" // OWN_WORD
 
@@ -19,11 +19,18 @@ extern "C" {
 #include "port/iso9660.h"
 }
 
-namespace launcher {
+namespace port {
 
 namespace fs = std::filesystem;
 
 namespace {
+
+// a path as UTF-8 text (C++20's u8string is char8_t's; the launcher builds this as C++17)
+std::string utf8(const fs::path &path) {
+    auto text = path.u8string();
+    return std::string(text.begin(), text.end());
+}
+
 
 constexpr std::uint32_t kMaxSystemCnf = 4096;
 
@@ -39,6 +46,25 @@ std::string boot_of(std::string_view system_cnf) {
     char boot[64];
     disc_boot_of(system_cnf.data(), system_cnf.size(), boot, sizeof(boot));
     return boot;
+}
+
+// a check that says no: why (a sentence a line) and what SYSTEM.CNF boots, when read
+DiscCheck refused(DiscVerdict verdict, std::string message, std::string boot) {
+    DiscCheck check;
+    check.verdict = verdict;
+    check.message = std::move(message);
+    check.boot = std::move(boot);
+    return check;
+}
+
+// fopen with a path in any script (Windows takes it as UTF-16)
+FILE *open_file(const fs::path &file, const char *mode) {
+#ifdef _WIN32
+    std::wstring wide_mode(mode, mode + std::strlen(mode));
+    return _wfopen(file.wstring().c_str(), wide_mode.c_str());
+#else
+    return std::fopen(file.c_str(), mode);
+#endif
 }
 
 struct FileCloser {
@@ -73,30 +99,35 @@ int listed(const char *path, void *context) {
     return std::find(paths->begin(), paths->end(), upper(path)) != paths->end();
 }
 
-// whether the disc has a data archive: DATA\KF4.DAT, or the European release's DATA\KF4_ENG.DAT and the others
-bool has_archive(const std::string &boot, std::vector<std::string> &paths) {
+// the languages of the disc's data archives (0: none): DATA\KF4.DAT, or the European release's DATA\KF4_ENG.DAT
+// and the others
+unsigned archive_languages(const std::string &boot, std::vector<std::string> &paths) {
     DiscArchive archives[DISC_LANGUAGE_COUNT];
-    return disc_archives_of(boot.c_str(), listed, &paths, archives) > 0;
+    int count = disc_archives_of(boot.c_str(), listed, &paths, archives);
+    unsigned languages = 0;
+    for (int i = 0; i < count; i++)
+        languages |= 1u << archives[i].language;
+    return languages;
 }
 
 DiscCheck check_image(const fs::path &path) {
     FILE *file = open_file(path, "rb");
     if (file == nullptr)
-        return {DiscVerdict::unreadable, OWN_WORD("The disc image cannot be opened."), {}};
+        return refused(DiscVerdict::unreadable, OWN_WORD("The disc image cannot be opened."), {});
     DiscImage *opened = nullptr;
     DiscImageResult result = disc_image_open(file, &opened); // (owns the file from here)
     if (result != DISC_IMAGE_OK) {
         // (the reason in the image reader's own words, a line under the sentence)
-        return {DiscVerdict::unreadable,
-                std::string(OWN_WORD("The disc image cannot be read.")) + "\n" + disc_image_result_text(result), {}};
+        return refused(DiscVerdict::unreadable,
+                std::string(OWN_WORD("The disc image cannot be read.")) + "\n" + disc_image_result_text(result), {});
     }
     std::unique_ptr<DiscImage, ImageCloser> image(opened);
     IsoListing listing;
     if (iso9660_list(image.get(), nullptr, note_file, &listing) != ISO9660_OK)
-        return {DiscVerdict::unreadable,
+        return refused(DiscVerdict::unreadable,
                 OWN_WORD("This file is not a disc image the game can read. Use an ISO (.iso) or CHD (.chd) image of "
                          "the disc."),
-                {}};
+                {});
     std::string system_cnf;
     if (listing.has_system_cnf && listing.system_cnf_size <= kMaxSystemCnf) {
         std::uint32_t sectors = (listing.system_cnf_size + ISO9660_SECTOR_SIZE - 1) / ISO9660_SECTOR_SIZE;
@@ -104,14 +135,14 @@ DiscCheck check_image(const fs::path &path) {
         if (disc_image_read(image.get(), listing.system_cnf_lsn, sectors, buffer.data()))
             system_cnf = buffer.substr(0, listing.system_cnf_size);
     }
-    return judge_disc(system_cnf, has_archive(boot_of(system_cnf), listing.paths));
+    return judge_disc(system_cnf, archive_languages(boot_of(system_cnf), listing.paths));
 }
 
 // a file in `dir` by name in any case
 std::optional<fs::path> find_any_case(const fs::path &dir, std::string_view name) {
     std::error_code error;
     for (fs::directory_iterator it(dir, error), end; !error && it != end; it.increment(error)) {
-        if (upper(it->path().filename().u8string()) == upper(name))
+        if (upper(utf8(it->path().filename())) == upper(name))
             return it->path();
     }
     return std::nullopt;
@@ -132,15 +163,15 @@ DiscCheck check_folder(const fs::path &dir) {
     std::error_code error;
     if (auto data = find_any_case(dir, "DATA"))
         for (fs::directory_iterator it(*data, error), end; !error && it != end; it.increment(error))
-            paths.push_back("\\DATA\\" + upper(it->path().filename().u8string()));
-    return judge_disc(system_cnf, has_archive(boot_of(system_cnf), paths));
+            paths.push_back("\\DATA\\" + upper(utf8(it->path().filename())));
+    return judge_disc(system_cnf, archive_languages(boot_of(system_cnf), paths));
 }
 
 } // namespace
 
 fs::path disc_meant(const fs::path &path) {
     std::error_code error;
-    if (fs::is_regular_file(path, error) && upper(path.filename().u8string()) == "SYSTEM.CNF")
+    if (fs::is_regular_file(path, error) && upper(utf8(path.filename())) == "SYSTEM.CNF")
         return path.parent_path();
     return path;
 }
@@ -175,36 +206,37 @@ std::string unknown_release(std::string_view boot) {
 
 } // namespace
 
-DiscCheck judge_disc(std::string_view system_cnf, bool has_archive) {
+DiscCheck judge_disc(std::string_view system_cnf, unsigned archive_languages) {
+    const bool has_archive = archive_languages != 0;
     std::string boot = boot_of(system_cnf);
     const DiscRelease *release = disc_release_by_boot(boot.c_str());
     if (release != nullptr && !has_archive)
-        return {DiscVerdict::not_kf4,
+        return refused(DiscVerdict::not_kf4,
                 OWN_WORD("This is King's Field IV's disc, but its DATA folder has no game data: the copy is "
                          "incomplete. Copy the whole disc again."),
-                boot};
+                boot);
     if (system_cnf.empty())
-        return {DiscVerdict::not_kf4, OWN_WORD("This is not a PlayStation 2 disc: it has no SYSTEM.CNF."), boot};
+        return refused(DiscVerdict::not_kf4, OWN_WORD("This is not a PlayStation 2 disc: it has no SYSTEM.CNF."), boot);
     if (!has_archive)
-        return {DiscVerdict::not_kf4,
+        return refused(DiscVerdict::not_kf4,
                 std::string(OWN_WORD("This is a PlayStation 2 disc, but not King's Field IV.")) +
                     (boot.empty() ? std::string() : "\n" + boot) + "\n" + kNeeded,
-                boot};
+                boot);
     if (release == nullptr) {
-        return {DiscVerdict::other_release,
-                unknown_release(boot) + (boot.empty() ? std::string() : "\n" + boot) + "\n" + kNeeded, boot};
+        return refused(DiscVerdict::other_release,
+                unknown_release(boot) + (boot.empty() ? std::string() : "\n" + boot) + "\n" + kNeeded, boot);
     }
-    return {DiscVerdict::ok, {}, boot};
+    return {DiscVerdict::ok, {}, boot, release->serial, archive_languages};
 }
 
 DiscCheck check_disc(const fs::path &given) {
     fs::path path = disc_meant(given);
     std::error_code error;
     if (path.empty() || !fs::exists(path, error))
-        return {DiscVerdict::missing, std::string(OWN_WORD("There is no disc there.")) + "\n" + path.u8string(), {}};
+        return refused(DiscVerdict::missing, std::string(OWN_WORD("There is no disc there.")) + "\n" + utf8(path), {});
     if (fs::is_directory(path, error))
         return check_folder(path);
     return check_image(path);
 }
 
-} // namespace launcher
+} // namespace port

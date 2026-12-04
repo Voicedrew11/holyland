@@ -26,11 +26,15 @@ static const DiscRename european_renames[] = {
 };
 
 /* the releases (docs/port/DISCS.md); the USA one is the program we build */
+#define LANG(l) (1u << (l))
 static const DiscRelease releases[] = {
-    {"SLUS_203.18", "SLUS-20318", "North American", "King's Field: The Ancient City", NULL},
-    {"SLES_509.20", "SLES-50920", "European", "King's Field: The Ancient City", european_renames},
-    {"SLPS_250.57", "SLPS-25057", "Japanese", "King's Field IV", NULL},
+    {"SLUS_203.18", "SLUS-20318", "North American", "King's Field: The Ancient City", NULL, LANG(DISC_LANGUAGE_ENGLISH)},
+    {"SLES_509.20", "SLES-50920", "European", "King's Field: The Ancient City", european_renames,
+     LANG(DISC_LANGUAGE_ENGLISH) | LANG(DISC_LANGUAGE_FRENCH) | LANG(DISC_LANGUAGE_GERMAN) |
+         LANG(DISC_LANGUAGE_ITALIAN) | LANG(DISC_LANGUAGE_SPANISH)},
+    {"SLPS_250.57", "SLPS-25057", "Japanese", "King's Field IV", NULL, LANG(DISC_LANGUAGE_JAPANESE)},
 };
+#undef LANG
 
 /* the language of a release's single \DATA\KF4.DAT */
 typedef struct {
@@ -59,6 +63,14 @@ static const char single_archive[] = "\\DATA\\KF4.DAT";
 static const char *const language_movies[] = {"\\DATA\\KF4OP.PSS", "\\DATA\\KF4ED.PSS"};
 
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
+
+int disc_release_count(void) {
+    return (int)COUNT(releases);
+}
+
+const DiscRelease *disc_release_at(int index) {
+    return index >= 0 && index < (int)COUNT(releases) ? &releases[index] : NULL;
+}
 
 const char *disc_language_code(DiscLanguage language) {
     return (unsigned)language < DISC_LANGUAGE_COUNT ? language_names[language].code : "";

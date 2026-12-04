@@ -79,6 +79,21 @@ static int start_again(void) {
 
 #endif
 
+void port_game_restart_on_disc(const char *path) {
+    /* (the launcher reads launcher.json's "disc", which the caller wrote; a start of its own takes this) */
+#ifdef _WIN32
+    if (!SetEnvironmentVariableA("KF4_DISC_CHOSEN", path)) {
+        fprintf(stderr, "[restart] cannot set KF4_DISC_CHOSEN (error %lu)\n", (unsigned long)GetLastError());
+    }
+#else
+    if (setenv("KF4_DISC_CHOSEN", path, 1) != 0) {
+        fprintf(stderr, "[restart] cannot set KF4_DISC_CHOSEN\n");
+    }
+#endif
+    fprintf(stderr, "[restart] on the disc %s\n", path);
+    port_game_restart();
+}
+
 void port_game_restart(void) {
     port_settings_save();
     port_event("restart");

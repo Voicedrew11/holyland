@@ -22,6 +22,7 @@
 #include "build_strategy.h"
 #include "crash_report.h"
 #include "disc_check.h"
+#include "port/disc_list.hpp"
 #include "launcher_files.h"
 #include "platform.h"
 #include "product.h"
@@ -203,6 +204,8 @@ private:
 
     // DiscKeeper, for the setup's disc page
     bool keep_disc(const fs::path &disc) override;
+    // the disc the game chose for its next start (launcher.json's "disc", port/disc_list.hpp), kept when it can be played
+    void take_disc_from_game();
     const std::string &why_not() const override { return disc_error_; }
     std::optional<fs::path> pick_disc_the_old_way() override { return platform_.pick_disc(); }
 
@@ -297,6 +300,7 @@ int Session::run() {
         if (screen != Screen::play)
             break;
         code = play();
+        take_disc_from_game(); // (its Language row may have chosen another release's disc for the next start)
         if (code == PORT_EXIT_RESTART) { // the player chose Restart Holyland (mod changes): the same game again
             std::fprintf(stderr, "[%s] the game asked to be started again\n", kProductId);
             code = 0;
@@ -448,7 +452,30 @@ bool Session::keep_disc(const fs::path &path) {
         choices_.disc = meant;
         write_choices(paths_.choices(), choices_);
     }
+    // (the discs the player added, for the game's Language row: port/disc_list.hpp)
+    port::DiscList list = port::disc_list_load(paths_.data);
+    const port::KnownDisc *known = port::disc_list_release(list, check.serial);
+    if (known == nullptr || known->path != meant || list.playing != meant) {
+        list = port::disc_list_with(std::move(list), {meant, check.serial, check.languages});
+        list.playing = meant;
+        port::disc_list_save(paths_.data, list);
+    }
     return true;
+}
+
+void Session::take_disc_from_game() {
+    std::string chosen = read_choices(paths_.choices()).disc;
+    if (chosen.empty() || chosen == choices_.disc)
+        return;
+    std::string kept_error = disc_error_;
+    if (keep_disc(fs::u8path(chosen))) {
+        std::fprintf(stderr, "[%s] the game chose the disc %s\n", kProductId, chosen.c_str());
+        return;
+    }
+    std::fprintf(stderr, "[%s] the disc the game chose cannot be played (%s): %s again\n", kProductId,
+                 disc_error_.c_str(), choices_.disc.c_str());
+    disc_error_ = kept_error;
+    write_choices(paths_.choices(), choices_);
 }
 
 void Session::start_build() {

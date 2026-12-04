@@ -33,8 +33,11 @@ bool row_choice_enabled(const SettingRow &r, int choice) {
     if (choice < 0 || size_t(choice) >= r.choices.size()) {
         return false;
     }
-    bool (*enabled)() = r.choices[size_t(choice)].enabled;
-    return enabled == nullptr || enabled();
+    const Choice &c = r.choices[size_t(choice)];
+    if (r.choice_available != nullptr && !r.choice_available(c.value)) {
+        return false;
+    }
+    return c.enabled == nullptr || c.enabled();
 }
 
 void row_choose(const SettingRow &r, int choice) {

@@ -37,6 +37,7 @@
 #include "profiler_charts.hpp"
 #include "profiler_overlay.hpp"
 #include "rows_rml.hpp"
+#include "disc_choice.hpp"
 #include "settings_rows.hpp"
 #include "setup_model.hpp"
 #include "setup_view.hpp"
@@ -376,7 +377,7 @@ void end_setup() {
     set_open(false);
     if (ui::language_restart_due()) {
         std::fprintf(stderr, "[ui] setup chose another of the disc's languages: starting again in it\n");
-        port_game_restart(); // (the settings saved first; does not return)
+        ui::language_restart(); // (on the chosen language's disc; the settings saved first; does not return)
     }
 }
 
@@ -683,6 +684,7 @@ void write_page() {
         menu.body_setup = menu.in_setup;
     }
     set_part("version", menu.version_rml, version_rml());
+    ui::disc_choice_poll(); // (a disc chosen in the file chooser: checked and added)
     if (!menu.in_setup && ui::mods_tab_poll()) {
         follow_mods_tab(); // (a package chosen in the file chooser: its page)
     }

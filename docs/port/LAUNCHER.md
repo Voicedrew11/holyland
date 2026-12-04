@@ -61,7 +61,7 @@ The game runs with `KF4_LAUNCHER=1`. Its Restart Holyland? (mod changes) exits w
 | Where | What | Written by |
 |---|---|---|
 | data folder (`port/platform/data_dir.c`: `%APPDATA%\holyland`, `~/Library/Application Support/Holyland`, `~/.local/share/holyland`, `KF4_DATA_DIR`) | `settings.json`, saves | the game |
-| | `launcher.json`: disc, `update_check`, `skipped`, `setup_done` | the launcher's window; the overlay sets `skipped` only, while the launcher's window is closed |
+| | `launcher.json`: disc, `discs` (the discs added: docs/port/DISCS.md, "Several discs"), `update_check`, `skipped`, `setup_done` | the launcher's window; the game sets `skipped`, and `disc` and `discs` (the Language row, Add Disc...), while the launcher's window is closed; the launcher reads `disc` again after each run |
 | | `update.json`: the cached answer (`checked`, `tag`, `url`) | the launcher's update thread only |
 | | `update-request.json`: the release the player chose to update to (`tag`) | the game; the launcher reads and removes it |
 | | `build.log`, `game.log` | the launcher |

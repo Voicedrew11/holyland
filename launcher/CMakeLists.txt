@@ -44,7 +44,9 @@ add_library(launcher_core STATIC
     build_log.cpp
     crash_report.cpp
     build_local.cpp
-    disc_check.cpp
+    ${ROOT}/port/platform/disc_check.cpp   # is it the player's disc (port/include/port/disc_check.hpp)
+    ${ROOT}/port/platform/disc_list.cpp    # the discs the player added (port/include/port/disc_list.hpp)
+    ${ROOT}/port/platform/file_replace.c   # a file put in place in one step (port/include/port/file_replace.h)
     launcher_files.cpp
     rml_text.cpp
     self_update.cpp

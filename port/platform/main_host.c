@@ -3,7 +3,8 @@
 
      kf4 --disc <image.iso, image.chd or folder> [options]
        --disc PATH       the user's own disc: an ISO or CHD image, or the folder it was extracted to
-                         (or KF4_DISC in the environment)
+                         (or KF4_DISC in the environment; KF4_DISC_CHOSEN, set by a restart
+                         on another disc, beats both)
        --fast            do not hold the game to 59.94 vblanks a second
        --door-speed N    doors open and close this many times faster than on the PS2: 2 to 8, or 1
                          for the default speed
@@ -906,6 +907,12 @@ static void parse_options(int argc, char **argv) {
         } else {
             usage(argv[0]);
         }
+    }
+    /* the disc the player chose in the menu's Language row before this program started itself again
+       (port_game_restart_on_disc): beats --disc and KF4_DISC */
+    const char *chosen = getenv("KF4_DISC_CHOSEN");
+    if (chosen != NULL && chosen[0] != 0) {
+        port_options.disc = chosen;
     }
     if (port_options.disc == NULL && import_card == NULL) {
         fprintf(stderr, "kf4 needs your own King's Field IV disc: --disc <image.iso, image.chd or folder> (or KF4_DISC)\n");
