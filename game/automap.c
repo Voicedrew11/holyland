@@ -141,6 +141,7 @@ static int last_reveal_cell = -1;
 static float last_reveal_heading;
 static int polls;
 static int polls_since_build;
+static uint32_t built_object_key, pending_object_key; /* object_floors_key as built, and at the last look */
 
 /* ---- Text ---------------------------------------------------------------------------------------- */
 /* The game's text codes (font.txc, item_nam.prm): 0x08xx is the character xx + 0x20, 0x8000 a line break,
@@ -855,11 +856,134 @@ static void mark_far(void) {
     free(d);
 }
 
+/* ---- The map objects' floors -----------------------------------------------------------------------
+   A walkway, a bridge or a lift is a map object, not a record: the player stands on the floor strips of its
+   collision mesh (Collision_StandOnObjects, Collision_StandOnMeshObj) as he stands on the records'. Its floor
+   goes into the plan as the object stands now, where the records have no floor within MERGE of it (the top of a
+   brazier or a pillar standing on a floor is no floor of its own); a raised drawbridge stands upright and so do
+   its floor strips, so only the ones that lie flat count. The plan is built again when an object's floor comes,
+   goes or moves and then stays (object_floors_key, Automap_Poll). */
+#define OBJECT_FLAT 0.7f /* a floor triangle of an object whose normal's y (of 1) is under this stands too steep */
+
+/* whether the player stands on the object by its mesh: in use, reaching out, with floor strips (the box, the
+   double door, the quad and the pitfall are tested otherwise, and the pitfall is a trap). A drawbridge is a
+   pivot switch (kind 30): off it stands raised (its model's turn, so its mesh's too), on it lies down, as its
+   file places it; raised it is no floor (the top of its end is not one the player reaches) */
+static int object_floor_kind(int kind, u32 state) {
+    return kind != 1 && kind != 2 && kind != 17 && kind != 18 && (kind != 30 || (state & MAP_OBJECT_ON));
+}
+
+static int object_has_floor(const MapObject *o) {
+    const CollisionMesh *mesh;
+
+    if (o->definition == NULL || o->model == NULL || !(o->state_flags & MAP_OBJECT_IN_USE) || o->reach_radius <= 0.0f ||
+        !object_floor_kind(o->definition->kind, o->state_flags)) {
+        return 0;
+    }
+    mesh = (const CollisionMesh *)o->model->strips;
+    return mesh != NULL && mesh->point_count >= 4 && mesh->floor_strip_count > 0;
+}
+
+static void object_floor_cell(int i, int j, float y, void *context) {
+    const PortAutomapLayer *l = cell_layers(i, j);
+    int kind = PORT_AUTOMAP_FLOOR, n;
+
+    (void)context;
+    for (n = 0; n < LAYERS && l[n].y != NO_Y; n++) {
+        if (abs(l[n].y - (int)y) < MERGE) {
+            return;
+        }
+    }
+    add_layer(i, j, y, &kind);
+}
+
+static void object_floor_triangle(const float a[3], const float b[3], const float c[3], int effect, void *context) {
+    float u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, v[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+    float n[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+    float length = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+
+    (void)effect;
+    if (length < 1e-3f || fabsf(n[1]) / length < OBJECT_FLAT) {
+        return;
+    }
+    raster(a, b, c, object_floor_cell, context);
+}
+
+static u32 file_object_state(int i);
+
+/* the floors of the objects of the plan's source: a slot's objects as they stand, or a map file's in the browsed
+   state (browse_prepare) where the file places them */
+static void object_floors(const PlanSource *source) {
+    int i;
+
+    if (source->file == NULL) {
+        for (i = 0; i < map_object_counts[source->slot]; i++) {
+            const MapObject *o = &map_slot_objects[source->slot][i];
+
+            if (object_has_floor(o)) {
+                mesh_triangles(o->model, 1, object_floor_triangle, NULL);
+            }
+        }
+        return;
+    }
+    {
+        static const float none[3] = {0.0f, 0.0f, 0.0f};
+        const MapFile *f = source->file;
+        int count = f->header->object_count < 0x200 ? f->header->object_count : 0x200;
+
+        for (i = 0; i < count; i++) {
+            const MapObjectUnk08 *src = (const MapObjectUnk08 *)(f->objects + i * 0x80);
+            const MapObjectUnk04 *def = (const MapObjectUnk04 *)&map_object_defs[src->def_index * 0x80];
+            uint32_t at;
+            float m[16];
+
+            if (!(file_object_state(i) & MAP_OBJECT_IN_USE) || !object_floor_kind(def->kind, file_object_state(i)) ||
+                src->collision_mesh_index == 0xFFFF ||
+                src->collision_mesh_index >= f->header->object_collision_count ||
+                (at = file_mesh(f, (uint32_t)f->header->object_collision_offset, src->collision_mesh_index)) == 0 ||
+                file_u32(f->data + at + 0x0C) < 4 || file_f32(f->data + at + 0x10) <= 0.0f) {
+                continue;
+            }
+            file_matrix((const uint8_t *)src, 1, m);
+            file_mesh_triangles(f, at, m, none, 1, object_floor_triangle, NULL);
+        }
+    }
+}
+
+/* what the floors of a slot's objects hang on: which objects have them, the meshes and where they stand */
+static uint32_t object_floors_key(int slot) {
+    uint32_t h = 2166136261u;
+    int i, k;
+
+    for (i = 0; slot >= 0 && i < map_object_counts[slot]; i++) {
+        const MapObject *o = &map_slot_objects[slot][i];
+        const CollisionMesh *mesh;
+        const uint32_t *words;
+
+        if (!object_has_floor(o)) {
+            continue;
+        }
+        mesh = (const CollisionMesh *)o->model->strips;
+        words = (const uint32_t *)o->model->collision_matrix;
+        h = fnv(fnv(h, (uint32_t)i), (uint32_t)(size_t)mesh);
+        for (k = 0; k < 16; k++) {
+            h = fnv(h, words[k]);
+        }
+        words = EE_PTR(const uint32_t *, mesh->points);
+        for (k = 0; k < (int)mesh->point_count * 4; k++) {
+            h = fnv(h, words[k]);
+        }
+    }
+    return h;
+}
+
 static void apply_stored(void);
 static void find_exits(const char *records, int count, const char *origins);
 static void scan_script(const u32 *cursor, const u32 *end);
 static int script_gift(int label, int depth);
 static int script_message(int label);
+
+static int keep_seen; /* build_plan leaves the stored seen state out: rebuild carries the plan's own over */
 
 /* the floor plan of map `map` from `source` into the plan in hand, with the seen state stored for it (the
    ways and the script's links are the caller's) */
@@ -909,6 +1033,7 @@ static void build_plan(const PlanSource *source, int map, float x, float z) {
     source_triangles(source, 5, floor_triangle, &kind);
     kind = PORT_AUTOMAP_POISON; /* the hazards, sorted by effect */
     source_triangles(source, 4, floor_triangle, &kind);
+    object_floors(source);
     source_triangles(source, 0, wall_triangle, NULL);
     source_triangles(source, 2, wall_triangle, NULL);
     mark_far();
@@ -924,7 +1049,9 @@ static void build_plan(const PlanSource *source, int map, float x, float z) {
     plan.solid_bottom = solid_bottom;
     plan.seen = seen;
     plan.version++;
-    apply_stored();
+    if (!keep_seen) {
+        apply_stored();
+    }
 }
 
 static void build(int slot_index) {
@@ -939,8 +1066,57 @@ static void build(int slot_index) {
         return;
     }
     last_reveal_cell = -1;
+    built_object_key = pending_object_key = object_floors_key(slot_index);
     find_exits(slot->records, ((MapSlotUnk08 *)slot->header)->record_count, (const char *)slot->origins);
     scan_script((const u32 *)slot->script, NULL);
+}
+
+/* the plan built again from the same slot (its objects' floors changed), what was seen staying seen: a layer
+   seen or walked before marks the new layer within MERGE of its height in the same cell */
+static void rebuild(int slot_index) {
+    size_t cells = (size_t)plan.width * plan.height, c;
+    int width = plan.width, height = plan.height, n, k;
+    float x0 = plan.x0, z0 = plan.z0;
+    PortAutomapLayer *old = malloc(cells * LAYERS * sizeof(*old));
+    uint8_t *old_seen = malloc(cells);
+
+    if (old == NULL || old_seen == NULL) {
+        free(old);
+        free(old_seen);
+        build(slot_index);
+        return;
+    }
+    memcpy(old, layers, cells * LAYERS * sizeof(*old));
+    memcpy(old_seen, seen, cells);
+    keep_seen = 1;
+    build(slot_index);
+    keep_seen = 0;
+    if (plan.map >= 0 && plan.width == width && plan.height == height && plan.x0 == x0 && plan.z0 == z0) {
+        for (c = 0; c < cells; c++) {
+            PortAutomapLayer *l = &layers[c * LAYERS];
+            const PortAutomapLayer *o = &old[c * LAYERS];
+
+            seen[c] |= (uint8_t)(old_seen[c] & ~((1u << LAYERS) - 1)); /* the bits above the layers' (FOUND_DOOR) */
+            for (n = 0; n < LAYERS && o[n].y != NO_Y; n++) {
+                int seen_bit = (old_seen[c] >> n) & 1, walked = o[n].flags & PORT_AUTOMAP_WALKED, best = -1;
+
+                if (!seen_bit && !walked) {
+                    continue;
+                }
+                for (k = 0; k < LAYERS && l[k].y != NO_Y; k++) {
+                    if (abs(l[k].y - o[n].y) < MERGE && (best < 0 || abs(l[k].y - o[n].y) < abs(l[best].y - o[n].y))) {
+                        best = k;
+                    }
+                }
+                if (best >= 0) {
+                    seen[c] |= (uint8_t)(seen_bit << best);
+                    l[best].flags |= (uint8_t)walked;
+                }
+            }
+        }
+    }
+    free(old);
+    free(old_seen);
 }
 
 /* ---- What has been seen, stored per map ----------------------------------------------------------
@@ -3208,6 +3384,11 @@ static struct {
     f32 item_position[0x40][3];
 } bw;
 
+/* the state of object i of the browsed map (browse_prepare) */
+static u32 file_object_state(int i) {
+    return i >= 0 && i < bw.w.object_count ? bw.object_state[i] : 0;
+}
+
 /* the state of the browsed map in `f`: bw, and its records' (f->record_hidden, f->record_move) */
 static void browse_prepare(MapFile *f, int map) {
     const MapSlotUnk08 *h = f->header;
@@ -3627,6 +3808,20 @@ void Automap_Poll(void) {
     }
     if (plan.map < 0) {
         return;
+    }
+    /* an object's floor came, went or moved (a drawbridge let down, a walkway put in use, a lift stopped): the
+       plan is built again once it has stayed so from one look to the next */
+    if (polls % 30 == 0) {
+        uint32_t key = object_floors_key(slot);
+
+        if (key != built_object_key) {
+            if (key == pending_object_key) {
+                rebuild(slot);
+                port_automap_mark_dirty();
+                port_event("automap: the map objects' floors changed, plan built again");
+            }
+            pending_object_key = key;
+        }
     }
     polled_vblank = port_vblank_count();
     polls++;
