@@ -8,6 +8,7 @@ left: %.2f%%; top: %.2f%%; width: %.2f%%; height: %.2f%%;
 # RmlUi classes
 chosen 
 listening 
+empty 
 focused 
 disabled 
 action 

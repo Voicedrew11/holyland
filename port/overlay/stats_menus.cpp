@@ -367,7 +367,7 @@ void progress_rows(const PortStatsSnapshot &s, std::vector<Row> &rows, bool weap
                                 format(port_own_text("%d hits"), to - w.weapon_uses),
                                 (float)(w.weapon_uses - from) / (float)(to - from)));
         } else {
-            rows.push_back(pair(port_own_text("Weapon level"), port_own_text("3 (the most)")));
+            rows.push_back(pair(port_own_text("Weapon level"), port_own_text("3 (max)")));
         }
     }
 }
@@ -400,7 +400,7 @@ void equipment(ImDrawList *dl, const Frame &f, const PortStatsSnapshot &s, float
                                     format(port_own_text("%d / %d hits"), w.weapon_uses, to),
                                     (float)(w.weapon_uses - from) / (float)(to - from)));
         } else {
-            top.rows.push_back(pair(port_own_text("Weapon level 3"), port_own_text("the most")));
+            top.rows.push_back(pair(port_own_text("Weapon level 3"), port_own_text("max")));
         }
     }
     std::string ill = ailments_running(s);
@@ -432,7 +432,7 @@ void equipment(ImDrawList *dl, const Frame &f, const PortStatsSnapshot &s, float
             any = true;
         }
         if (!any)
-            left.rows.push_back(line(port_own_text("nothing worn wears"), colour_label));
+            left.rows.push_back(line(port_own_text("none"), colour_label));
     }
 
     // right of it: what is worn does that the game never says
