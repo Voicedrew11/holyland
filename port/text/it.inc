@@ -188,6 +188,8 @@
 {"Notices say what changed: the magic learned, the level reached, the weapon and magic levels, the new Physical and Magic Power.", "Gli avvisi dicono cosa è cambiato: la magia appresa, il livello raggiunto, i livelli di arma e magia, la nuova Potenza fisica e Potenza magica."},
 {"Instant Smith", "Fabbro istantaneo"},
 {"Smith repairs and upgrades finish instantly. Also shows the stat changes.", "Riparazioni e miglioramenti del fabbro finiscono subito. Mostra anche le variazioni delle statistiche."},
+{"Smith Job Timers", "Timer del fabbro"},
+{"Receive at the smith lists every item he holds. Items not ready are greyed, with the time left.", "Dal fabbro, l'elenco degli oggetti da ritirare mostra tutto ciò che tiene. Quelli non pronti sono in grigio, con il tempo rimanente."},
 {"Difficulty", "Difficoltà"},
 {"Attack Tracking", "Inseguimento negli attacchi"},
 {"How fast enemies turn to track you while winding up an attack. Auto uses 3x with a mouse and 1x with a controller.", "Quanto in fretta i nemici si girano per seguirti mentre preparano un attacco. Auto usa 3x con il mouse e 1x con un controller."},

@@ -90,6 +90,7 @@ typedef struct {
                               PORT_ATTACK_TRACKING_AUTO (port_attack_tracking_scale; 100, the PS2's, by default) */
     int sidestep_room;     /* the percent of the PS2's room to sidestep an enemy's attack that its wind-up's turning
                               leaves (game/attack_tracking.h; 100, the PS2's, by default) */
+    int smith_jobs;        /* the smith's Receive lists every item he holds, with the time left (port_smith_jobs; off by default) */
     int instant_smith;     /* the smith restores and upgrades at once, for gold in place of the wait (port_instant_smith; off by default) */
     /* The overlay */
     int pause_when_open;

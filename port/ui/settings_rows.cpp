@@ -934,6 +934,13 @@ void set_instant_smith(int on) {
     port_settings.instant_smith = port_options.instant_smith = on;
     changed();
 }
+int get_smith_jobs() {
+    return port_options.smith_jobs != 0;
+}
+void set_smith_jobs(int on) {
+    port_settings.smith_jobs = port_options.smith_jobs = on;
+    changed();
+}
 // (in hundredths, as port_options.attack_tracking; Auto is PORT_ATTACK_TRACKING_AUTO)
 const Choice attack_trackings[] = {{"Auto", PORT_ATTACK_TRACKING_AUTO}, {"1x (Original)", 100}, {"1.5x", 150},
                                    {"2x", 200}, {"3x", 300}, {"4x", 400}};
@@ -1478,6 +1485,8 @@ const SettingRow gameplay_rows[] = {
      "the new Physical and Magic Power.", RowKind::toggle, on_off, {}, get_detailed_notices, set_detailed_notices},
     {"Instant Smith", "Smith repairs and upgrades finish instantly. Also shows the stat changes.",
      RowKind::toggle, on_off, {}, get_instant_smith, set_instant_smith},
+    {"Smith Job Timers", "Receive at the smith lists every item he holds. Items not ready are greyed, with the time "
+     "left.", RowKind::toggle, on_off, {}, get_smith_jobs, set_smith_jobs},
     {"Difficulty", "", RowKind::heading},
     {"Attack Tracking",
      "How fast enemies turn to track you while winding up an attack. Auto uses 3x with a mouse and 1x with a "

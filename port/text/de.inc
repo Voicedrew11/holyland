@@ -188,6 +188,8 @@
 {"Notices say what changed: the magic learned, the level reached, the weapon and magic levels, the new Physical and Magic Power.", "Meldungen sagen, was sich geändert hat: den gelernten Zauber, die erreichte Ebene, die Waffen- und Magiestufen, die neue Stärke und Magie."},
 {"Instant Smith", "Sofort-Schmied"},
 {"Smith repairs and upgrades finish instantly. Also shows the stat changes.", "Reparaturen und Aufwertungen beim Schmied sind sofort fertig. Zeigt auch die Änderungen der Werte."},
+{"Smith Job Timers", "Schmied-Restzeit"},
+{"Receive at the smith lists every item he holds. Items not ready are greyed, with the time left.", "Beim Schmied zeigt die Abholliste alles, was er hat. Nicht fertige Gegenstände sind ausgegraut, mit der Restzeit."},
 {"Difficulty", "Schwierigkeit"},
 {"Attack Tracking", "Angriffsverfolgung"},
 {"How fast enemies turn to track you while winding up an attack. Auto uses 3x with a mouse and 1x with a controller.", "Wie schnell sich Gegner beim Ausholen zu einem Angriff zu dir drehen. Auto verwendet 3x mit einer Maus und 1x mit einem Controller."},

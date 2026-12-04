@@ -188,6 +188,8 @@
 {"Notices say what changed: the magic learned, the level reached, the weapon and magic levels, the new Physical and Magic Power.", "Les avis disent ce qui a changé : la magie apprise, le niveau atteint, les niveaux d'arme et de magie, la nouvelle Force physique et Puissance magique."},
 {"Instant Smith", "Forgeron instantané"},
 {"Smith repairs and upgrades finish instantly. Also shows the stat changes.", "Les réparations et améliorations du forgeron sont instantanées. Montre aussi les changements de stats."},
+{"Smith Job Timers", "Minuteur du forgeron"},
+{"Receive at the smith lists every item he holds. Items not ready are greyed, with the time left.", "Chez le forgeron, la liste des objets à reprendre montre tout ce qu'il garde. Ceux qui ne sont pas prêts sont grisés, avec le temps restant."},
 {"Difficulty", "Difficulté"},
 {"Attack Tracking", "Suivi des attaques"},
 {"How fast enemies turn to track you while winding up an attack. Auto uses 3x with a mouse and 1x with a controller.", "La vitesse à laquelle les ennemis se tournent pour vous suivre en préparant une attaque. Auto utilise 3x avec une souris et 1x avec une manette."},

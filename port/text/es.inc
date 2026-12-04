@@ -188,6 +188,8 @@
 {"Notices say what changed: the magic learned, the level reached, the weapon and magic levels, the new Physical and Magic Power.", "Los avisos dicen qué ha cambiado: la magia aprendida, el nivel alcanzado, los niveles de arma y magia, la nueva fuerza y magia."},
 {"Instant Smith", "Herrero instantáneo"},
 {"Smith repairs and upgrades finish instantly. Also shows the stat changes.", "Las reparaciones y mejoras del herrero terminan al instante. También muestra los cambios de estadísticas."},
+{"Smith Job Timers", "Tiempo del herrero"},
+{"Receive at the smith lists every item he holds. Items not ready are greyed, with the time left.", "En el herrero, la lista de objetos para recoger muestra todo lo que tiene. Los que no están listos aparecen en gris, con el tiempo restante."},
 {"Difficulty", "Dificultad"},
 {"Attack Tracking", "Seguimiento de ataques"},
 {"How fast enemies turn to track you while winding up an attack. Auto uses 3x with a mouse and 1x with a controller.", "Lo rápido que giran los enemigos para seguirte mientras preparan un ataque. Auto usa 3x con ratón y 1x con mando."},
