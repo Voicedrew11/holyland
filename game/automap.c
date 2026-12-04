@@ -1623,7 +1623,10 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
         put_out = (mark == PORT_AUTOMAP_MARK_REMAINS && src->use_script == 0) || (*(const u32 *)def & 0x800)
                       ? item_put_out(t, src->kind_param_0)
                       : 0;
-        if (!contents(m, t, src, name, put_out != 0 ? src->kind_param_0 : 0, put_out, 0, emptied, 1)) {
+        /* drawn as done (faded) once the player has taken what it held, or, with the items cheat, when it holds
+           nothing to take: without the cheat a full one and an empty one look the same, as the game shows them */
+        if (!contents(m, t, src, name, put_out != 0 ? src->kind_param_0 : 0, put_out, 0, emptied, 1) &&
+            (emptied || port_automap.items)) {
             m->flags |= PORT_AUTOMAP_MARK_DONE;
         }
         break;
