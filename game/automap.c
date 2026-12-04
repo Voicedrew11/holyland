@@ -1838,17 +1838,19 @@ static int contents(PortAutomapMarker *m, const MapTables *t, const MapObjectUnk
     return holds;
 }
 
-/* A door with a key (kind_param_0) opens for the player without it when its use script signals it open
-   (ScriptCmd_SignalMapObject, MapObject_SetDoorOpen): map 005's Altar Key door, whose script opens it once the
-   story's flag says both sockets hold their keys (MapObject_UpdateClosedDoor still finds no key and shows
-   "Locked" for the moment the script takes). object_marker's state gets this bit for such a door, worked out
-   by running the use script on copies with the game's variables as they are now (door_use_opens) */
+/* A closed door with a use script never opens by the player's use itself: Interact_FindTarget starts the script
+   and clears the press (GameStatus.bit1), so MapObject_UpdateClosedDoor never sees it, key or no key. Only the
+   script opens it, when it signals it open (ScriptCmd_SignalMapObject, MapObject_SetDoorOpen): map 005's Altar
+   Key door, whose script opens it once the story's flag says both sockets hold their keys; map 102's portcullis,
+   whose script only says it is shut, is opened by something else. object_marker's state gets this bit for a
+   door whose script opens it now, worked out by running the use script on copies with the game's variables as
+   they are now (door_use_opens); one whose script does not is locked for the player, like a door whose key he
+   lacks */
 #define STATE_USE_OPENS 0x80000000u
 
 static int door_use_opens(const AutomapScriptWorld *w, int i, const MapObjectUnk04 *def, const MapObjectUnk08 *src,
                           u32 state) {
-    return w != NULL && is_door(def->kind) && ((const MapObjectUnk08Words *)src)->kind_param_0 != 0 &&
-           !(state & (MAP_OBJECT_EMPTIED | MAP_OBJECT_ON)) && src->use_script != 0 &&
+    return w != NULL && is_door(def->kind) && !(state & (MAP_OBJECT_EMPTIED | MAP_OBJECT_ON)) && src->use_script != 0 &&
            Automap_ScriptSignalsOn(w, src->use_script, i);
 }
 
@@ -1903,8 +1905,11 @@ static void object_marker(const MapTables *t, int i, const MapObjectUnk04 *def, 
             mark = PORT_AUTOMAP_MARK_HIDDEN_DOOR;
             break;
         }
-        mark = words->kind_param_0 != 0 && !emptied && !(state & STATE_USE_OPENS) ? PORT_AUTOMAP_MARK_LOCKED_DOOR
-                                                                                    : PORT_AUTOMAP_MARK_DOOR;
+        /* locked: shut, and the player's use does not open it now (a key he lacks, or a use script that does not
+           signal it open: STATE_USE_OPENS); open for good (MAP_OBJECT_ON, the key used) an ordinary door */
+        mark = !done && ((words->kind_param_0 != 0 && !emptied) || src->use_script != 0) && !(state & STATE_USE_OPENS)
+                   ? PORT_AUTOMAP_MARK_LOCKED_DOOR
+                   : PORT_AUTOMAP_MARK_DOOR;
         break;
     case 3: mark = PORT_AUTOMAP_MARK_REMAINS; break;
     case 4: mark = PORT_AUTOMAP_MARK_CHEST; break;
