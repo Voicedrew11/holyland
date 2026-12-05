@@ -16,7 +16,8 @@
    units and placed in the HUD's 640 x 448 by the player's corner and size (port_hands.corner, .scale); marked for
    --widescreen as the HUD against the side it keeps to, so it stays at the 16:9 picture's edge.
 
-   The cross fades to a quarter after a few seconds with no hand key pressed (port_hands.fade); a card whose
+   The cross fades to a quarter after a few seconds with no hand key pressed (port_hands.fade), or with the whole HUD
+   when its fade is on (port/include/port/hud_fade.h); a card whose
    contents changed glows warm, and one whose key did nothing flashes red. Every card, empty or not, is drawn at the
    cross's alpha. */
 #include <stdio.h>
@@ -29,6 +30,7 @@
 #include "map/map.h"
 #include "player/player.h"
 #include "port/hands.h"
+#include "port/hud_fade.h"
 #include "port/host.h"
 #include "port/platform.h"
 #include "hands_cross.h"
@@ -266,6 +268,9 @@ static float cross_alpha(void) {
     int card;
     float t;
 
+    if (port_hud_fade() != PORT_HUD_FADE_OFF) {
+        return port_hud_fade_alpha(); /* the whole HUD's fade, which the hand keys wake too */
+    }
     for (card = 0; card < CARD_COUNT; card++) {
         if (hands_feedback.changed_vblank[card_hands[card]] > last) {
             last = hands_feedback.changed_vblank[card_hands[card]];

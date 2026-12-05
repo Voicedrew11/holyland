@@ -22,6 +22,7 @@ extern "C" {
 #include "port/disc_release.h"
 #include "port/game_restart.h"
 #include "port/hands.h"
+#include "port/hud_fade.h"
 #include "port/host.h"
 #include "port/live_settings.h"
 #include "port/own_text.h"
@@ -1210,6 +1211,17 @@ void set_hands_cards(int cards) {
 }
 
 
+// ---- The HUD's fade when idle (port/include/port/hud_fade.h) ----------------------------------------------------
+const Choice hud_fades[] = {{"Off", PORT_HUD_FADE_OFF}, {"Dim", PORT_HUD_FADE_DIM}, {"Hide", PORT_HUD_FADE_HIDE}};
+static_assert(std::size(hud_fades) == PORT_HUD_FADE_COUNT);
+int get_hud_fade() {
+    return int(port_hud_fade());
+}
+void set_hud_fade(int fade) {
+    port_hud_fade_set(PortHudFade(fade));
+}
+
+
 // ---- Saves ----------------------------------------------------------------------------------------------------------
 // (whole words, so that each is translated as it is shown)
 const char *const quick_slot_names[] = {OWN_WORD("Slot 0"), OWN_WORD("Slot 1"), OWN_WORD("Slot 2"), OWN_WORD("Slot 3"),
@@ -1539,6 +1551,12 @@ const SettingRow interface_rows[] = {
      "chosen category's items.", RowKind::toggle, on_off, {}, get_item_categories, set_item_categories},
     {"Mark Equipped Items", "Shops and the blacksmith show (E) after the items you have equipped.", RowKind::toggle,
      on_off, {}, get_equipped_mark, set_equipped_mark},
+    {"HUD", "", RowKind::heading},
+    {"Fade When Idle",
+     "The health and magic bars, quick slots, minimap and ailment timers fade after a few seconds without attacking, "
+     "casting or using an item, and come back when you do, or when you are hurt or healed.\nDim: to a quarter. "
+     "Hide: completely.",
+     RowKind::choice, hud_fades, {}, get_hud_fade, set_hud_fade},
     {"Map", "", RowKind::heading},
     {"Automap",
      "A map of where you have been, kept with each save. Opened by its key (M unless changed); the game waits while "

@@ -26,6 +26,7 @@ extern "C" {
 #include "port/automap.h"
 #include "port/controls.h"
 #include "port/host.h"
+#include "port/hud_fade.h"
 #include "port/platform.h"
 #include "port/player_ui.h"
 }
@@ -1291,7 +1292,9 @@ void draw_minimap(const PortAutomapPlayer &player, ImVec2 g0, ImVec2 g1) {
     minimap_square(g0, g1, lo, hi);
     float side = hi.x - lo.x;
     ImDrawList *dl = ImGui::GetBackgroundDrawList();
-    float alpha = (float)port_automap.opacity / 100.0f;
+    float alpha = (float)port_automap.opacity / 100.0f * port_hud_fade_alpha(); // (fades with the HUD)
+    if (alpha <= 0.0f)
+        return;
     dl->AddRectFilled(lo, hi, col(10, 9, 8, 0.75f * alpha / 0.85f), side * 0.04f);
     dl->PushClipRect(lo, hi, true);
     View v;
