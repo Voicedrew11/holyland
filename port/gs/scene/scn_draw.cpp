@@ -469,7 +469,7 @@ void Drawer::prepare(const Scene &scene) {
         for (uint32_t i = 0; i < p.own_offset; i++) {
             pcr::PrimPush own = records[i];
             // (no plane worked out: the GPU's own depth)
-            own.flags = (own.flags & ~(pcr::F_DECAL | pcr::F_EXACT_Z)) | pcr::F_SCN_OWN_DEPTH;
+            own.flags = (own.flags & ~(pcr::F_DECAL | pcr::F_EXACT_Z | pcr::F_SCN_SURFACE_TIE)) | pcr::F_SCN_OWN_DEPTH;
             records.push_back(own);
         }
     }

@@ -5353,6 +5353,10 @@ private:
         // (the depth: exact Z, the fragment stage's, decals tested with the top fine part of their whole Z; else Z / zmax
         // at each pixel, clamped by the depth clamp to the viewport's 0 to 1)
         flags |= exact_z_ ? F_EXACT_Z | (is_decal(b) ? F_DECAL : 0) : F_PIXEL_CLAMP;
+        // (the lava over its shading layers: pcr_common.h's PCR_SURFACE_TIE_MARGIN)
+        if (exact_z_ && b.native && is_decal(b) && b.texture.src == SRC_SURFACE) {
+            flags |= F_SCN_SURFACE_TIE;
+        }
         push.flags = flags;
         gs_fields(s, b.texture, (blend.flags & 0x80000000u) ? 0 : bits(s.alpha, 32, 8), push);
         push.src_scale[0] = int32_t(scale_[0]);

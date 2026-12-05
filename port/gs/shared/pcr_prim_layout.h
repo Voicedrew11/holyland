@@ -64,6 +64,7 @@ constexpr uint32_t F_SMOOTH_2D = 0x100000;
 constexpr uint32_t F_DECAL = 0x400000;
 constexpr uint32_t F_DECAL_LOSS = 0x800000; // (developers' decal losses: pcr_common.h)
 constexpr uint32_t F_DECAL_LOSS_FAR = 0x1000000;
+constexpr uint32_t F_SCN_SURFACE_TIE = F_DECAL_LOSS_FAR; // (the scene renderer's, without F_DECAL_LOSS: pcr_common.h)
 constexpr uint32_t F_EXACT_Z = 0x2000000; // (pcr_common.h's exact Z)
 constexpr uint32_t F_FULL_DEPTH = 0x4000000; // (the depth rule: pcr_common.h)
 constexpr uint32_t F_ZGREATER = 0x8000000;
