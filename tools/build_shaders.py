@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Compiles the PC renderer's shaders (port/gs/pc/shaders/) to SPIR-V and writes them into port/gs/pc/pcr_shaders.h.
-The file is committed: building the port needs no shader compiler, only changing a shader does.
+and the scene renderer's into scn_shaders.h. Neither file is committed: the build runs this (CMakeLists.txt), and
+packaging/payload.sh makes them for a release's source.
 
     python tools/build_shaders.py [--glslang PATH] [--define NAME ...] [--pc-out FILE] [--scene-out FILE]
 
---define adds a define to every shader, and --pc-out and --scene-out write the two files elsewhere: macOS's build
-makes its own with --define PCR_MOLTENVK into its build folder (docs/port/MACOS.md); the committed files have none.
+--define adds a define to every shader (macOS: PCR_MOLTENVK, docs/port/MACOS.md). --pc-out and --scene-out say where
+the two files are written (without them: beside the sources, ignored by git).
 
 glslang is Khronos' glslangValidator (or `glslang`): from the Vulkan SDK, a distribution's glslang
 package, or built from third_party/parallel-gs/Granite/third_party/glslang. Without --glslang it is
