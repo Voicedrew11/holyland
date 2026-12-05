@@ -1,7 +1,7 @@
 // A triangle's Z at a point, exactly: the plane through its three corners, rounded to a whole Z, half to even; and
 // for the fragment stage the fraction of a Z below it that the depth keeps (pz_fine_bits).
 //
-// Shared by the PC renderer's fragment stage (port/gs/pc/shaders/pcr_exact_z.h, GLSL with 64-bit integers) and its
+// Shared by the PC renderer's fragment stage (port/gs/pc/shaders/pcr_exact_z.h, GLSL with 32-bit integers alone) and its
 // unit test (tests/plane_z_test.cpp, C++, against 128-bit integers): one source, written in what the two languages
 // share, so the test runs the arithmetic the GPU runs.
 //
@@ -15,7 +15,6 @@
 #define PLANE_Z_FRACTION 8
 #define PLANE_Z_MOST (1 << 25)
 
-// (64-bit constants as 32-bit literals made 64-bit: glslang pastes no literal suffixes)
 #ifdef __cplusplus
 #include <cmath>
 #include <cstdint>
@@ -35,6 +34,17 @@ PZ_FN float pz_abs(float v) {
 PZ_FN int pz_bit_length(pz_u32 v) {
     return v == 0u ? 0 : 32 - __builtin_clz(v);
 }
+// (GLSL's)
+PZ_FN pz_u32 uaddCarry(pz_u32 a, pz_u32 b, pz_u32 &carry) {
+    pz_u32 sum = a + b;
+    carry = sum < a ? 1u : 0u;
+    return sum;
+}
+PZ_FN void umulExtended(pz_u32 a, pz_u32 b, pz_u32 &high, pz_u32 &low) {
+    uint64_t product = uint64_t(a) * b;
+    high = pz_u32(product >> 32);
+    low = pz_u32(product);
+}
 #else
 #define PZ_FN
 #define PZ_OUT(type) out type
@@ -45,101 +55,202 @@ PZ_FN int pz_bit_length(pz_u32 v) {
 #define pz_bit_length(v) (findMSB(v) + 1)
 #endif
 
-// No plane: the corners have no area (the GPU draws none of such a triangle either)
-#define PLANE_Z_NONE int64_t(uint64_t(1u) << 63)
-
-// A 128-bit integer, two's complement
-struct PzWide {
-    uint64_t hi;
-    uint64_t lo;
+// 64-bit integers as two words and 128-bit as four, in 32-bit arithmetic every GPU has (uaddCarry, umulExtended): no
+// shaderInt64. Two's complement throughout. In C++ a PzInt converts to and from int64_t, for the unit test.
+struct PzInt {
+    pz_u32 lo;
+    pz_u32 hi;
+#ifdef __cplusplus
+    PzInt() = default;
+    PzInt(int64_t v) : lo(pz_u32(uint64_t(v))), hi(pz_u32(uint64_t(v) >> 32)) {}
+    operator int64_t() const {
+        return int64_t(uint64_t(hi) << 32 | lo);
+    }
+#endif
 };
 
-PZ_FN PzWide pz_wide(uint64_t hi, uint64_t lo) {
+PZ_FN PzInt pz_words(pz_u32 lo, pz_u32 hi) {
+    PzInt r;
+    r.lo = lo;
+    r.hi = hi;
+    return r;
+}
+
+PZ_FN PzInt pz_int(int v) {
+    return pz_words(pz_u32(v), v < 0 ? 0xFFFFFFFFu : 0u);
+}
+
+PZ_FN bool pz_negative(PzInt a) {
+    return int(a.hi) < 0;
+}
+
+PZ_FN bool pz_zero(PzInt a) {
+    return (a.lo | a.hi) == 0u;
+}
+
+PZ_FN PzInt pz_add(PzInt a, PzInt b) {
+    pz_u32 carry;
+    pz_u32 lo = uaddCarry(a.lo, b.lo, carry);
+    return pz_words(lo, a.hi + b.hi + carry);
+}
+
+PZ_FN PzInt pz_neg(PzInt a) {
+    return pz_add(pz_words(~a.lo, ~a.hi), pz_words(1u, 0u));
+}
+
+PZ_FN PzInt pz_sub(PzInt a, PzInt b) {
+    return pz_add(a, pz_neg(b));
+}
+
+// a < b, as unsigned
+PZ_FN bool pz_below(PzInt a, PzInt b) {
+    return a.hi < b.hi || (a.hi == b.hi && a.lo < b.lo);
+}
+
+// a < b, signed
+PZ_FN bool pz_less(PzInt a, PzInt b) {
+    return pz_below(pz_words(a.lo, a.hi ^ 0x80000000u), pz_words(b.lo, b.hi ^ 0x80000000u));
+}
+
+// a << bits (0 < bits < 32)
+PZ_FN PzInt pz_shl(PzInt a, int bits) {
+    return pz_words(a.lo << bits, (a.hi << bits) | (a.lo >> (32 - bits)));
+}
+
+// a b's low 64 bits
+PZ_FN PzInt pz_mul_low(PzInt a, PzInt b) {
+    pz_u32 hi, lo;
+    umulExtended(a.lo, b.lo, hi, lo);
+    return pz_words(lo, hi + a.lo * b.hi + a.hi * b.lo);
+}
+
+// About a's value as a float (within 2^-23 of it)
+PZ_FN float pz_float(PzInt a) {
+    bool negative = pz_negative(a);
+    PzInt m = negative ? pz_neg(a) : a;
+    float v = float(m.hi) * 4294967296.0f + float(m.lo);
+    return negative ? -v : v;
+}
+
+// A whole float (under 2^63) as an integer, exactly
+PZ_FN PzInt pz_of_float(float v) {
+    float m = pz_abs(v);
+    float high = pz_floor(m * (1.0f / 4294967296.0f));
+    PzInt r = pz_words(pz_u32(m - high * 4294967296.0f), pz_u32(high));
+    return v < 0.0f ? pz_neg(r) : r;
+}
+
+// No plane: the corners have no area (the GPU draws none of such a triangle either)
+#define PLANE_Z_NONE pz_words(0u, 0x80000000u)
+
+// A 128-bit integer
+struct PzWide {
+    PzInt lo;
+    PzInt hi;
+};
+
+PZ_FN PzWide pz_wide(PzInt hi, PzInt lo) {
     PzWide w;
     w.hi = hi;
     w.lo = lo;
     return w;
 }
 
-PZ_FN PzWide pz_neg(PzWide a) {
-    uint64_t lo = ~a.lo + uint64_t(1u);
-    return pz_wide(~a.hi + (lo == uint64_t(0u) ? uint64_t(1u) : uint64_t(0u)), lo);
+PZ_FN PzWide pz_add(PzWide a, PzWide b) {
+    PzInt lo = pz_add(a.lo, b.lo);
+    PzInt carry = pz_words(pz_below(lo, a.lo) ? 1u : 0u, 0u);
+    return pz_wide(pz_add(pz_add(a.hi, b.hi), carry), lo);
 }
 
-PZ_FN PzWide pz_add(PzWide a, PzWide b) {
-    uint64_t lo = a.lo + b.lo;
-    return pz_wide(a.hi + b.hi + (lo < a.lo ? uint64_t(1u) : uint64_t(0u)), lo);
+PZ_FN PzWide pz_neg(PzWide a) {
+    PzWide inverted = pz_wide(pz_words(~a.hi.lo, ~a.hi.hi), pz_words(~a.lo.lo, ~a.lo.hi));
+    return pz_add(inverted, pz_wide(pz_words(0u, 0u), pz_words(1u, 0u)));
+}
+
+// a b, whole, of two words
+PZ_FN PzInt pz_mul_words(pz_u32 a, pz_u32 b) {
+    pz_u32 hi, lo;
+    umulExtended(a, b, hi, lo);
+    return pz_words(lo, hi);
 }
 
 // a b, whole (|a| and |b| under 2^63)
-PZ_FN PzWide pz_mul(int64_t a, int64_t b) {
-    uint64_t ua = uint64_t(a < int64_t(0) ? -a : a), ub = uint64_t(b < int64_t(0) ? -b : b);
-    uint64_t a0 = ua & uint64_t(0xFFFFFFFFu), a1 = ua >> 32, b0 = ub & uint64_t(0xFFFFFFFFu), b1 = ub >> 32;
-    uint64_t p00 = a0 * b0, p01 = a0 * b1, p10 = a1 * b0, p11 = a1 * b1;
-    uint64_t mid = (p00 >> 32) + (p01 & uint64_t(0xFFFFFFFFu)) + (p10 & uint64_t(0xFFFFFFFFu));
-    PzWide r = pz_wide(p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32), (p00 & uint64_t(0xFFFFFFFFu)) | (mid << 32));
-    return (a < int64_t(0)) != (b < int64_t(0)) ? pz_neg(r) : r;
+PZ_FN PzWide pz_mul(PzInt a, PzInt b) {
+    PzInt ua = pz_negative(a) ? pz_neg(a) : a, ub = pz_negative(b) ? pz_neg(b) : b;
+    PzInt p00 = pz_mul_words(ua.lo, ub.lo), p01 = pz_mul_words(ua.lo, ub.hi), p10 = pz_mul_words(ua.hi, ub.lo),
+          p11 = pz_mul_words(ua.hi, ub.hi);
+    PzInt mid = pz_add(pz_add(pz_words(p00.hi, 0u), pz_words(p01.lo, 0u)), pz_words(p10.lo, 0u));
+    PzInt high = pz_add(pz_add(p11, pz_words(p01.hi, 0u)), pz_add(pz_words(p10.hi, 0u), pz_words(mid.hi, 0u)));
+    PzWide r = pz_wide(high, pz_words(p00.lo, mid.lo));
+    return pz_negative(a) != pz_negative(b) ? pz_neg(r) : r;
 }
 
 // About its value (a float's estimate: the steps of pz_divide_round need no more)
 PZ_FN float pz_float(PzWide a) {
-    bool fits = a.hi == (int64_t(a.lo) < int64_t(0) ? ~uint64_t(0u) : uint64_t(0u));
-    if (fits) {
-        return float(int64_t(a.lo));
+    pz_u32 sign = pz_negative(a.lo) ? 0xFFFFFFFFu : 0u;
+    if (a.hi.lo == sign && a.hi.hi == sign) {
+        return pz_float(a.lo);
     }
-    return float(int64_t(a.hi)) * 18446744073709551616.0f + float(a.lo);
+    float low = float(a.lo.hi) * 4294967296.0f + float(a.lo.lo);
+    return pz_float(a.hi) * 18446744073709551616.0f + low;
 }
 
 // n / d rounded to a whole number, half to even (0 < d < 2^62). Each step takes off the float's estimate of the
 // remainder's quotient, which is right to about 2^-20 of it on any GPU, so every step shortens the remainder by 2^19 or
 // more, and 0 <= r < d within a few steps; then r against d / 2 rounds. A quotient past 2^61 (a point far outside a
 // thin triangle: its Z is clamped anyway) comes out about right, the steps stopped there.
-PZ_FN int64_t pz_divide_round(PzWide n, int64_t d) {
+PZ_FN PzInt pz_divide_round(PzWide n, PzInt d) {
     const float most = 2.0e18f;
-    int64_t q = int64_t(0);
+    PzInt q = pz_words(0u, 0u);
     PzWide r = n;
-    float fd = float(d);
+    float fd = pz_float(d);
     for (int i = 0; i < 16; i++) {
-        bool negative = int64_t(r.hi) < int64_t(0);
-        if (!negative && r.hi == uint64_t(0u) && r.lo < uint64_t(d)) {
+        bool negative = pz_negative(r.hi);
+        if (!negative && pz_zero(r.hi) && pz_below(r.lo, d)) {
             break;
         }
         float step_f = pz_clamp(pz_floor(pz_float(r) / fd), -most, most);
-        int64_t step = int64_t(step_f);
-        if (step == int64_t(0)) {
-            step = negative ? int64_t(-1) : int64_t(1);
+        PzInt step = pz_of_float(step_f);
+        if (pz_zero(step)) {
+            step = pz_int(negative ? -1 : 1);
         }
-        if (pz_abs(float(q) + step_f) > most) {
-            return q + step;
+        if (pz_abs(pz_float(q) + step_f) > most) {
+            return pz_add(q, step);
         }
-        q += step;
+        q = pz_add(q, step);
         r = pz_add(r, pz_neg(pz_mul(step, d)));
     }
-    uint64_t twice = r.lo << 1;
-    if (twice > uint64_t(d) || (twice == uint64_t(d) && (q & int64_t(1)) != int64_t(0))) {
-        q += int64_t(1);
+    PzInt twice = pz_shl(r.lo, 1);
+    if (pz_below(d, twice) || (twice.lo == d.lo && twice.hi == d.hi && (q.lo & 1u) != 0u)) {
+        q = pz_add(q, pz_int(1));
     }
     return q;
+}
+
+// a[0] b[1] - a[1] b[0]
+PZ_FN PzInt pz_cross(PzInt ax, PzInt ay, PzInt bx, PzInt by) {
+    return pz_sub(pz_mul_low(ax, by), pz_mul_low(ay, bx));
 }
 
 // The plane through (x0, y0, z0), (x1, y1, z1), (x2, y2, z2) at (px, py): its Z, whole (z in 2^-PLANE_Z_FRACTION),
 // rounded half to even; PLANE_Z_NONE when the corners have no area. Z (P) = z0 + (dz1 cross (d, b) + dz2 cross (a, d))
 // / cross (a, b), with a and b corners 1 and 2 less corner 0 and d the point less it: the same value whichever corner
 // is first.
-PZ_FN int64_t plane_z(int64_t px, int64_t py, int64_t x0, int64_t y0, int64_t z0, int64_t x1, int64_t y1, int64_t z1,
-                      int64_t x2, int64_t y2, int64_t z2) {
-    int64_t ax = x1 - x0, ay = y1 - y0, bx = x2 - x0, by = y2 - y0, dx = px - x0, dy = py - y0;
-    int64_t area = ax * by - ay * bx;
-    if (area == int64_t(0)) {
+PZ_FN PzInt plane_z(PzInt px, PzInt py, PzInt x0, PzInt y0, PzInt z0, PzInt x1, PzInt y1, PzInt z1, PzInt x2, PzInt y2,
+                    PzInt z2) {
+    PzInt ax = pz_sub(x1, x0), ay = pz_sub(y1, y0), bx = pz_sub(x2, x0), by = pz_sub(y2, y0), dx = pz_sub(px, x0),
+          dy = pz_sub(py, y0);
+    PzInt area = pz_cross(ax, ay, bx, by);
+    if (pz_zero(area)) {
         return PLANE_Z_NONE;
     }
-    int64_t u = dx * by - dy * bx, v = ax * dy - ay * dx;
-    PzWide n = pz_add(pz_add(pz_mul(z0, area), pz_mul(z1 - z0, u)), pz_mul(z2 - z0, v));
-    if (area < int64_t(0)) {
-        area = -area;
+    PzInt u = pz_cross(dx, dy, bx, by), v = pz_cross(ax, ay, dx, dy);
+    PzWide n = pz_add(pz_add(pz_mul(z0, area), pz_mul(pz_sub(z1, z0), u)), pz_mul(pz_sub(z2, z0), v));
+    if (pz_negative(area)) {
+        area = pz_neg(area);
         n = pz_neg(n);
     }
-    return pz_divide_round(n, area << PLANE_Z_FRACTION);
+    return pz_divide_round(n, pz_shl(area, PLANE_Z_FRACTION));
 }
 
 // A plane as the fragment stage draws it: its Z at the target's pixel (kx, ky), worked out once a triangle (by the
@@ -153,72 +264,91 @@ PZ_FN int64_t plane_z(int64_t px, int64_t py, int64_t x0, int64_t y0, int64_t z0
 // off: the plane's Z at pixel (0, 0) past 2^34 or a step past 2^20 of a Z (a triangle seen edge on, Z changing by more
 // than a sixteenth of a 24-bit Z buffer a pixel), or no area: the caller's interpolated Z.
 #define PLANE_FIXED_BITS 26
-#define PLANE_FIXED_BASE_MOST (int64_t(1) << 60)
-#define PLANE_FIXED_STEP_MOST (int64_t(1) << 46)
+// (their bits 32 up: 2^60 and 2^46)
+#define PLANE_FIXED_BASE_MOST pz_words(0u, 0x10000000u)
+#define PLANE_FIXED_STEP_MOST pz_words(0u, 0x4000u)
 struct PzFixed {
-    int64_t base;
-    int64_t step_x;
-    int64_t step_y;
+    PzInt base;
+    PzInt step_x;
+    PzInt step_y;
     bool on;
 };
 
-// a << bits (0 < bits < 64), whole (the value under 2^126)
+// a << bits (0 < bits < 32), whole (the value under 2^126)
 PZ_FN PzWide pz_shift_up(PzWide a, int bits) {
-    return pz_wide((a.hi << bits) | (a.lo >> (64 - bits)), a.lo << bits);
+    PzInt low_out = pz_words((a.lo.hi >> (32 - bits)), 0u);
+    PzInt hi = pz_shl(a.hi, bits);
+    return pz_wide(pz_words(hi.lo | low_out.lo, hi.hi), pz_shl(a.lo, bits));
 }
 
 // The plane's numerator at (px, py): Z0 area + dZ1 u + dZ2 v (plane_z), its Z times area 2^PLANE_Z_FRACTION
-PZ_FN PzWide pz_numerator(int64_t px, int64_t py, int64_t x0, int64_t y0, int64_t z0, int64_t x1, int64_t y1,
-                          int64_t z1, int64_t x2, int64_t y2, int64_t z2) {
-    int64_t ax = x1 - x0, ay = y1 - y0, bx = x2 - x0, by = y2 - y0, dx = px - x0, dy = py - y0;
-    int64_t area = ax * by - ay * bx;
-    int64_t u = dx * by - dy * bx, v = ax * dy - ay * dx;
-    return pz_add(pz_add(pz_mul(z0, area), pz_mul(z1 - z0, u)), pz_mul(z2 - z0, v));
+PZ_FN PzWide pz_numerator(PzInt px, PzInt py, PzInt x0, PzInt y0, PzInt z0, PzInt x1, PzInt y1, PzInt z1, PzInt x2,
+                          PzInt y2, PzInt z2) {
+    PzInt ax = pz_sub(x1, x0), ay = pz_sub(y1, y0), bx = pz_sub(x2, x0), by = pz_sub(y2, y0), dx = pz_sub(px, x0),
+          dy = pz_sub(py, y0);
+    PzInt area = pz_cross(ax, ay, bx, by);
+    PzInt u = pz_cross(dx, dy, bx, by), v = pz_cross(ax, ay, dx, dy);
+    return pz_add(pz_add(pz_mul(z0, area), pz_mul(pz_sub(z1, z0), u)), pz_mul(pz_sub(z2, z0), v));
 }
 
 // n / d in 2^-PLANE_FIXED_BITS, rounded half to even
-PZ_FN int64_t pz_fixed_of(PzWide n, int64_t d) {
+PZ_FN PzInt pz_fixed_of(PzWide n, PzInt d) {
     return pz_divide_round(pz_shift_up(n, PLANE_FIXED_BITS), d);
+}
+
+// -most < v < most
+PZ_FN bool pz_within(PzInt v, PzInt most) {
+    return pz_less(v, most) && pz_less(pz_neg(most), v);
 }
 
 // The plane through the corners (as plane_z), its pixel k at the point step k + first (step and first in the corners'
 // unit: the pixels' points, whole)
-PZ_FN PzFixed plane_fixed(int64_t step, int64_t first, int64_t x0, int64_t y0, int64_t z0, int64_t x1, int64_t y1,
-                          int64_t z1, int64_t x2, int64_t y2, int64_t z2) {
+PZ_FN PzFixed plane_fixed(PzInt step, PzInt first, PzInt x0, PzInt y0, PzInt z0, PzInt x1, PzInt y1, PzInt z1, PzInt x2,
+                          PzInt y2, PzInt z2) {
     PzFixed f;
-    f.base = int64_t(0);
-    f.step_x = int64_t(0);
-    f.step_y = int64_t(0);
+    f.base = pz_words(0u, 0u);
+    f.step_x = pz_words(0u, 0u);
+    f.step_y = pz_words(0u, 0u);
     f.on = false;
-    int64_t area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
-    if (area == int64_t(0)) {
+    PzInt area = pz_cross(pz_sub(x1, x0), pz_sub(y1, y0), pz_sub(x2, x0), pz_sub(y2, y0));
+    if (pz_zero(area)) {
         return f;
     }
     // the numerator at pixel (0, 0), and what a pixel across and down add: step times its X and Y coefficients,
     // dZ1 (y2 - y0) - dZ2 (y1 - y0) and dZ2 (x1 - x0) - dZ1 (x2 - x0)
+    PzInt dz1 = pz_sub(z1, z0), dz2 = pz_sub(z2, z0);
     PzWide n0 = pz_numerator(first, first, x0, y0, z0, x1, y1, z1, x2, y2, z2);
-    PzWide nx = pz_add(pz_mul(z1 - z0, (y2 - y0) * step), pz_neg(pz_mul(z2 - z0, (y1 - y0) * step)));
-    PzWide ny = pz_add(pz_mul(z2 - z0, (x1 - x0) * step), pz_neg(pz_mul(z1 - z0, (x2 - x0) * step)));
-    if (area < int64_t(0)) {
-        area = -area;
+    PzWide nx = pz_add(pz_mul(dz1, pz_mul_low(pz_sub(y2, y0), step)),
+                       pz_neg(pz_mul(dz2, pz_mul_low(pz_sub(y1, y0), step))));
+    PzWide ny = pz_add(pz_mul(dz2, pz_mul_low(pz_sub(x1, x0), step)),
+                       pz_neg(pz_mul(dz1, pz_mul_low(pz_sub(x2, x0), step))));
+    if (pz_negative(area)) {
+        area = pz_neg(area);
         n0 = pz_neg(n0);
         nx = pz_neg(nx);
         ny = pz_neg(ny);
     }
-    int64_t d = area << PLANE_Z_FRACTION;
+    PzInt d = pz_shl(area, PLANE_Z_FRACTION);
     f.base = pz_fixed_of(n0, d);
     f.step_x = pz_fixed_of(nx, d);
     f.step_y = pz_fixed_of(ny, d);
-    f.on = f.base < PLANE_FIXED_BASE_MOST && f.base > -PLANE_FIXED_BASE_MOST && f.step_x < PLANE_FIXED_STEP_MOST &&
-           f.step_x > -PLANE_FIXED_STEP_MOST && f.step_y < PLANE_FIXED_STEP_MOST && f.step_y > -PLANE_FIXED_STEP_MOST;
+    f.on = pz_within(f.base, PLANE_FIXED_BASE_MOST) && pz_within(f.step_x, PLANE_FIXED_STEP_MOST) &&
+           pz_within(f.step_y, PLANE_FIXED_STEP_MOST);
     return f;
 }
 
-// The plane's Z at pixel (kx, ky) (0 <= kx, ky < 2^14), whole, rounded half up
-PZ_FN int64_t plane_fixed_z(PzFixed f, int64_t kx, int64_t ky) {
-    int64_t v = f.base + f.step_x * kx + f.step_y * ky;
-    return (v + (int64_t(1) << (PLANE_FIXED_BITS - 1))) >> PLANE_FIXED_BITS;
+// The plane's value (2^-PLANE_FIXED_BITS) at pixel (kx, ky), half a Z added
+PZ_FN PzInt pz_fixed_at(PzFixed f, int kx, int ky) {
+    PzInt across = pz_mul_low(f.step_x, pz_int(kx)), down = pz_mul_low(f.step_y, pz_int(ky));
+    return pz_add(pz_add(f.base, across), pz_add(down, pz_words(1u << (PLANE_FIXED_BITS - 1), 0u)));
 }
+
+#ifdef __cplusplus
+// The plane's Z at pixel (kx, ky) (0 <= kx, ky < 2^14), whole, rounded half up (the unit test's)
+PZ_FN int64_t plane_fixed_z(PzFixed f, int64_t kx, int64_t ky) {
+    return int64_t(pz_fixed_at(f, int(kx), int(ky))) >> PLANE_FIXED_BITS;
+}
+#endif
 
 // plane_fixed_z for the fragment stage, from what is handed down a triangle (pz_pixels): the plane's value at a pixel
 // kept below and left of the triangle's (first), half a Z added (the rounding), and its steps. Two ways to the same
@@ -268,15 +398,6 @@ struct PzPixels {
     float step_y_z;    // step_y in Z
 };
 
-#ifdef __cplusplus
-// (GLSL's)
-PZ_FN pz_u32 uaddCarry(pz_u32 a, pz_u32 b, pz_u32 &carry) {
-    pz_u32 sum = a + b;
-    carry = sum < a ? 1u : 0u;
-    return sum;
-}
-#endif
-
 // bits 0-15 of v as a signed number
 PZ_FN int pz_signed16(pz_u32 v) {
     return int(v << 16) >> 16;
@@ -288,15 +409,14 @@ PZ_FN PzPixels pz_pixels(PzFixed f, int least_x, int least_y) {
     PzPixels p;
     p.first_x = least_x;
     p.first_y = least_y;
-    uint64_t first = uint64_t(f.base + f.step_x * int64_t(least_x) + f.step_y * int64_t(least_y) +
-                              (int64_t(1) << (PLANE_FIXED_BITS - 1))); // (half a Z: rounded half up)
-    p.first_low = pz_u32(first & uint64_t(0xFFFFFFFFu));
-    p.first_high = pz_u32(first >> 32);
-    p.step_x_low = pz_u32(uint64_t(f.step_x) & uint64_t(0xFFFFFFFFu));
-    p.step_y_low = pz_u32(uint64_t(f.step_y) & uint64_t(0xFFFFFFFFu));
-    p.steps_high = (pz_u32(f.step_x >> 32) & pz_u32(0xFFFFu)) | (pz_u32(f.step_y >> 32) << 16);
-    p.step_x_z = float(f.step_x) * (1.0f / 67108864.0f); // (2^-PLANE_FIXED_BITS: a power of two, exact)
-    p.step_y_z = float(f.step_y) * (1.0f / 67108864.0f);
+    PzInt first = pz_fixed_at(f, least_x, least_y); // (half a Z: rounded half up)
+    p.first_low = first.lo;
+    p.first_high = first.hi;
+    p.step_x_low = f.step_x.lo;
+    p.step_y_low = f.step_y.lo;
+    p.steps_high = (f.step_x.hi & pz_u32(0xFFFFu)) | (f.step_y.hi << 16);
+    p.step_x_z = pz_float(f.step_x) * (1.0f / 67108864.0f); // (2^-PLANE_FIXED_BITS: a power of two, exact)
+    p.step_y_z = pz_float(f.step_y) * (1.0f / 67108864.0f);
     return p;
 }
 

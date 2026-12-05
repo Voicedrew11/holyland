@@ -5472,7 +5472,6 @@ private:
                f.enabled_features.shaderStorageImageWriteWithoutFormat != VK_FALSE;
     }
     const bool exact_z_ = device_.get_device_features().enabled_features.depthClamp &&
-                          device_.get_device_features().enabled_features.shaderInt64 &&
                           !(getenv("KF4_PC_EXACT_Z") && strcmp(getenv("KF4_PC_EXACT_Z"), "0") == 0) &&
                           depth_asked() != DepthAsked::gpu && depth_asked() != DepthAsked::layers &&
                           depth_asked() != DepthAsked::unorm;

@@ -116,13 +116,13 @@ Drawer::Drawer(Device &device, pcr::GpuTimes &times)
                    f.enabled_features.drawIndirectFirstInstance;
     max_run_ = indirect_on_ ? std::max(device_.get_gpu_properties().limits.maxDrawIndirectCount, 1u) : 1u;
     // (the player menu's Depth, --scene-depth, or developers' KF4_SCN_DEPTH=gpu and KF4_SCN_SETTLE=0|nearer:
-    // port/scene_depth.h) exact Z needs the GPU's depth clamp and 64-bit integers (pcr_exact_z.h)
+    // port/scene_depth.h) exact Z needs the GPU's depth clamp
     const int mode = port_scene_depth_with_env(port_options.scene_depth, getenv("KF4_SCN_DEPTH"), getenv("KF4_SCN_SETTLE"));
-    exact_z_ = f.enabled_features.depthClamp && f.enabled_features.shaderInt64 && mode != PORT_SCENE_DEPTH_GPU;
+    exact_z_ = f.enabled_features.depthClamp && mode != PORT_SCENE_DEPTH_GPU;
     settle_decals_ = exact_z_ && mode != PORT_SCENE_DEPTH_UNSETTLED;
     settle_nearer_ = exact_z_ && mode == PORT_SCENE_DEPTH_NEARER;
     fprintf(stderr, "[scn] depth: %s%s\n", port_scene_depth(mode)->name,
-            !exact_z_ && mode != PORT_SCENE_DEPTH_GPU ? " asked, the GPU's here (no depth clamp or 64-bit integers)" : "");
+            !exact_z_ && mode != PORT_SCENE_DEPTH_GPU ? " asked, the GPU's here (no depth clamp)" : "");
     make_programs();
     if (const char *log = getenv("KF4_SCN_RUNS_LOG")) {
         runs_log_ = fopen(log, "w");
@@ -469,7 +469,7 @@ void Drawer::prepare(const Scene &scene) {
         for (uint32_t i = 0; i < p.own_offset; i++) {
             pcr::PrimPush own = records[i];
             // (no plane worked out: the GPU's own depth)
-            own.flags = (own.flags & ~(pcr::F_DECAL | pcr::F_EXACT_Z)) | pcr::F_SCN_OWN_DEPTH;
+            own.flags = (own.flags & ~(pcr::F_DECAL | pcr::F_EXACT_Z | pcr::F_SCN_SURFACE_TIE)) | pcr::F_SCN_OWN_DEPTH;
             records.push_back(own);
         }
     }

@@ -22,8 +22,8 @@
 // records' copies of it were both drawn, 2026-11-15. The plane worked out exactly at each pixel, in 128 bits, took the
 // GPU 2.6 times as long at the owner's settings: 5.7 ms a picture against 2.2.)
 //
-// The plane's arithmetic needs the GPU's 64-bit integers (shaderInt64): the plane pass, and the exact Z variants
-// (tools/build_shaders.py's EXACT_Z) of pcr_prim.vert and the fragment shaders. A triangle whose corners have no place
+// The plane's arithmetic is in 32-bit words (plane_z.h's PzInt: no shaderInt64): the plane pass, and the exact Z
+// variants (tools/build_shaders.py's EXACT_Z) of pcr_prim.vert and the fragment shaders. A triangle whose corners have no place
 // on the GS's screen (whole_triangle.h's, drawn from the eye's space in a picture between), or turned far past it
 // (PCR_PLANE_MOST), or whose plane plane_fixed cannot hold (seen edge on), hands down none (pcr_plane_none): its Z is
 // the interpolated one (v_zrel).
@@ -33,10 +33,6 @@
 #define PCR_Z_FRACTION_BITS 8 // (plane_z.h's PLANE_Z_FRACTION)
 // v_plane0.z's bit: the triangle has a plane (else its Z is the interpolated one)
 #define PCR_PLANE_ON 0x8000
-
-#ifdef PCR_EXACT_Z
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
-#endif
 
 // A corner as the GS gets it: X and Y in 16ths of a GS pixel in the target (gs_to_clip's place times 16: XYOFFSET
 // off, the frame's place added), its Z and a picture between's fraction of it
@@ -58,10 +54,13 @@ struct GsCorner {
 // A corner's Z (z, and its fraction: a native draw's own, 0 to 1, plus a picture between's move, about -1/2 to 1/2)
 // in 256ths, within 0 and the largest 32-bit Z (as a moved Z is: a corner past the far plane is dropped, one past the
 // nearest clamped)
-int64_t pcr_plane_z_of(GsCorner c) {
-    int64_t z256 = (int64_t(c.z) << PCR_Z_FRACTION_BITS) +
-                    int64_t(roundEven(clamp(c.zfrac, -2.0, 2.0) * float(1 << PCR_Z_FRACTION_BITS)));
-    return clamp(z256, int64_t(0), (int64_t(0xFFFFFFFFu) << PCR_Z_FRACTION_BITS) | int64_t(255));
+PzInt pcr_plane_z_of(GsCorner c) {
+    PzInt z256 = pz_add(pz_words(c.z << PCR_Z_FRACTION_BITS, c.z >> (32 - PCR_Z_FRACTION_BITS)),
+                        pz_int(int(roundEven(clamp(c.zfrac, -2.0, 2.0) * float(1 << PCR_Z_FRACTION_BITS)))));
+    if (pz_negative(z256)) {
+        return pz_words(0u, 0u);
+    }
+    return z256.hi > 0xFFu ? pz_words(0xFFFFFFFFu, 0xFFu) : z256;
 }
 
 // (a native plane pass's) A corner's own fraction of a Z: VU1's Z before FTOI4 (zf) less the GS's whole Z of it (z),
@@ -85,19 +84,16 @@ void pcr_plane_words(GsCorner c0, GsCorner c1, GsCorner c2, ivec2 scale, out ive
     if (max(most.x, most.y) > PCR_PLANE_MOST) {
         return;
     }
-    i64vec2 m = i64vec2(scale);
-    i64vec2 p0 = i64vec2(c0.xy) * m, p1 = i64vec2(c1.xy) * m, p2 = i64vec2(c2.xy) * m;
-    PzFixed f = plane_fixed(16l, 0l, p0.x, p0.y, pcr_plane_z_of(c0), p1.x, p1.y, pcr_plane_z_of(c1), p2.x, p2.y,
-                            pcr_plane_z_of(c2));
+    // (PCR_PLANE_MOST times the largest scale is under 2^25: 32-bit)
+    ivec2 p0 = c0.xy * scale, p1 = c1.xy * scale, p2 = c2.xy * scale;
+    PzFixed f = plane_fixed(pz_int(16), pz_int(0), pz_int(p0.x), pz_int(p0.y), pcr_plane_z_of(c0), pz_int(p1.x),
+                            pz_int(p1.y), pcr_plane_z_of(c1), pz_int(p2.x), pz_int(p2.y), pcr_plane_z_of(c2));
     if (!f.on) {
         return;
     }
-    // (the least pixel the triangle covers less one, -1 at least: pz_pixels)
-    int64_t step = 16l, first = 0l;
-    i64vec2 least = min(min(p0, p1), p2) - first;
-    least = i64vec2(least.x >= 0l ? least.x / step : -((-least.x + step - 1l) / step),
-                    least.y >= 0l ? least.y / step : -((-least.y + step - 1l) / step)) - 1l;
-    ivec2 at = ivec2(clamp(least, i64vec2(-1l), i64vec2(32766l)));
+    // (the least pixel the triangle covers less one, -1 at least: pz_pixels; a pixel is 16 of the corners' unit)
+    ivec2 least = (min(min(p0, p1), p2) >> 4) - 1;
+    ivec2 at = clamp(least, ivec2(-1), ivec2(32766));
     PzPixels px = pz_pixels(f, at.x, at.y);
     w0 = ivec4(int(px.first_low), int(px.first_high), (at.x + 1) | ((at.y + 1) << 16) | PCR_PLANE_ON,
                int(px.step_x_low));
@@ -144,7 +140,7 @@ void pcr_plane(GsCorner c0, GsCorner c1, GsCorner c2) {
     pcr_plane_words(c0, c1, c2, pc.src_scale, v_plane0, v_plane1);
 }
 #else
-// (the variants without exact Z: the GPU may have no 64-bit integers)
+// (the variants without exact Z)
 void pcr_plane(GsCorner c0, GsCorner c1, GsCorner c2) {
     pcr_plane_none();
 }

@@ -446,9 +446,21 @@ public:
         const Material &sm = scene_.materials[skin.material];
         const bool geequal = bits(first.state.test, 16, 3) == 5 && bits(sb.state.test, 16, 3) == 5; // (ZTE, ZTST 2)
         const bool writes_z = bits(first.state.zbuf, 32, 1) == 0;
-        const bool decal = ((sm.push.flags | scene_.materials[shine.material].push.flags) & F_DECAL) != 0;
+        // (exact Z calls the blended shine a decal: that is only its test's top fine part, kept)
+        const bool decal = (sm.push.flags & F_DECAL) != 0;
         if (!geequal || !writes_z || decal || not_fusable(first.state, first.alpha_one, sb, sm)) {
             return;
+        }
+        if (exact_z_) {
+            // The shine is its skin's own triangles: where it passes, the depth it would settle to is there already.
+            // So it writes none and needs no settling (a material of its own: others may share this one)
+            Material quiet = scene_.materials[shine.material];
+            quiet.settle = false;
+            for (Material::AlphaPass &pass : quiet.passes) {
+                pass.zwrite = false;
+            }
+            shine.material = uint32_t(scene_.materials.size());
+            scene_.materials.push_back(quiet);
         }
         skin.skin_pass = SkinPass::skin;
         shine.skin_pass = SkinPass::shine;
@@ -4884,8 +4896,8 @@ private:
 
     // Whether a blended batch's blend writes its source colour alone at every pixel: ALPHA's (Cs - Cd) * C + Cd with C
     // 0x80 or more there (FIX, or As over its whole alpha_range), so that nothing under it shows. (A native batch's
-    // vertices are the GPU's: their alpha is known only where its program leaves the mesh's and the mesh's is 0x80
-    // throughout, native_alpha_is_one)
+    // vertices are the GPU's: their alpha is known only where native_alpha_is_one, programs 0x000 and 0x280. A creature's
+    // skin is such a blend: called a decal, each was settled on its own and none could be grouped with its shine)
     static bool blend_covers(const Batch &b) {
         const DrawState &s = b.state;
         uint32_t a = bits(s.alpha, 0, 2), bb = bits(s.alpha, 2, 2), c = bits(s.alpha, 4, 2), d = bits(s.alpha, 6, 2);
@@ -4895,7 +4907,8 @@ private:
         if (c == 2) {
             return bits(s.alpha, 32, 8) >= 0x80;
         }
-        bool vertices_known = !b.native || (b.nb.program == NativeProgram::vu1_000 && b.native_alpha_is_one);
+        bool vertices_known = !b.native || (b.native_alpha_is_one && (b.nb.program == NativeProgram::vu1_000 ||
+                                                                      b.nb.program == NativeProgram::vu1_280));
         return c == 0 && vertices_known && alpha_range(b).lo >= 0x80;
     }
 
@@ -5340,6 +5353,10 @@ private:
         // (the depth: exact Z, the fragment stage's, decals tested with the top fine part of their whole Z; else Z / zmax
         // at each pixel, clamped by the depth clamp to the viewport's 0 to 1)
         flags |= exact_z_ ? F_EXACT_Z | (is_decal(b) ? F_DECAL : 0) : F_PIXEL_CLAMP;
+        // (the lava over its shading layers: pcr_common.h's PCR_SURFACE_TIE_MARGIN)
+        if (exact_z_ && b.native && is_decal(b) && b.texture.src == SRC_SURFACE) {
+            flags |= F_SCN_SURFACE_TIE;
+        }
         push.flags = flags;
         gs_fields(s, b.texture, (blend.flags & 0x80000000u) ? 0 : bits(s.alpha, 32, 8), push);
         push.src_scale[0] = int32_t(scale_[0]);
