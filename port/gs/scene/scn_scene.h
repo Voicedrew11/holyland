@@ -18,6 +18,7 @@
 #include "gs_drawing.h"
 #include "pcr_blend.h"
 #include "pcr_prim_layout.h"
+#include "scn_group.h"
 
 namespace scn {
 
@@ -97,6 +98,8 @@ struct Draw {
     uint32_t clear_count = 0;
     // DATE's shadows (scn_first_draw.frag): the number of its first triangle in the frame's shadows; no_shadow: none
     uint32_t shadow = no_shadow;
+    // (program 0x280) one of a pair the scene may draw apart: scn_group.h
+    SkinPass skin_pass = SkinPass::none;
     // (pictures between, later slices) the draw it is of: RdDraw's kind and identity
     uint32_t kind = 0, id[3] = {};
 };

@@ -308,6 +308,7 @@ public:
         const bool sphere_pass = n280 && ((nb.instance >> 29) & 1);
         flush_batch();
         const bool sphere_of_first = sphere_pass && first_is_drawn(nb); // (after the GIF's batch before it is drawn)
+        const Fuse pair = fuse_; // (the first pass before, for its sphere pass)
         fuse_.valid = false;
         counts_.native_batches++;
         Batch b;
@@ -334,12 +335,15 @@ public:
                 last_native_ = {true, b.state, store_events_, b.texture, texture_pages(b.state)};
             }
         }
-        if (sphere_of_first && fuse_280(b)) {
+        if (sphere_of_first && fuse_on_ && fuse_280(b)) {
             return;
         }
         size_t draws = scene_.draws.size(), materials = scene_.materials.size();
         build_draw(b);
-        if (fuse_on_ && n280 && !sphere_pass && drawer_.records_on()) {
+        if (sphere_of_first && group_on_ && !fuse_on_) {
+            mark_pair(pair, b);
+        }
+        if ((fuse_on_ || group_on_) && n280 && !sphere_pass && drawer_.records_on()) {
             // (a first pass drawn as a draw of its own in the open pass: its sphere pass, next, may be drawn in it)
             counts_.fuse_firsts++;
             if (pass_.open && scene_.draws.size() == draws + 1) {
@@ -424,6 +428,31 @@ public:
             return "the sphere's texture";
         }
         return nullptr;
+    }
+
+private:
+    struct Fuse;
+
+public:
+
+    // The first pass's draw and the sphere pass's just made (sb) marked to be drawn apart (scn_group.h), where their
+    // order makes no difference: all that fusing asks, and both tested GEQUAL with the first writing Z, neither a decal
+    void mark_pair(const Fuse &first, const Batch &sb) {
+        if (scene_.draws.size() != first.draw + 2 || scene_.steps.size() != first.steps) {
+            return;
+        }
+        Draw &skin = scene_.draws[first.draw];
+        Draw &shine = scene_.draws.back();
+        const Material &sm = scene_.materials[skin.material];
+        const bool geequal = bits(first.state.test, 16, 3) == 5 && bits(sb.state.test, 16, 3) == 5; // (ZTE, ZTST 2)
+        const bool writes_z = bits(first.state.zbuf, 32, 1) == 0;
+        const bool decal = ((sm.push.flags | scene_.materials[shine.material].push.flags) & F_DECAL) != 0;
+        if (!geequal || !writes_z || decal || not_fusable(first.state, first.alpha_one, sb, sm)) {
+            return;
+        }
+        skin.skin_pass = SkinPass::skin;
+        shine.skin_pass = SkinPass::shine;
+        counts_.grouped++;
     }
 
     // The sphere pass sb drawn in its first pass's draw (fuse_), if it can be (not_fusable); false: drawn apart
@@ -1948,6 +1977,9 @@ public:
         if (sphere_census_) {
             print_census();
         }
+        if (group_on_ && !fuse_on_) {
+            fprintf(stderr, "[stats] scene renderer 0x280 grouped: %llu pairs\n", (unsigned long long)counts_.grouped);
+        }
         if (fuse_on_) {
             std::string why;
             for (const auto &[k, n] : fuse_refused_) {
@@ -2116,6 +2148,9 @@ private:
             return;
         }
         scene_.vblank = vblank_;
+        for (const Pass &p : scene_.passes) {
+            group_skin_passes(std::span<Draw>(scene_.draws).subspan(p.first_draw, p.draw_count));
+        }
         if (dump_at_ != 0 && vblank_ >= dump_at_ && dumped_ < 3) {
             dump_scene();
             dumped_++;
@@ -5821,6 +5856,8 @@ private:
     // (slice 3d) program 0x280's two passes as one draw where they can be (fuse_280): off by default until the owner has
     // judged its pictures (scene-renderer-design.md, decision 2); needs the scene's records
     const bool fuse_on_ = getenv("KF4_SCN_FUSE_280") && strcmp(getenv("KF4_SCN_FUSE_280"), "0") != 0;
+    // Program 0x280's skins drawn together, then its shines (scn_group.h); developers' KF4_SCN_GROUP_280=0: as sent
+    const bool group_on_ = !getenv("KF4_SCN_GROUP_280") || strcmp(getenv("KF4_SCN_GROUP_280"), "0") != 0;
     // the first pass just drawn, whose sphere pass may come next: its state, instance, triangles, the draw it made (and
     // whether that made a material), the scene's steps and the pass then
     struct Fuse {
@@ -5863,6 +5900,7 @@ private:
         uint64_t texture_bytes_peak = 0, textures_let_go_for_size = 0; // (evict_textures)
         uint64_t textures_gpu_levels = 0; // (of textures_sampled: read at the GPU's own level, gpu_levels_for)
         uint64_t shader_blends = 0, read_backs = 0;
+        uint64_t grouped = 0; // (0x280 pairs marked to be drawn apart: scn_group.h)
         uint64_t fuse_firsts = 0, fused = 0, fused_same = 0; // (slice 3d: first passes, pairs drawn as one, of them the
                                                              // pair before's materials again)
         // (slice 2) clears held back, then drawn as load ops, in a pass or alone, or dead; layers kept, drawn into the

@@ -974,6 +974,17 @@ if(KF4_TESTS)
     add_test(NAME zones COMMAND zones_test)
 endif()
 
+# Program 0x280's skins and shines grouped in the scene (port/gs/scene/scn_group.h)
+add_executable(scn_group_test tests/scn_group_test.cpp)
+target_include_directories(scn_group_test PRIVATE port/gs/scene)
+set_target_properties(scn_group_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+if(NOT MSVC)
+    target_compile_options(scn_group_test PRIVATE -Wall -Wextra -Wshadow)
+endif()
+if(KF4_TESTS)
+    add_test(NAME scn_group COMMAND scn_group_test)
+endif()
+
 # The function profiler: its counts, the ELF symbols that name them, and a live run on a busy thread
 # (port/platform/sample_table.c, elf_symbols.c, sampler.c)
 add_executable(sampler_test tests/sampler_test.c)
