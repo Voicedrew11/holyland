@@ -640,7 +640,8 @@ on the GS, and the depth test's GEQUAL lets the later draw win: no Z added to an
   half, one loses along a thin line (at 1x the GS has the same, as single pixels).
 - Read at the pixel's middle even in the shaders run once a sample (the cut-outs' SSAA): read at each sample, a
   sample's Z rounded apart from the pixel's Z that other draws gave it, and the moss over a cut-out lost there.
-- Any GPU with `depthClamp` and `shaderInt64` (every desktop one); without them, or with `KF4_PC_EXACT_Z=0`, the GPU's interpolated depth
+- Any GPU with `depthClamp` (every desktop one; the plane's integers are 32-bit words since 2026-12-05, no `shaderInt64`);
+  without it, or with `KF4_PC_EXACT_Z=0`, the GPU's interpolated depth
   (decals lose to their surface here and there), and the log says so. The first version (same day) read the corners'
   Z with the barycentric extension (`pervertexEXT`), which older GPUs (NVIDIA before Turing, AMD before RDNA2, older
   Intel) lack. The shared Z gives the same pictures (map 063 walk at the owner's settings: 903 pixels over 157
@@ -651,7 +652,8 @@ on the GS, and the depth test's GEQUAL lets the later draw win: no Z added to an
   coinciding surfaces won turned with the camera. At map 063 (the owner's quick save 2) two map records both hold a
   see-through wall where they meet, and patches of it lit about 1.45 times as bright at one angle and not the next.
   Now each triangle's plane through its three corners as the GS gets them (12.4 X and Y in the target, Z with a
-  moved corner's fraction in 256ths) is worked out once, in 64- and 128-bit integers (`port/render/shaders/plane_z.h`,
+  moved corner's fraction in 256ths) is worked out once, in 64- and 128-bit integers made of 32-bit words
+  (`port/render/shaders/plane_z.h`'s `PzInt` and `PzWide`,
   tested against 128-bit C in `tests/plane_z_test.cpp`), as three fixed-point numbers of the plane alone: its Z at the
   target's pixel (0, 0) and its steps a pixel across and down, each the exact value rounded to 2^-26 of a Z. The
   fragment stage adds them up at its pixel in 32-bit words and rounds half to even (`pz_pixels_z`, within 2^-12 of a
@@ -665,7 +667,7 @@ on the GS, and the depth test's GEQUAL lets the later draw win: no Z added to an
   draw's provoking vertex, in a vertex shader that already spilled, about 10% longer, 2.44-2.52 ms.) The canvas's
   `Vertex` carries the other two corners (`other_xy`, `other_z`, `other_kick`: moved with the vertex in a picture
   between), and a triangle past the Z buffer's largest is no longer cut at it with exact Z (each pixel is clamped).
-  Needs `shaderInt64` as well as `depthClamp`; a triangle turned far past the screen in a picture between
+  A triangle turned far past the screen in a picture between
   (`PCR_PLANE_MOST`), or drawn from the eye's space (`whole_triangle.h`), keeps the interpolated Z.
 - **The fine part and decals (2026-11-15).** Below the whole Z the depth keeps up to 8 bits of the plane's fraction
   (`plane_z.h`'s `pz_fine_bits`), so that two surfaces a fraction of a Z apart, which the GS rounds to one Z far from
