@@ -3459,7 +3459,7 @@ private:
                 if (s->height < needed) {
                     Target *grown = s.get();
                     uint32_t old_end = grown->end_page();
-                    grow(*grown, needed);
+                    grow(*grown, height_taking_in(*grown, needed));
                     take_in_below(*grown, old_end);
                     grown->psm = psm;
                     return {grown, 0, y};
@@ -3574,6 +3574,32 @@ private:
         s.image = bigger;
         s.cleared = false;
         s.height = height;
+    }
+
+    // The height s grows to, needed rows at least: over the whole of each colour target of its width and format that
+    // begins in the pages it grows over, which take_in_below copies in and lets go. Grown to needed only, it kept the
+    // first rows of such a target and lost the rest: the pause menu's first draw (its second field buffer, page 70)
+    // grew the frame's target (base 0) from 448 rows to 480, over the start of the other frame buffer's target (page
+    // 140), and the vblank's picture of page 140 showed the HUD's top 32 rows over black (a player's flash recording,
+    // 2026-12-04). (As colour_target makes a target over those it overlaps.)
+    uint32_t height_taking_in(const Target &s, uint32_t needed) const {
+        const uint32_t w = std::max(1u, s.fbw), rows = page_rows(s.psm);
+        for (bool more = true; more;) {
+            more = false;
+            const uint32_t end = s.base_page + w * ((needed + rows - 1) / rows);
+            for (const auto &o : colour_) {
+                if (o.get() == &s || o->base_page < s.end_page() || o->base_page >= end || o->fbw != s.fbw ||
+                    o->psm != s.psm || (o->base_page - s.base_page) % w != 0) {
+                    continue;
+                }
+                const uint32_t reach = rounded_height((o->base_page - s.base_page) / w * rows + o->height, s.psm);
+                if (reach > needed) {
+                    needed = reach;
+                    more = true;
+                }
+            }
+        }
+        return needed;
     }
 
     // (pcr_canvas.cpp's take_in_below)
@@ -3835,6 +3861,11 @@ private:
     void apply_scale() {
         if (pending_scale_ == scale_) {
             return;
+        }
+        // The layers kept (the brightness: drawn over each picture) drawn into their targets first, at the scale they
+        // were made at: the blits below would draw them only once the scale is the new one.
+        for (auto &t : colour_) {
+            draw_layers(t->image, whole_of(*t->image));
         }
         draw_all_held(); // (into the images of the scale they were drawn at, blitted below)
         scale_ = pending_scale_;
