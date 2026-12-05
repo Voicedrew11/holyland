@@ -24,7 +24,7 @@
        "mods":     {"game_speed": 1, "door_speed": 1, "myus_necklace": false, "no_hit_jolt": false, "auto_loot_gold": false,
                     "equipped_mark": false, "item_categories": false, "detailed_notices": false, "instant_smith": false,
                     "smith_jobs": false,
-                    "attack_tracking": 0, "sidestep_room": 100},
+                    "attack_tracking": 0, "sidestep_room": 100, "hud_fade": "off"},
        "game":     {"language": "fr"},
        "overlay":  {"pause_when_open": false, "show_fps": false, "scale": 1.0, "save_slot": 0, "quick_slot": 0,
                     "cheats_shown": false, "setup_version": 1}
@@ -71,6 +71,7 @@
 #include "port/automap.h"
 #include "port/file_replace.h"
 #include "port/hands.h"
+#include "port/hud_fade.h"
 #include "port/controls.h"
 #include "port/scene_depth.h"
 #include "port/data_dir.h"
@@ -598,6 +599,7 @@ void port_settings_load(void) {
     port_stats_settings_read(cJSON_GetObjectItemCaseSensitive(document, "mods")); /* the extended stats mod */
     port_automap_settings_read(cJSON_GetObjectItemCaseSensitive(document, "mods")); /* the automap mod */
     port_hands_settings_read(cJSON_GetObjectItemCaseSensitive(document, "mods")); /* the hands mod */
+    port_hud_fade_settings_read(cJSON_GetObjectItemCaseSensitive(document, "mods")); /* the HUD's fade when idle */
     {
         const char *language = read_string(cJSON_GetObjectItemCaseSensitive(document, "game"), "language");
         DiscLanguage known;
@@ -908,6 +910,7 @@ void port_settings_save(void) {
     port_stats_settings_write(section("mods")); /* the extended stats mod */
     port_automap_settings_write(section("mods")); /* the automap mod */
     port_hands_settings_write(section("mods")); /* the hands mod */
+    port_hud_fade_settings_write(section("mods")); /* the HUD's fade when idle */
     if (s->language[0] != 0) {
         put(section("game"), "language", cJSON_CreateString(s->language));
     }

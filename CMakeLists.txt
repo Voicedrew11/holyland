@@ -783,6 +783,9 @@ target_sources(game_data PRIVATE game/release_text.c)
 target_sources(game_data PRIVATE game/mod_events.c)
 target_sources(game_data PRIVATE game/arachnophobia.c game/arachnophobia_picture.c game/arachnophobia_billboard.c) # Arachnophobia mode (game/arachnophobia.h)
 target_sources(kf4_port PRIVATE port/platform/hands.c port/platform/hands_rules.c)
+# the HUD's fade when idle (port/include/port/hud_fade.h): the setting and timing, and what wakes it
+target_sources(kf4_port PRIVATE port/platform/hud_fade.c)
+target_sources(game_data PRIVATE game/hud_fade.c)
 # the game's main is called by the host's (port/platform/main_host.c)
 set_source_files_properties(${KF4_SRC}/src/game/main.c PROPERTIES
     COMPILE_DEFINITIONS "main=kf4_game_main")
