@@ -1,6 +1,6 @@
 /* Modern twin-stick controls (port/include/port/twin_stick.h), as Verdite1 has them
    (patches/Analog.cs there): a radial deadzone of 0.15 on each stick, curves of 1.0 (walking) and
-   1.35 (turning and looking), full throw the game's top speeds, the right stick with no easing (as
+   1.35 (turning and looking), full throw the game's top speeds (the right stick's times the Stick Turn Speed), the right stick with no easing (as
    Verdite1's with its ease off). Verdite1's 3D mode (the left stick walks and turns) is the PS2's own
    here: twin-stick off, the game's easing and all. */
 #include <math.h>
@@ -19,6 +19,7 @@
 #define DROVE_LOOK 2
 
 static int setting = 0;
+static int view_speed_percent = PORT_TWIN_STICK_VIEW_SPEED_MIN; /* Stick Turn Speed: the right stick's top speeds */
 static int replayed = -1; /* a recording's ts= at this vblank (port_twin_stick_replayed); -1 none */
 static unsigned char drove; /* DROVE_: what the right stick drove last call */
 
@@ -32,6 +33,27 @@ int port_twin_stick_setting(void) {
 
 void port_twin_stick_set(int on) {
     setting = on != 0;
+}
+
+int port_twin_stick_view_speed(void) {
+    return view_speed_percent;
+}
+
+void port_twin_stick_set_view_speed(int percent) {
+    if (percent < PORT_TWIN_STICK_VIEW_SPEED_MIN) {
+        percent = PORT_TWIN_STICK_VIEW_SPEED_MIN;
+    }
+    if (percent > PORT_TWIN_STICK_VIEW_SPEED_MAX) {
+        percent = PORT_TWIN_STICK_VIEW_SPEED_MAX;
+    }
+    view_speed_percent = percent;
+}
+
+float port_twin_stick_view_scale(void) {
+    if (!port_twin_stick_on()) {
+        return 1.0f;
+    }
+    return (float)view_speed_percent / 100.0f;
 }
 
 /* KF4_TWIN_STICK_SCRIPTED=1: on with a pad script too, to test it (tests/twin_stick.pad); a recording
@@ -167,6 +189,7 @@ PlayerSpeeds twin_stick_speeds(PlayerSpeeds after, PadSticks sticks, SpeedLimits
     Stick right = right_stick(sticks);
     PlayerSpeeds walk = walk_for(left, limits.top_speed);
     PlayerSpeeds out = after;
+    float view_scale = (float)view_speed_percent / 100.0f;
 
     if (left.y != 0.0f && (buttons & (move.forward | move.back))) {
         out.walk = walk.walk;
@@ -174,8 +197,8 @@ PlayerSpeeds twin_stick_speeds(PlayerSpeeds after, PadSticks sticks, SpeedLimits
     if (left.x != 0.0f && (buttons & (move.step_left | move.step_right))) {
         out.strafe = walk.strafe;
     }
-    out.turn = view_speed(right.x, limits.top_turn, after.turn, move.turn_left | move.turn_right, buttons, DROVE_TURN);
-    out.look = view_speed(-right.y, limits.top_look, after.look, move.look_up | move.look_down, buttons, DROVE_LOOK);
+    out.turn = view_speed(right.x, limits.top_turn * view_scale, after.turn, move.turn_left | move.turn_right, buttons, DROVE_TURN);
+    out.look = view_speed(-right.y, limits.top_look * view_scale, after.look, move.look_up | move.look_down, buttons, DROVE_LOOK);
     return out;
 }
 

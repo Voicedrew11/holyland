@@ -5,7 +5,8 @@
 
    The speeds stay the game's: a stick at full throw walks, turns and looks at the top speeds the
    d-pad and L2 / R2 reach (Player_Move's top_speed, top_turn, top_look: weight, ailments, water and
-   running all still apply), and less in proportion. Turning and looking are direct, with no easing: the
+   running all still apply), and less in proportion. The right stick's turn and look are those times the
+   Stick Turn Speed (port_twin_stick_view_speed: 1x, the game's, unless the player opts in to up to 3x). Turning and looking are direct, with no easing: the
    stick asks for a speed and gets it, and the view stops when the stick is let go. Pushing the right
    stick up looks up (the PS2's right stick is the other way round). Walking is direct too; released,
    the game slows the player as it always has. With twin-stick off (the PS2's controls, Verdite1's
@@ -49,6 +50,17 @@ int port_twin_stick_on(void);
 void port_twin_stick_replayed(int on); /* (port/sdk/libpad.c) a recording's ts= at this vblank: on, off, or -1 none */
 int port_twin_stick_setting(void);
 void port_twin_stick_set(int on);
+
+/* Stick Turn Speed (settings.json "controls": "stick_turn_speed", the Controls tab): the right stick's top turn and
+   look speeds in percent of the game's, PORT_TWIN_STICK_VIEW_SPEED_MIN (the game's, the default) to _MAX; a value
+   outside is clamped. The d-pad, keys and the PS2's layout keep the game's speeds. */
+#define PORT_TWIN_STICK_VIEW_SPEED_MIN 100
+#define PORT_TWIN_STICK_VIEW_SPEED_MAX 300
+int port_twin_stick_view_speed(void);
+void port_twin_stick_set_view_speed(int percent);
+/* The setting as a multiplier while twin-stick controls apply (port_twin_stick_on), else 1: what Auto attack
+   tracking matches with a controller (port_attack_tracking_scale) */
+float port_twin_stick_view_scale(void);
 
 /* (Player_Update) The held buttons with the sticks' own (the d-pad and L2 / R2 bits Input_ReadPort
    added from them: what `held` has that `pad_held`, the pad's report, has not) put back as twin-stick

@@ -137,7 +137,8 @@ The presets, for the owner to look over:
 | anti-aliasing | FXAA | SMAA | SMAA T2x |
 | font | Original | IPA Mincho | IPA Mincho |
 | twin-stick | off | on | on |
-| attack tracking | 1x | Auto | Auto |
+| stick turn speed | 1x | 1x | 1x |
+| attack tracking | Auto | Auto | Auto |
 | door speed / auto-loot gold | 1x / off | 1x / off | 1x / on |
 | quick slots | off | off | on |
 | instant smith | off | off | off |

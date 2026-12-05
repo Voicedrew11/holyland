@@ -727,6 +727,19 @@ void set_twin_stick(int on) {
     changed();
 }
 
+// (percent of the game's top speeds, as port_twin_stick_view_speed)
+const Choice stick_turn_speeds[] = {{"1x (Original)", 100}, {"1.5x", 150}, {"2x", 200}, {"2.5x", 250}, {"3x", 300}};
+int get_stick_turn_speed() {
+    return port_twin_stick_view_speed();
+}
+void set_stick_turn_speed(int percent) {
+    port_twin_stick_set_view_speed(percent);
+    changed();
+}
+bool twin_stick_on() {
+    return port_twin_stick_setting() != 0;
+}
+
 int get_instant_wasd() {
     return port_walk_keys_instant_setting() != 0;
 }
@@ -793,6 +806,11 @@ const char menu_mouse_help[] =
 const SettingRow controls_rows[] = {
     {"Twin-Stick Controls", "Left stick moves and strafes, right stick looks. Off uses the original layout.",
      RowKind::toggle, on_off, {}, get_twin_stick, set_twin_stick},
+    {"Stick Turn Speed",
+     "How fast the right stick turns and looks. Auto attack tracking speeds up enemies to match, so dodging stays as "
+     "hard as the original.",
+     RowKind::choice, stick_turn_speeds, {}, get_stick_turn_speed, set_stick_turn_speed, nullptr, nullptr, nullptr,
+     twin_stick_on},
     {"Instant WASD Acceleration",
      "W A S D walk at full speed at once. Off: they speed up and slow down as the game's own walking does.",
      RowKind::toggle, on_off, {}, get_instant_wasd, set_instant_wasd},
@@ -1489,8 +1507,8 @@ const SettingRow gameplay_rows[] = {
      "left.", RowKind::toggle, on_off, {}, get_smith_jobs, set_smith_jobs},
     {"Difficulty", "", RowKind::heading},
     {"Attack Tracking",
-     "How fast enemies turn to track you while winding up an attack. Auto uses 3x with a mouse and 1x with a "
-     "controller.",
+     "How fast enemies turn to track you while winding up an attack. Auto uses 3x with a mouse and, with a "
+     "controller, the Stick Turn Speed.",
      RowKind::choice, attack_trackings, {}, get_attack_tracking, set_attack_tracking, nullptr,
      describe_attack_tracking},
     {"Sidestep Room",
