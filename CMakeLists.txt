@@ -514,42 +514,40 @@ if(KF4_USE_PARALLEL_GS AND EXISTS ${CMAKE_SOURCE_DIR}/third_party/parallel-gs/Gr
     file(GLOB KF4_SCENE_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/port/gs/scene/*.cpp)
     add_library(kf4_scene STATIC ${KF4_SCENE_SOURCES})
     target_include_directories(kf4_scene PRIVATE port/include PUBLIC port/gs/scene)
-    # macOS (docs/port/MACOS.md): the renderers' shaders made again with PCR_MOLTENVK (port/gs/pc/shaders/pcr_prim.h:
-    # around a bug in MoltenVK's SPIR-V to Metal), by tools/build_shaders.py into the build folder at build time, and
-    # taken instead of the committed pcr_shaders.h and scn_shaders.h (KF4_MACOS_SHADERS). Needs glslangValidator. A
-    # release's source has them made already, in macos_shaders/ (packaging/macos/build-macos.sh), so that a player's
-    # Mac needs neither glslang nor Python.
-    if(APPLE AND EXISTS ${CMAKE_SOURCE_DIR}/macos_shaders/pcr_shaders.h AND
-       EXISTS ${CMAKE_SOURCE_DIR}/macos_shaders/scn_shaders.h)
-        foreach(target kf4_pc kf4_scene)
-            target_compile_definitions(${target} PRIVATE KF4_MACOS_SHADERS)
-            target_include_directories(${target} PRIVATE ${CMAKE_SOURCE_DIR})
-        endforeach()
-    elseif(APPLE)
-        find_program(KF4_MACOS_GLSLANG glslangValidator)
-        if(NOT KF4_MACOS_GLSLANG)
-            message(FATAL_ERROR "macOS builds make the renderers' shaders (PCR_MOLTENVK): install glslangValidator "
-                                "(brew install glslang)")
+    # The renderers' SPIR-V (pcr_shaders.h, scn_shaders.h) is not committed: tools/build_shaders.py makes it into the
+    # build folder, which needs Python and glslangValidator. A release's source has the two made already, in
+    # shaders_made/ (packaging/payload.sh), so that a player's computer needs neither. macOS's are made with
+    # PCR_MOLTENVK (port/gs/pc/shaders/pcr_prim.h: around a bug in MoltenVK's SPIR-V to Metal).
+    if(EXISTS ${CMAKE_SOURCE_DIR}/shaders_made/pcr_shaders.h AND EXISTS ${CMAKE_SOURCE_DIR}/shaders_made/scn_shaders.h)
+        set(KF4_SHADERS_DIR ${CMAKE_SOURCE_DIR}/shaders_made)
+    else()
+        find_program(KF4_GLSLANG NAMES glslangValidator glslang)
+        if(NOT KF4_GLSLANG)
+            message(FATAL_ERROR "the renderers' shaders are made by the build: install glslangValidator (Fedora and "
+                                "Homebrew: glslang; Ubuntu: glslang-tools) or pass -DKF4_GLSLANG=PATH")
         endif()
         find_package(Python3 REQUIRED COMPONENTS Interpreter)
+        set(KF4_SHADERS_DIR ${CMAKE_BINARY_DIR}/shaders)
+        set(KF4_SHADER_DEFINES "")
+        if(APPLE)
+            set(KF4_SHADER_DEFINES --define PCR_MOLTENVK)
+        endif()
         file(GLOB KF4_SHADER_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/port/gs/pc/shaders/*
-             ${CMAKE_SOURCE_DIR}/port/gs/scene/shaders/* ${CMAKE_SOURCE_DIR}/port/render/shaders/*)
-        set(KF4_MACOS_SHADERS_DIR ${CMAKE_BINARY_DIR}/macos_shaders)
-        add_custom_command(OUTPUT ${KF4_MACOS_SHADERS_DIR}/pcr_shaders.h ${KF4_MACOS_SHADERS_DIR}/scn_shaders.h
-            COMMAND ${CMAKE_COMMAND} -E make_directory ${KF4_MACOS_SHADERS_DIR}
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/build_shaders.py --glslang ${KF4_MACOS_GLSLANG}
-                    --define PCR_MOLTENVK --pc-out ${KF4_MACOS_SHADERS_DIR}/pcr_shaders.h
-                    --scene-out ${KF4_MACOS_SHADERS_DIR}/scn_shaders.h
+             ${CMAKE_SOURCE_DIR}/port/gs/scene/shaders/* ${CMAKE_SOURCE_DIR}/port/render/shaders/*
+             ${CMAKE_SOURCE_DIR}/third_party/smaa/*)
+        add_custom_command(OUTPUT ${KF4_SHADERS_DIR}/pcr_shaders.h ${KF4_SHADERS_DIR}/scn_shaders.h
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${KF4_SHADERS_DIR}
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/build_shaders.py --glslang ${KF4_GLSLANG}
+                    ${KF4_SHADER_DEFINES} --pc-out ${KF4_SHADERS_DIR}/pcr_shaders.h
+                    --scene-out ${KF4_SHADERS_DIR}/scn_shaders.h
             DEPENDS ${KF4_SHADER_SOURCES} ${CMAKE_SOURCE_DIR}/tools/build_shaders.py
-            COMMENT "The renderers' shaders for macOS (PCR_MOLTENVK)")
-        add_custom_target(kf4_macos_shaders DEPENDS ${KF4_MACOS_SHADERS_DIR}/pcr_shaders.h
-                          ${KF4_MACOS_SHADERS_DIR}/scn_shaders.h)
-        foreach(target kf4_pc kf4_scene)
-            add_dependencies(${target} kf4_macos_shaders)
-            target_compile_definitions(${target} PRIVATE KF4_MACOS_SHADERS)
-            target_include_directories(${target} PRIVATE ${CMAKE_BINARY_DIR})
-        endforeach()
+            COMMENT "The renderers' shaders" VERBATIM)
+        add_custom_target(kf4_shaders DEPENDS ${KF4_SHADERS_DIR}/pcr_shaders.h ${KF4_SHADERS_DIR}/scn_shaders.h)
+        add_dependencies(kf4_pc kf4_shaders)
+        add_dependencies(kf4_scene kf4_shaders)
     endif()
+    target_include_directories(kf4_pc PRIVATE ${KF4_SHADERS_DIR})
+    target_include_directories(kf4_scene PRIVATE ${KF4_SHADERS_DIR})
     target_link_libraries(kf4_scene PRIVATE parallel-gs kf4_pc kf4_pc_gif kf4_pc_textures kf4_profile)
     target_compile_options(kf4_scene PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
     set_target_properties(kf4_scene PROPERTIES CXX_STANDARD 20)

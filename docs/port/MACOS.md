@@ -87,9 +87,8 @@ as x86's: "integer division by zero at ...: the PS2 stops at this division too".
 - **The shaders.** MoltenVK's SPIR-V to Metal (SPIRV-Cross) turns `gl_SampleMaskIn` read in a function other than
   `main()` (`pcr_prim.h`'s `trace()`) into Metal that does not compile: the function takes an array, the call
   passes a number. With `PCR_MOLTENVK`, `main()` reads it into a global that `trace()` reads. macOS's build makes
-  the renderers' shaders with that define, into its build folder (`tools/build_shaders.py --define PCR_MOLTENVK
-  --pc-out --scene-out`, CMakeLists.txt), and takes them instead of the committed `pcr_shaders.h` and
-  `scn_shaders.h` (`KF4_MACOS_SHADERS`). So a macOS build needs `glslangValidator`. Without the define the shaders
+  the renderers' shaders with that define (CMakeLists.txt, as every build makes them; a release's source has them in
+  `shaders_made/`). Without the define the shaders
   compile to the same SPIR-V as before (checked with one glslang).
 - MoltenVK warns "Metal does not support disabling primitive restart": harmless unless a draw's indices use the
   largest value for a vertex (none showed in the pictures).

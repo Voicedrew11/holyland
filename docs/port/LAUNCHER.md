@@ -106,8 +106,8 @@ Pinned by SHA-256 in `packaging/toolchain.lock`, downloaded once into `out/packa
 - **macOS** (`packaging/macos/toolchain.sh`): CMake, Ninja, MoltenVK's release (`libMoltenVK.dylib` goes beside the
   game), SDL3 built for arm64 and macOS 13. No compiler: Apple's clang and SDK come with its Command Line Tools,
   which may not be redistributed, so the launcher asks the player to install them (a download from Apple, once).
-  The renderers' shaders are made when the release is (`content/src/macos_shaders/`, `build_shaders.py --define
-  PCR_MOLTENVK`), so a player needs neither glslang nor Python. Homebrew is kept out of the player's build
+  The renderers' shaders are made when the release is, on every platform (`content/src/shaders_made/`,
+  `packaging/payload.sh`; macOS's with `PCR_MOLTENVK`), so a player needs neither glslang nor Python. Homebrew is kept out of the player's build
   (`CMAKE_IGNORE_PREFIX_PATH`).
 
 Change a tool: its line in `toolchain.lock` (`packaging/fetch.sh --print NAME` gives the new SHA-256), then the
