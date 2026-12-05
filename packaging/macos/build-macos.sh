@@ -4,7 +4,7 @@
 #
 #   Contents/MacOS/<APP_ID>            the launcher (built here with the release's own CMake and Ninja, Apple's clang)
 #   Contents/Frameworks/libSDL3.0.dylib the launcher's SDL3
-#   Contents/Resources/content/        the game's source (with its macOS shaders made: macos_shaders/), the tools,
+#   Contents/Resources/content/        the game's source (with its macOS shaders made: shaders_made/), the tools,
 #                                      manifest.txt
 #   Contents/Resources/<APP_ID>.icns   the icon; Contents/Info.plist
 #
@@ -32,12 +32,7 @@ GLSLANG="${GLSLANG:-$(command -v glslangValidator || true)}"
 rm -rf "$STAGE"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
 echo "==> the game's source and the tools"
-"$ROOT/packaging/payload.sh" "$CONTENT"
-# the renderers' shaders as macOS's build makes them (CMakeLists.txt, KF4_MACOS_SHADERS), from the release's own
-# source: a player's Mac then needs neither glslang nor Python
-mkdir -p "$CONTENT/src/macos_shaders"
-python3 "$CONTENT/src/tools/build_shaders.py" --glslang "$GLSLANG" --define PCR_MOLTENVK \
-    --pc-out "$CONTENT/src/macos_shaders/pcr_shaders.h" --scene-out "$CONTENT/src/macos_shaders/scn_shaders.h"
+GLSLANG="$GLSLANG" SHADER_DEFINE=PCR_MOLTENVK "$ROOT/packaging/payload.sh" "$CONTENT"
 "$ROOT/packaging/macos/toolchain.sh" "$CONTENT"
 T="$CONTENT/toolchain"
 

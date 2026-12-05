@@ -71,6 +71,16 @@ copy_tracked "$GRANITE/third_party/volk" "$SRC/third_party/parallel-gs/Granite/t
 copy_tracked "$GRANITE/third_party/khronos/vulkan-headers" \
     "$SRC/third_party/parallel-gs/Granite/third_party/khronos/vulkan-headers" . ':!registry' # (its XML: not built)
 
+echo "==> the renderers' shaders"
+# made here (CMakeLists.txt: shaders_made/), so that a player's computer needs neither glslang nor Python.
+# SHADER_DEFINE: macOS's PCR_MOLTENVK (packaging/macos/build-macos.sh)
+GLSLANG="${GLSLANG:-$(command -v glslangValidator || command -v glslang || true)}"
+[ -n "$GLSLANG" ] || { echo "payload.sh: glslangValidator is needed" >&2; exit 1; }
+PYTHON="$(command -v python3 || command -v python)"
+mkdir -p "$SRC/shaders_made"
+"$PYTHON" "$ROOT/tools/build_shaders.py" --glslang "$GLSLANG" ${SHADER_DEFINE:+--define "$SHADER_DEFINE"} \
+    --pc-out "$SRC/shaders_made/pcr_shaders.h" --scene-out "$SRC/shaders_made/scn_shaders.h"
+
 # nothing in the release's source is to be written by the build
 find "$SRC" -name .git -prune -exec rm -rf {} +
 echo "done: $SRC ($(du -sh "$SRC" | cut -f1))"

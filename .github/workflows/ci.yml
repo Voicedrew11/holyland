@@ -37,7 +37,7 @@ jobs:
           git -C third_party/parallel-gs submodule update --init Granite
           git -C third_party/parallel-gs/Granite submodule update --init third_party/volk third_party/khronos/vulkan-headers
       - name: Install tools
-        run: sudo apt-get update && sudo apt-get install -y ninja-build gcc g++ ccache
+        run: sudo apt-get update && sudo apt-get install -y ninja-build gcc g++ ccache glslang-tools
       - name: Restore ccache
         uses: actions/cache/restore@v4
         with:
@@ -148,6 +148,10 @@ jobs:
           echo "$tools/ninja" >> "$GITHUB_PATH"
           echo "$tools/$cc" >> "$GITHUB_PATH"
           echo "SDL3_DIR=$tools/SDL3-$SDL3_VERSION/x86_64-w64-mingw32/lib/cmake/SDL3" >> "$GITHUB_ENV"
+      - name: Install glslang (the build makes the shaders)
+        run: |
+          /c/msys64/usr/bin/pacman -Sy --noconfirm mingw-w64-x86_64-glslang
+          echo "GLSLANG=C:/msys64/mingw64/bin/glslangValidator.exe" >> "$GITHUB_ENV"
       - name: Tool versions
         run: |
           which clang cmake ninja
@@ -162,7 +166,7 @@ jobs:
           restore-keys: ccache-windows-${{ matrix.llvm_mingw }}-
       - name: Configure
         run: |
-          cmake --preset windows-clang -DSDL3_DIR="$SDL3_DIR" \
+          cmake --preset windows-clang -DSDL3_DIR="$SDL3_DIR" -DKF4_GLSLANG="$GLSLANG" \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: |
@@ -209,7 +213,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build clang libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxtst-dev \
+          sudo apt-get install -y ninja-build clang glslang-tools libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxtst-dev \
             libxi-dev libxss-dev libxinerama-dev libxkbcommon-dev libwayland-dev libegl-dev libdecor-0-dev libpulse-dev \
             libasound2-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev libdrm-dev libgbm-dev zstd zip unzip
       - name: Restore SDL3
