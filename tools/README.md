@@ -453,3 +453,10 @@ at each pixel, the GS's arithmetic in the shader as a ceiling: docs/plans/scene-
 `glslangValidator` is). No game and no disc: plain layers on targets of the PC renderer's size and formats (8 and 16
 bits a channel, 1 to 8 samples), one state changed at a time, ms a layer by the clock. For telling the card's limit
 from the renderer's doing; the results of 2026-11-14 are in `docs/port/PC_OPTIMIZATION.md`.
+
+## lowend.sh: run as on a weak laptop
+
+Linux, AMD GPU. `tools/lowend.sh out/linux-clang/kf4 --disc <image>` gives the command 2 cores (4 threads), caps the
+CPU at 2000 MHz and holds the GPU in its lowest power state until it ends (`LOWEND_MHZ`, `LOWEND_CORES`). The clock
+limits need sudo and slow the whole PC meanwhile; a reboot clears them too. It is a rough stand-in, not real weak
+hardware (the script's header says what it misses).
