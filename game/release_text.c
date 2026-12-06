@@ -55,6 +55,14 @@ int ReleaseText_MenuHalfWidthFirstCell(void) {
     return text != NULL ? text->menu_half_width_first_cell : 0x47E;
 }
 
+int ReleaseText_FullWidthText(void) {
+    return port_disc_info()->language == DISC_LANGUAGE_JAPANESE;
+}
+
+int ReleaseText_Cells(int cells, int japanese_cells) {
+    return ReleaseText_FullWidthText() ? japanese_cells : cells;
+}
+
 /* The releases whose menu words draw whole cells (SLPS_250.57's word drawer at 0x1FBF20 is the USA program's without
    the 0.009765625 it adds and takes off its u coordinates); any other release has the USA program's inset */
 static const char *const whole_cell_word_releases[] = {"SLPS-25057"};

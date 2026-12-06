@@ -18,6 +18,14 @@ void ReleaseText_FitMessageFont(FontMetrics metrics[3], GlyphSheet sheets[3], Gl
    50 to a row): 0x47E, row 23, on the USA program's sheet */
 int ReleaseText_MenuHalfWidthFirstCell(void);
 
+/* Whether the text played is Japanese, whose program draws the menus' text by the full-width cell: its limits count
+   those, a centred line is centred by them, and long texts are flowed without keeping words whole */
+int ReleaseText_FullWidthText(void);
+
+/* A menu text drawer's glyphs-a-line limit: `cells`, the USA and European programs' (half-width cells), or the
+   Japanese program's own for that box */
+int ReleaseText_Cells(int cells, int japanese_cells);
+
 /* How much of each glyph cell's sides the menus' words (ui/menu_draw.c's MenuDraw_Word) leave out, as a fraction of
    the font page: the USA and European programs draw the middle 10 texels of a 20-texel cell (0.009765625 each side,
    their letters being half width), the Japanese program the whole cell (its kana and kanji fill it) */
