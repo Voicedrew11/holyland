@@ -64,8 +64,7 @@
                          they are bound to)
        --scene-depth MODE the scene renderer's depth, the player menu's Depth: high (the default: the GS's
                          whole Z at each pixel, the layers over a surface settled by the stencil;
-                         also exact), medium (as high, the layers settled in one pass where nearer;
-                         also nearer), low (the GPU's own, interpolated; also gpu) or unsettled
+                         also exact), low (the GPU's own, interpolated; also gpu) or unsettled
                          (developers': as high, the layers left with the depth they were tested with)
        --native-lod MODE the mipmap level the renderer reads textures at: scale (the default: the
                          GS's level made finer by log2 of --native-scale, the detail of the larger
@@ -352,7 +351,7 @@ static void usage(const char *program) {
             "          [--native-lod scale|ps2|full] [--native-aniso 1|2|4|8|16]\n"
             "          [--native-2d smooth|ps2] [--font sharp|ps2]\n"
             "          [--language en|fr|de|it|es|ja]\n"
-            "          [--glyphs auto|original|playstation|xbox|keyboard] [--scene-depth high|medium|low|unsettled]\n"
+            "          [--glyphs auto|original|playstation|xbox|keyboard] [--scene-depth high|low|unsettled]\n"
             "          [--native-layer-z tolerant|ps2]\n"
             "          [--native-wave-uvs ps2|gpu|cpu|late] [--sky modern|ps2] [--reflection-clip on|off]\n"
             "          [--arachnophobia on|off]\n"

@@ -517,9 +517,6 @@ void port_settings_load(void) {
             }
         }
     }
-    if (port_scene_depth_locked()) {
-        s->scene_depth = PORT_SCENE_DEPTH_GPU; /* (a player build: port/include/port/scene_depth.h) */
-    }
     if (port_draw_distance_locked()) {
         s->draw_distance = PORT_DRAW_DISTANCE_1; /* (a player build: port/include/port/platform.h) */
     }

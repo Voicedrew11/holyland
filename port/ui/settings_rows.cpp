@@ -609,13 +609,8 @@ bool flicker_filter_overridden() {
 
 // (port/scene_depth.h) The scene renderer's depth: settings.json's, which the renderer takes as it opens. Low to
 // high, the cheapest first; the developers' unsettled is not among them (describe_scene_depth names it)
-// In a player build only Low (the GPU's) can be chosen; the others are dimmed (port_scene_depth_locked)
-bool depth_unlocked() {
-    return !port_scene_depth_locked();
-}
 const Choice scene_depths[] = {{port_scene_depth(PORT_SCENE_DEPTH_GPU)->label, PORT_SCENE_DEPTH_GPU},
-                               {port_scene_depth(PORT_SCENE_DEPTH_NEARER)->label, PORT_SCENE_DEPTH_NEARER, depth_unlocked},
-                               {port_scene_depth(PORT_SCENE_DEPTH_EXACT)->label, PORT_SCENE_DEPTH_EXACT, depth_unlocked}};
+                               {port_scene_depth(PORT_SCENE_DEPTH_EXACT)->label, PORT_SCENE_DEPTH_EXACT}};
 static_assert(std::size(scene_depths) == PORT_SCENE_DEPTH_COUNT - 1);
 // (a mode the menu has no choice for, set in settings.json or by --scene-depth: its own label)
 void describe_scene_depth(int mode, char *out, size_t size) {
@@ -638,9 +633,6 @@ bool scene_depth_overridden() {
     return port_options.scene_depth_forced != 0;
 }
 const char *scene_depth_note() {
-    if (port_scene_depth_locked() && !port_options.scene_depth_forced) {
-        return "Medium and High are not ready yet: this release draws Low.";
-    }
     if (port_options.scene_depth_forced || port_settings.scene_depth == port_options.scene_depth) {
         return nullptr;
     }
@@ -679,11 +671,10 @@ const SettingRow graphics_rows[] = {
      RowKind::choice, glyph_styles, {}, get_glyphs, set_glyphs, nullptr, nullptr, pc_renderer, nullptr,
      glyphs_overridden},
     {"Depth",
-     "How cleanly things lying on a surface are drawn: moss and grime on walls, markings on floors, a rope on a log. "
-     "Higher costs the graphics card more. From the next start.\nHigh: as on the PS2; no flicker, stripes or gaps."
-     "\nMedium: looks the same as High nearly everywhere; in rare spots something drawn over moss or grime can show "
-     "small gaps.\nLow: moss and markings can flicker or break up into dark slashes, mostly up close, and thin things "
-     "far off, such as a ladder's rungs, can show bands.",
+     "Sets how the game draws thin layers on surfaces, such as moss on walls. The change applies at the next start."
+     "\nHigh: The game draws the layers as the PS2 does. The graphics card does more work."
+     "\nLow: The graphics card does less work. Layers can flicker or show dark marks, mostly at short range. Thin "
+     "objects at long range, such as ladder rungs, can show bands.",
      RowKind::choice, scene_depths, {}, get_scene_depth, set_scene_depth, nullptr, describe_scene_depth,
      scene_renderer, nullptr, scene_depth_overridden, scene_depth_note},
     {"View", "", RowKind::heading},
