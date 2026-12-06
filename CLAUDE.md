@@ -21,7 +21,7 @@ out/linux-clang/kf4 --disc <image> [--renderer pc|gs] ...
 out/linux-clang/kf4 --help                 # every option
 ```
 
-- Release builds: the `*-release` presets (LTO, no frame pointers, `KF4_PLAYER_BUILD`: Depth fixed at Low) and `tools/pgo_train.py` (PGO); check one against
+- Release builds: the `*-release` presets (LTO, no frame pointers, `KF4_PLAYER_BUILD`: draw distance fixed at 1x) and `tools/pgo_train.py` (PGO); check one against
   the developers' build with `tools/build_compare.py` (`tools/README.md`, "A release build").
 - The game code is GNU C: MSVC `cl` cannot build it.
 - macOS (Apple Silicon, MoltenVK): `docs/port/MACOS.md` (Homebrew's cmake ninja glslang sdl3 molten-vk; everything

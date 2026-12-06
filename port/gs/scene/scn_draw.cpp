@@ -115,12 +115,11 @@ Drawer::Drawer(Device &device, pcr::GpuTimes &times)
     indirect_on_ = indirect_on_ && records_on_ && f.enabled_features.multiDrawIndirect &&
                    f.enabled_features.drawIndirectFirstInstance;
     max_run_ = indirect_on_ ? std::max(device_.get_gpu_properties().limits.maxDrawIndirectCount, 1u) : 1u;
-    // (the player menu's Depth, --scene-depth, or developers' KF4_SCN_DEPTH=gpu and KF4_SCN_SETTLE=0|nearer:
+    // (the player menu's Depth, --scene-depth, or developers' KF4_SCN_DEPTH=gpu and KF4_SCN_SETTLE=0:
     // port/scene_depth.h) exact Z needs the GPU's depth clamp and 64-bit integers (pcr_exact_z.h)
     const int mode = port_scene_depth_with_env(port_options.scene_depth, getenv("KF4_SCN_DEPTH"), getenv("KF4_SCN_SETTLE"));
     exact_z_ = f.enabled_features.depthClamp && f.enabled_features.shaderInt64 && mode != PORT_SCENE_DEPTH_GPU;
     settle_decals_ = exact_z_ && mode != PORT_SCENE_DEPTH_UNSETTLED;
-    settle_nearer_ = exact_z_ && mode == PORT_SCENE_DEPTH_NEARER;
     fprintf(stderr, "[scn] depth: %s%s\n", port_scene_depth(mode)->name,
             !exact_z_ && mode != PORT_SCENE_DEPTH_GPU ? " asked, the GPU's here (no depth clamp or 64-bit integers)" : "");
     make_programs();
@@ -1152,8 +1151,6 @@ void Drawer::flush_run(CommandBuffer &c) {
     draw_run(r, c);
     if (r.key.stencil == RunKey::Stencil::mark_won) {
         settle_run(r, c);
-    } else if (r.key.stencil == RunKey::Stencil::own_after) {
-        own_depth_after(r, c);
     }
 }
 
@@ -1357,10 +1354,6 @@ void Drawer::record_draw(const Scene &scene, const Pass &pass, uint32_t index, C
             // writing none, own_depth_first; pcr_canvas.cpp's decal_depth_first)
             key.stencil = RunKey::Stencil::own_first;
             key.zwrite = false;
-        } else if (key.stencil == RunKey::Stencil::mark_won && settle_nearer_) {
-            // (PORT_SCENE_DEPTH_NEARER: the colour writing no depth, then the own depth where nearer)
-            key.stencil = RunKey::Stencil::own_after;
-            key.zwrite = false;
         }
         canonical(key);
         if (records && joins(key, rec + i)) {
@@ -1468,17 +1461,6 @@ void Drawer::settle_run(const Pending &r, CommandBuffer &c) {
 // settle's in 32 frames at 4x; for every program, map 013's blended tree came out thinner)
 void Drawer::own_depth_first(const Pending &r, CommandBuffer &c) {
     own_depth(r, VK_COMPARE_OP_GREATER_OR_EQUAL, c);
-}
-
-// (PORT_SCENE_DEPTH_NEARER) A run of settled decals drawn writing no depth (tested with the top fine part, so
-// that each ties with the surface of its whole Z under it), then its calls again with no colour and their own depth
-// (the GPU's, as settle_run's), GREATER: written only where the decal is nearer than what is there. A decal lying on
-// its surface leaves the surface's depth, which a later draw on that plane ties with by the fine part as it would
-// without the decal; one in front of what is under it hides what comes after behind it. One draw more a run and no
-// stencil, against settle_run's two and the stencil's marks. Overlapping decals within the run are drawn as with the
-// settle: each tested against the depth from before the run.
-void Drawer::own_depth_after(const Pending &r, CommandBuffer &c) {
-    own_depth(r, VK_COMPARE_OP_GREATER, c);
 }
 
 void Drawer::own_depth(const Pending &r, VkCompareOp compare, CommandBuffer &c) {
@@ -1687,8 +1669,6 @@ std::vector<DeferredPipelineCompile> Drawer::pipeline_set(std::span<const VkForm
                 list(key);
                 key.stencil = RunKey::Stencil::off; // (the own depth)
                 key.zcompare = VK_COMPARE_OP_GREATER_OR_EQUAL;
-                list(key);
-                key.zcompare = VK_COMPARE_OP_GREATER; // (PORT_SCENE_DEPTH_NEARER's own depth, own_depth_after)
                 list(key);
             }
             cmd->end_render_pass();

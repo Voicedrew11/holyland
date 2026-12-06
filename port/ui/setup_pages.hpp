@@ -66,7 +66,7 @@ struct PresetValue {
 };
 
 // A setting every player gets, never asked: with any card, and with Skip. keep: also when the player keeps their
-// own settings (the depth)
+// own settings (none now)
 struct GrantedValue {
     const char *tab_id;
     const char *label;

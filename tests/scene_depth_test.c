@@ -30,15 +30,14 @@ int main(void) {
     }
     /* settings.json and --scene-depth spell them so, and so before the menu's levels (still read) */
     check(port_scene_depth_from_name("high") == PORT_SCENE_DEPTH_EXACT, "\"high\" is not PORT_SCENE_DEPTH_EXACT");
-    check(port_scene_depth_from_name("medium") == PORT_SCENE_DEPTH_NEARER, "\"medium\" is not PORT_SCENE_DEPTH_NEARER");
     check(port_scene_depth_from_name("low") == PORT_SCENE_DEPTH_GPU, "\"low\" is not PORT_SCENE_DEPTH_GPU");
     check(port_scene_depth_from_name("unsettled") == PORT_SCENE_DEPTH_UNSETTLED,
           "\"unsettled\" is not PORT_SCENE_DEPTH_UNSETTLED");
     check(port_scene_depth_from_name("exact") == PORT_SCENE_DEPTH_EXACT, "\"exact\" is not PORT_SCENE_DEPTH_EXACT");
-    check(port_scene_depth_from_name("nearer") == PORT_SCENE_DEPTH_NEARER, "\"nearer\" is not PORT_SCENE_DEPTH_NEARER");
     check(port_scene_depth_from_name("gpu") == PORT_SCENE_DEPTH_GPU, "\"gpu\" is not PORT_SCENE_DEPTH_GPU");
     check(PORT_SCENE_DEPTH_EXACT == 0, "the default (a settings.json without it, kf4-gsreplay) is not exact");
     check(port_scene_depth(-1) == NULL && port_scene_depth(PORT_SCENE_DEPTH_COUNT) == NULL, "a mode past the table");
+    check(port_scene_depth_from_name("medium") == -1, "the removed \"medium\" is still a mode");
     check(port_scene_depth_from_name(NULL) == -1 && port_scene_depth_from_name("") == -1 &&
               port_scene_depth_from_name("High") == -1 && port_scene_depth_from_name("settle") == -1,
           "an unknown name finds a mode");
@@ -47,11 +46,8 @@ int main(void) {
     for (int m = 0; m < PORT_SCENE_DEPTH_COUNT; m++) {
         check(port_scene_depth_with_env(m, NULL, NULL) == m, "no variables: not the setting's mode");
         check(port_scene_depth_with_env(m, "gpu", NULL) == PORT_SCENE_DEPTH_GPU, "KF4_SCN_DEPTH=gpu: not gpu");
-        check(port_scene_depth_with_env(m, "gpu", "nearer") == PORT_SCENE_DEPTH_GPU,
-              "KF4_SCN_DEPTH=gpu with KF4_SCN_SETTLE: not gpu");
+        check(port_scene_depth_with_env(m, "gpu", "0") == PORT_SCENE_DEPTH_GPU, "KF4_SCN_DEPTH=gpu does not win");
         check(port_scene_depth_with_env(m, NULL, "0") == PORT_SCENE_DEPTH_UNSETTLED, "KF4_SCN_SETTLE=0: not unsettled");
-        check(port_scene_depth_with_env(m, NULL, "nearer") == PORT_SCENE_DEPTH_NEARER,
-              "KF4_SCN_SETTLE=nearer: not nearer");
         check(port_scene_depth_with_env(m, "exact", "1") == m, "other values: not the setting's mode");
     }
     check(port_scene_depth_with_env(-1, NULL, NULL) == PORT_SCENE_DEPTH_EXACT &&
