@@ -54,10 +54,9 @@ jobs:
           fetch-depth: 0
           filter: blob:none
       - name: Check out the submodules and what paraLLEl-GS needs
-        run: |
-          git submodule update --init --depth 1
-          git -C third_party/parallel-gs submodule update --init Granite
-          git -C third_party/parallel-gs/Granite submodule update --init third_party/volk third_party/khronos/vulkan-headers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/submodules.sh
       - name: Install what SDL3's build needs
         run: |
           sudo apt-get update
@@ -109,10 +108,9 @@ jobs:
           fetch-depth: 0
           filter: blob:none
       - name: Check out the submodules and what paraLLEl-GS needs
-        run: |
-          git submodule update --init --depth 1
-          git -C third_party/parallel-gs submodule update --init Granite
-          git -C third_party/parallel-gs/Granite submodule update --init third_party/volk third_party/khronos/vulkan-headers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/submodules.sh
       - name: The version
         run: bash tools/version.sh
       - name: Install glslang (the build makes the shaders)
@@ -159,10 +157,9 @@ jobs:
           fetch-depth: 0
           filter: blob:none
       - name: Check out the submodules and what paraLLEl-GS needs
-        run: |
-          git submodule update --init --depth 1
-          git -C third_party/parallel-gs submodule update --init Granite
-          git -C third_party/parallel-gs/Granite submodule update --init third_party/volk third_party/khronos/vulkan-headers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/submodules.sh
       - name: glslang (the shaders are made here, not on the player's Mac)
         run: brew install glslang
       - name: The version

@@ -33,9 +33,9 @@ jobs:
         with:
           submodules: true
       - name: Check out what paraLLEl-GS needs
-        run: |
-          git -C third_party/parallel-gs submodule update --init Granite
-          git -C third_party/parallel-gs/Granite submodule update --init third_party/volk third_party/khronos/vulkan-headers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/submodules.sh
       - name: Install tools
         run: sudo apt-get update && sudo apt-get install -y ninja-build gcc g++ ccache glslang-tools
       - name: Restore ccache
@@ -76,9 +76,9 @@ jobs:
         with:
           submodules: true
       - name: Check out what paraLLEl-GS needs
-        run: |
-          git -C third_party/parallel-gs submodule update --init Granite
-          git -C third_party/parallel-gs/Granite submodule update --init third_party/volk third_party/khronos/vulkan-headers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/submodules.sh
       - name: Install tools
         run: brew install ninja glslang sdl3 molten-vk ccache
       - name: Restore ccache
@@ -125,9 +125,9 @@ jobs:
         with:
           submodules: true
       - name: Check out what paraLLEl-GS needs
-        run: |
-          git -C third_party/parallel-gs submodule update --init Granite
-          git -C third_party/parallel-gs/Granite submodule update --init third_party/volk third_party/khronos/vulkan-headers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/submodules.sh
       - name: Download llvm-mingw, SDL3, Ninja and ccache
         run: |
           mkdir -p "$RUNNER_TEMP/tools"
@@ -205,9 +205,9 @@ jobs:
         with:
           submodules: true
       - name: Check out what paraLLEl-GS needs
-        run: |
-          git -C third_party/parallel-gs submodule update --init Granite
-          git -C third_party/parallel-gs/Granite submodule update --init third_party/volk third_party/khronos/vulkan-headers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/submodules.sh
       # SDL3 from the release's pinned source (packaging/linux/build-sdl3.sh: the runner's Ubuntu has no SDL3 package),
       # with what its build needs, kept between runs
       - name: Install tools
