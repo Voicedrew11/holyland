@@ -96,6 +96,11 @@ The Japanese program counts the menus' text by the full-width cell, with its own
 (`ReleaseText_Cells(USA, Japanese)` at every call, numbers read from `SLPS_250.57`), centres a line by those cells,
 only cuts off a Journal title that is too long, and flows its long texts without keeping words whole. The European
 program's limits are the North American ones. A new call of a menu text drawer on the disc's text needs both numbers.
+It also starts some texts elsewhere across (`ReleaseText_PenX`: the Magic page's list and description, the Journal's
+centred titles; the numbers are SLPS_250.57's pens) and shows weights in kilograms (`ReleaseText_ShownWeightPerKilogram`:
+the North American and European programs turn item_nam.prm's kilograms into pounds, × 2.2046; the Japanese program has
+no such number). The smith's material labels (`bones_label`...) are still the North American program's: the Japanese
+program draws other glyphs there, one a label, from other pens (issue 334, left open).
 
 ## Other text
 
