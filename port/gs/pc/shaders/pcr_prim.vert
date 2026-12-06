@@ -147,14 +147,18 @@ GsCorner gs_corner(vec2 pos, uint z, float zfrac) {
 }
 
 // Another corner of this vertex's triangle (j: 0 or 1), as main() makes its own: in a picture between of the kicks
-// it names, else the frame's
+// it names, else the frame's. A triangle's other corner names a kick only where the canvas linked its corners
+// (pcr_canvas.cpp's link_corners); the scene renderer's GS triangles keep no_kick there (their planes none, the frame's
+// and the pictures' alike), so a kick past the picture's is the frame's corner, never read: kicks[] at no_kick's 16
+// words is gigabytes past the buffer, and NVIDIA's GPUs lost the device on that read (Depth High with the weapon's
+// trail in a picture between, issue #331; AMD's bounds-checked loads gave zeros)
 GsCorner other_corner(uint j, bool moved, bool fst) {
     uint k = a_other_kick[j];
     if (moved && (a_kicks.w & PCR_K_SPRITE) != 0u) {
         Corner c = sprite_corner(a_kicks.x, a_kicks.y, k & PCR_K_CORNER, fst);
         return gs_corner(c.pos, c.z, c.zfrac);
     }
-    if (moved) {
+    if (moved && k < pic.counts.x) {
         KickNow r = kick_now(k);
         return gs_corner(place_of(r, k), r.z, r.zfrac);
     }
