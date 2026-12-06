@@ -90,6 +90,13 @@ The European font sheets put the half-width letters elsewhere and the message gl
 program draws them. `ReleaseText_FitMessageFont` (end of `Message_Init`) and `ReleaseText_MenuHalfWidthFirstCell`
 (the menus' text drawers) give the European numbers, taken from `SLES_509.20`'s tables; any other disc keeps ours.
 
+## The Japanese program's text boxes (`game/release_text.c`)
+
+The Japanese program counts the menus' text by the full-width cell, with its own limit at each box
+(`ReleaseText_Cells(USA, Japanese)` at every call, numbers read from `SLPS_250.57`), centres a line by those cells,
+only cuts off a Journal title that is too long, and flows its long texts without keeping words whole. The European
+program's limits are the North American ones. A new call of a menu text drawer on the disc's text needs both numbers.
+
 ## Other text
 
 - Mods' `text.json` is written in the English font's codes: it applies only when the disc plays English, and is left
