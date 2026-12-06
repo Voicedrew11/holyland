@@ -2922,6 +2922,11 @@ private:
                             v.kicks[i] = v.kicks[i] - native_kick_base + t.kicks;
                         }
                     }
+                    for (int j = 0; j < 2; j++) {
+                        if (v.other_kick[j] != no_kick && v.other_kick[j] >= native_kick_base) {
+                            v.other_kick[j] = v.other_kick[j] - native_kick_base + t.kicks;
+                        }
+                    }
                 }
             }
         }
