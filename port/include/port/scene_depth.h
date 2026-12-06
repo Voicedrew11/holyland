@@ -1,8 +1,9 @@
 /* How the scene renderer keeps the 3D's depth (port/gs/scene/scn_draw.h, docs/plans/scene-renderer-design.md "Depth's
    exactness and DATE"), by number and by name: settings.json's display "scene_depth", --scene-depth, the player
-   menu's Depth row (High, Medium, Low; unsettled is the developers'). Chosen as the renderer opens (the depth's
+   menu's Depth row (High, Low; unsettled is the developers'). Chosen as the renderer opens (the depth's
    format, its shaders and the pipelines made before play), so a change takes effect at the next start. A mode is one
-   entry here. Each also has the name it had before the menu's levels (exact, nearer, gpu), still read. */
+   entry here. High and Low also has the name it had before the menu's levels (exact, gpu), still read.
+   The menu's Medium was removed (2026-12-05): a settings.json that has it is read as High. */
 #ifndef PORT_SCENE_DEPTH_H
 #define PORT_SCENE_DEPTH_H
 
@@ -16,7 +17,6 @@ extern "C" {
 
 enum {
     PORT_SCENE_DEPTH_EXACT,     /* the GS's whole Z at each pixel (exact Z), decals settled by the stencil: the default */
-    PORT_SCENE_DEPTH_NEARER,    /* exact Z, decals settled in one pass where they are nearer (no stencil) */
     PORT_SCENE_DEPTH_UNSETTLED, /* exact Z, decals left with the top fine part they were tested with */
     PORT_SCENE_DEPTH_GPU,       /* the GPU's own depth, interpolated (D16_UNORM for the 16-bit Z buffers) */
     PORT_SCENE_DEPTH_COUNT
@@ -31,7 +31,6 @@ typedef struct {
 static inline const PortSceneDepth *port_scene_depth(int mode) {
     static const PortSceneDepth modes[PORT_SCENE_DEPTH_COUNT] = {
         {"high", OWN_WORD("High"), "exact"},                     /* PORT_SCENE_DEPTH_EXACT (in the enum's order) */
-        {"medium", OWN_WORD("Medium"), "nearer"},                /* PORT_SCENE_DEPTH_NEARER */
         {"unsettled", OWN_WORD("Exact, layers unsettled"), NULL}, /* PORT_SCENE_DEPTH_UNSETTLED (the developers') */
         {"low", OWN_WORD("Low"), "gpu"},                         /* PORT_SCENE_DEPTH_GPU */
     };
@@ -49,28 +48,14 @@ static inline int port_scene_depth_from_name(const char *name) {
     return -1;
 }
 
-/* 1 in a player build (KF4_PLAYER_BUILD: the release presets and the launcher's build): the depth is the GPU's
-   whatever settings.json says, and the player menu's other levels are dimmed; --scene-depth still chooses. 0 in the
-   developers' builds, which keep all of them */
-static inline int port_scene_depth_locked(void) {
-#ifdef KF4_PLAYER_BUILD
-    return 1;
-#else
-    return 0;
-#endif
-}
-
 /* The mode the renderer opens with: mode (the settings' or --scene-depth's) unless the developers' variables say
-   otherwise: KF4_SCN_DEPTH=gpu (depth_env), else KF4_SCN_SETTLE=0 or nearer (settle_env); NULL for one not set */
+   otherwise: KF4_SCN_DEPTH=gpu (depth_env), else KF4_SCN_SETTLE=0 (settle_env); NULL for one not set */
 static inline int port_scene_depth_with_env(int mode, const char *depth_env, const char *settle_env) {
     if (depth_env != NULL && strcmp(depth_env, "gpu") == 0) {
         return PORT_SCENE_DEPTH_GPU;
     }
     if (settle_env != NULL && strcmp(settle_env, "0") == 0) {
         return PORT_SCENE_DEPTH_UNSETTLED;
-    }
-    if (settle_env != NULL && strcmp(settle_env, "nearer") == 0) {
-        return PORT_SCENE_DEPTH_NEARER;
     }
     return port_scene_depth(mode) != NULL ? mode : PORT_SCENE_DEPTH_EXACT;
 }

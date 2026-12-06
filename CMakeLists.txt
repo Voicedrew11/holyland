@@ -112,9 +112,9 @@ endif()
 
 # ---- Player builds ----------------------------------------------------------------------------------
 # KF4_PLAYER_BUILD: the build players get (the *-release presets and the launcher's build, launcher/build_local.cpp):
-# choices still being tried are fixed for them (port/include/port/scene_depth.h: the GPU's depth, the player
-# menu's other levels dimmed). Off in the developers' builds, which keep every choice.
-option(KF4_PLAYER_BUILD "The build players get: choices still being tried fixed (the depth)" OFF)
+# choices still being tried are fixed for them (port/include/port/platform.h: the draw distance, the player
+# menu's other distances dimmed). Off in the developers' builds, which keep every choice.
+option(KF4_PLAYER_BUILD "The build players get: choices still being tried fixed (the draw distance)" OFF)
 if(KF4_PLAYER_BUILD)
     add_compile_definitions(KF4_PLAYER_BUILD)
 endif()
