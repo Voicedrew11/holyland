@@ -63,6 +63,14 @@ int ReleaseText_Cells(int cells, int japanese_cells) {
     return ReleaseText_FullWidthText() ? japanese_cells : cells;
 }
 
+int ReleaseText_PenX(int x, int japanese_x) {
+    return ReleaseText_FullWidthText() ? japanese_x : x;
+}
+
+double ReleaseText_ShownWeightPerKilogram(void) {
+    return ReleaseText_FullWidthText() ? 1.0 : 2.2046; /* (SLPS_250.57 has no 2.2046: it keeps kilograms) */
+}
+
 /* The releases whose menu words draw whole cells (SLPS_250.57's word drawer at 0x1FBF20 is the USA program's without
    the 0.009765625 it adds and takes off its u coordinates); any other release has the USA program's inset */
 static const char *const whole_cell_word_releases[] = {"SLPS-25057"};

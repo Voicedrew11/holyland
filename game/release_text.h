@@ -26,6 +26,14 @@ int ReleaseText_FullWidthText(void);
    Japanese program's own for that box */
 int ReleaseText_Cells(int cells, int japanese_cells);
 
+/* Where a menu text's pen starts across (12.4 screen units): `x`, the USA and European programs', or the Japanese
+   program's own, where it moved the text (the Magic page's list and description, the Journal's centred titles) */
+int ReleaseText_PenX(int x, int japanese_x);
+
+/* What a kilogram is shown as in the release's weights (item_nam.prm's are in tenths of a kilogram): 2.2046, pounds,
+   in the USA and European programs; 1.0 in the Japanese program, which shows kilograms */
+double ReleaseText_ShownWeightPerKilogram(void);
+
 /* How much of each glyph cell's sides the menus' words (ui/menu_draw.c's MenuDraw_Word) leave out, as a fraction of
    the font page: the USA and European programs draw the middle 10 texels of a 20-texel cell (0.009765625 each side,
    their letters being half width), the Japanese program the whole cell (its kana and kanji fill it) */
