@@ -57,6 +57,8 @@ typedef struct {
     int antialias;         /* the picture's anti-aliasing: PORT_AA_*, port/antialias.h (port_options.antialias) */
     int native_lod;        /* the renderer's mipmap levels: 0 ps2, 1 scale, 2 full (port_options.native_lod) */
     int native_aniso;      /* the renderer's anisotropic filtering: 1 off, 2 to 16 (port_options.native_aniso) */
+    int normal_maps;       /* (prototype) the world's normal maps, percent (port_options.normal_maps) */
+    int normal_maps_shading; /* (prototype) port_options.normal_maps_shading */
     int native_2d;         /* at a larger scale, the renderer's 2D: 0 ps2, 1 smooth (port_options.native_2d) */
     int font;              /* the game's font: 0 ps2, 1 sharp (port_options.font) */
     int glyphs;            /* the controller's buttons the menus show: GSN_GLYPHS_* (port_options.glyphs) */

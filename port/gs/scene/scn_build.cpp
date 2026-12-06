@@ -22,6 +22,7 @@
 
 #include "finer_pictures.h"
 #include "mip_chain.h"
+#include "normal_map.h"
 #include "pcr_blend.h"
 #include "pcr_gpu_time.h"
 #include "pcr_hang_notes.h"
@@ -37,6 +38,8 @@
 
 extern "C" {
 double port_wall_seconds(void); // (port/include/port/platform.h: log_scene's times)
+int port_normal_maps(void);     // (platform.h's port_options.normal_maps: percent, live)
+int port_normal_maps_shading(void); // (... and normal_maps_shading, live)
 #include "gsn.h"
 #include "gsn_vram.h"
 #include "port/render.h"
@@ -139,6 +142,7 @@ struct SampledTexture {
     uint64_t texa = 0;
     std::array<uint32_t, 256> clut{};
     ImageHandle image;
+    ImageHandle normals;       // (KF4_SCN_NORMALS: normal_map.h's, the image's size and levels; null: none)
     uint32_t levels = 1;       // the game's (read as the GS reads them)
     uint32_t image_levels = 1; // the image's: the game's and below them those made on the PC (gpu_levels_for)
     uint32_t finer = 1; // (the image this many times the texture's texels across and down: finer_pictures.h)
@@ -155,6 +159,7 @@ struct SampledTexture {
 // A draw's texture as the store answered it
 struct BoundTexture {
     ImageHandle image;
+    ImageHandle normals; // (SRC_SAMPLED: SampledTexture's)
     const Sampler *sampler = nullptr;
     uint32_t src = SRC_CT32;
     uint32_t levels = 1;
@@ -4009,6 +4014,7 @@ private:
                     return b;
                 }
                 b.image = t->image;
+                b.normals = t->normals;
                 b.src = SRC_SAMPLED;
                 b.levels = t->levels;
                 if (t->finer > 1) {
@@ -4203,6 +4209,14 @@ private:
             return nullptr;
         }
         uint64_t bytes = vram_diag::approx_bytes(info.width, info.height, info.levels, 4);
+        // (the game's own pictures alone: not a finer one's or a mod's sign. The wrap is the first draw's that made the
+        // texture)
+        ImageHandle normals;
+        if (finer == 1) { // (always: the strength is live)
+            normals = normal_image(std::span(colours).first(size_t(info.width) * info.height), info,
+                                   uint32_t(bits(s.clamp, 0, 4)));
+            bytes += normals ? bytes : 0;
+        }
         texture_added(vram_diag::Site::sampled_texture, bytes);
         counts_.textures_uploaded++;
         SampledTexture &t = sampled_[h];
@@ -4213,6 +4227,7 @@ private:
         t.texa = texa;
         t.clut = clut.rgba;
         t.image = image;
+        t.normals = normals;
         t.image_bytes = bytes;
         t.levels = d.levels;
         t.image_levels = uint32_t(data.size());
@@ -4227,6 +4242,25 @@ private:
             t.alpha_hi = std::max(t.alpha_hi, uint8_t(c >> 24));
         }
         return &t;
+    }
+
+    // A texture's normal map (normal_map.h), of the colour image's size and levels; wrap: CLAMP's WMS and WMT
+    ImageHandle normal_image(std::span<const uint32_t> texels, ImageCreateInfo info, uint32_t wrap) {
+        HeightMap map = {info.width, info.height, (wrap & 3) == 0 ? Edge::wrap : Edge::clamp,
+                         (wrap >> 2) == 0 ? Edge::wrap : Edge::clamp};
+        std::vector<std::vector<uint32_t>> levels = {normal_map_from(texels, map, 4.0f) /* strength 1: the shader scales it */};
+        std::vector<ImageInitialData> data;
+        for (uint32_t l = 1; l < info.levels; l++) {
+            levels.push_back(normal_map_halved(levels.back(), std::max(info.width >> (l - 1), 1u),
+                                               std::max(info.height >> (l - 1), 1u)));
+        }
+        for (uint32_t l = 0; l < info.levels; l++) {
+            if (levels[l].empty()) {
+                return {};
+            }
+            data.push_back({levels[l].data(), std::max(info.width >> l, 1u), std::max(info.height >> l, 1u)});
+        }
+        return make_image(info, data.data());
     }
 
     // Whether a sampled texture is read at the GPU's own level (PCR_TEX1_GPU_LEVELS) with the anisotropy asked: with
@@ -5410,6 +5444,26 @@ private:
         // the textures
         material_textures(b.texture, m);
         m.dest = dest;
+        // (KF4_SCN_NORMALS: the world's draws with a normal map for their texture)
+        const int normals_percent = port_normal_maps();
+        if (normals_percent > 0 && b.native && b.nb.kind == RD_KIND_MAP_RECORD) {
+            if (b.nb.program == NativeProgram::vu1_000 && m.ztest && !dest && b.texture.src == SRC_SAMPLED &&
+                b.texture.normals) {
+                m.normals = b.texture.normals;
+                // (scn_bump.h: the strength in 256ths, bit 29 the shading's light, bit 30 the light's source shown)
+                push.dest_offset[1] = normals_percent * 256 / 100 | (normals_show_ ? 1 << 30 : 0) |
+                                      (port_normal_maps_shading() ? 1 << 29 : 0);
+                counts_.bumped_draws++;
+            } else {
+                counts_.unbumped_world_draws++;
+                counts_.unbumped_programs |= 1u << uint32_t(b.nb.program);
+            }
+            if ((counts_.bumped_draws + counts_.unbumped_world_draws) % 100000 == 0) {
+                fprintf(stderr, "[scn normals] world batches: %llu with, %llu without (programs seen without: %#x)\n",
+                        (unsigned long long)counts_.bumped_draws, (unsigned long long)counts_.unbumped_world_draws,
+                        counts_.unbumped_programs);
+            }
+        }
         Draw d;
         d.viewport = vp;
         d.scissor = scissor_px;
@@ -5607,7 +5661,7 @@ private:
         if (a.program != b.program || a.pass_count != b.pass_count || a.ztest != b.ztest || a.zcompare != b.zcompare ||
             a.texels.get() != b.texels.get() || a.surface.get() != b.surface.get() ||
             a.sampled.get() != b.sampled.get() || a.dest.get() != b.dest.get() || a.sampler != b.sampler ||
-            a.clut != b.clut || a.fuse != b.fuse || memcmp(&a.push, &b.push, sizeof(a.push)) != 0 ||
+            a.clut != b.clut || a.fuse != b.fuse || a.normals.get() != b.normals.get() || memcmp(&a.push, &b.push, sizeof(a.push)) != 0 ||
             memcmp(a.constants, b.constants, sizeof(a.constants)) != 0) {
             return false;
         }
@@ -5768,6 +5822,8 @@ private:
     HangNotes &notes_;
     Drawer drawer_;
     TextureStore store_;
+    // (KF4_SCN_NORMALS_SHOW=1: the bumped draws show their light's source instead, green the game's, red the fallback's)
+    const bool normals_show_ = getenv("KF4_SCN_NORMALS_SHOW") && atoi(getenv("KF4_SCN_NORMALS_SHOW")) != 0;
     Scene scene_;
     // (KF4_SCN_BETWEEN_BOUND) the frame's scene kept for its pictures between's bound
     const bool between_bound_ = getenv("KF4_SCN_BETWEEN_BOUND") && strcmp(getenv("KF4_SCN_BETWEEN_BOUND"), "0") != 0;
@@ -5908,6 +5964,8 @@ private:
         uint64_t scenes = 0, bound_pictures = 0, frames_kept = 0, frames_not_kept = 0, pictures_between = 0,
                  pictures_not_drawn = 0, scanouts_unchanged = 0, aheads = 0, ahead_refused = 0, ahead_unshown = 0, pictures_shown = 0, pictures_unshown = 0, pictures_without_layers = 0, stand_ins_made = 0, stand_in_copies = 0, primitives = 0, native_batches = 0, load_clears = 0;
         uint64_t native_joined = 0, native_same_material = 0, target_copies_reused = 0;
+        uint64_t bumped_draws = 0, unbumped_world_draws = 0;
+        uint32_t unbumped_programs = 0;
         uint64_t date_copies = 0, date_copies_native = 0, first_cleared = 0, alpha_resets = 0, alpha_read_frames = 0,
                  alpha_checked_frames = 0;
         uint64_t targets_made = 0, targets_grown = 0, filled_from_uploads = 0, uploads_into_targets = 0,

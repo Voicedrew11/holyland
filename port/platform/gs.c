@@ -1013,6 +1013,15 @@ int port_gs_native_scale(void) {
     return s < 1 ? 1 : s > most ? most : s;
 }
 
+/* (the scene renderer's thread reads it, the menu writes it) */
+int port_normal_maps(void) {
+    return __atomic_load_n(&port_options.normal_maps, __ATOMIC_RELAXED);
+}
+
+int port_normal_maps_shading(void) {
+    return __atomic_load_n(&port_options.normal_maps_shading, __ATOMIC_RELAXED);
+}
+
 void port_gs_set_native_aniso(int taps) {
     port_options.native_aniso = taps < 1 ? 1 : taps;
 #ifdef KF4_HAVE_PARALLEL_GS

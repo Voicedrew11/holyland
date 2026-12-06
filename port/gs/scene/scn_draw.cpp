@@ -246,6 +246,12 @@ void Drawer::make_programs() {
     // (slice 3d: program 0x280's two passes as one draw, pcr_prim.h's SCN_FUSE_280; the early tests: nothing discarded)
     fused_280_ = device_.request_program(SCN_REC_SHADER(pcr_nd280_vert_fuse, &batch_vert),
                                          SCN_REC_SHADER(pcr_prim_early_frag_fuse, &frag));
+    // (normal maps: program 0x000's placed draws of the world with their texture's normal map, scn_bump.h)
+    if (placed_on_) {
+        Shader *bump_vs = SCN_REC_SHADER(pcr_nd000_vert_bump, &placed_vert);
+        bump_plain_ = device_.request_program(bump_vs, SCN_REC_SHADER(pcr_prim_frag_bump, &frag));
+        bump_early_ = device_.request_program(bump_vs, SCN_REC_SHADER(pcr_prim_early_frag_bump, &frag));
+    }
 #undef SCN_REC_SHADER
 #undef SCN_REC_SHADER_ONE
 #undef SCN_PCR_SHADER_XZ
@@ -314,6 +320,7 @@ void Drawer::prepare(const Scene &scene) {
     uint32_t samplers = 1;
     std::vector<const ImageView *> views;
     std::vector<uint32_t> table_of(scene.materials.size(), no_record);
+    std::vector<uint32_t> normals_of(scene.materials.size(), 0);
     std::vector<uint8_t> eligible(scene.materials.size(), 0);
     for (size_t i = 0; i < scene.materials.size(); i++) {
         const Material &m = scene.materials[i];
@@ -349,6 +356,11 @@ void Drawer::prepare(const Scene &scene) {
                 views.push_back(view);
             }
             table_of[i] = at | s << 16;
+            if (m.normals && m.sampled) {
+                // (its normal map, by the colour's sampler: record_of)
+                normals_of[i] = uint32_t(views.size());
+                views.push_back(&m.normals->get_view());
+            }
         }
         eligible[i] = 1;
     }
@@ -409,6 +421,9 @@ void Drawer::prepare(const Scene &scene) {
             // own, its image finer: scn_build.cpp's font sheets)
             r.src_offset[0] = int32_t(m.sampled->get_width());
             r.src_offset[1] = int32_t(m.sampled->get_height());
+        }
+        if (m.normals) {
+            r.dest_offset[0] = int32_t(normals_of[mi]);
         }
         r.clut_at = m.clut != no_clut ? m.clut * 256u : 0xFFFFFFFFu;
         r.merged = 0;
@@ -1324,6 +1339,9 @@ void Drawer::record_draw(const Scene &scene, const Pass &pass, uint32_t index, C
                           : pass.kind == PassKind::darken ? (records ? first_rec_[v] : first_[v])
                           : early                         ? (records ? early_rec_[v] : early_[v])
                                                           : (records ? plain_rec_[v] : plain_[v]);
+            if (m.normals && records && bump_plain_ && key.program == (early ? early_rec_[v] : plain_rec_[v])) {
+                key.program = early ? bump_early_ : bump_plain_;
+            }
             key.ztest = m.ztest;
             key.zwrite = m.ztest && ap.zwrite;
             key.blend = m.blend.enable;
@@ -1385,6 +1403,17 @@ bool Drawer::settles(const Pass &pass, const Material &m, uint32_t record) const
            depth_reset_rec_[size_t(m.program)] != nullptr && !flat_on_;
 }
 
+size_t Drawer::records_program(const Vulkan::Program *program) const {
+    if (program && (program == bump_plain_ || program == bump_early_)) {
+        return size_t(Program::nd000);
+    }
+    size_t v = 0;
+    while (v < size_t(Program::count) && program != early_rec_[v] && program != plain_rec_[v]) {
+        v++;
+    }
+    return v;
+}
+
 // A run of settled decals (pcr_canvas.cpp's settle_decal_depth, a run at a time). Each is tested with the top fine
 // part of its whole Z, so that it wins against the surface of its whole Z under it as on the GS; written as its depth,
 // that top part made every later draw of the same whole Z lose to it where the GS lets the later draw win (map 063's
@@ -1400,10 +1429,7 @@ bool Drawer::settles(const Pass &pass, const Material &m, uint32_t record) const
 // picture against 2.64 unsettled; the own depth written by the first fragment alone, no reset, let a rock's far side
 // through to the sky; 2026-11-21.)
 void Drawer::settle_run(const Pending &r, CommandBuffer &c) {
-    size_t v = 0;
-    while (v < size_t(Program::count) && r.key.program != early_rec_[v] && r.key.program != plain_rec_[v]) {
-        v++;
-    }
+    const size_t v = records_program(r.key.program);
     if (v == size_t(Program::count) || !depth_reset_rec_[v] || prepared_.own_offset == 0) {
         return; // (not a program of the records: not settled)
     }
@@ -1456,10 +1482,7 @@ void Drawer::own_depth_first(const Pending &r, CommandBuffer &c) {
 }
 
 void Drawer::own_depth(const Pending &r, VkCompareOp compare, CommandBuffer &c) {
-    size_t v = 0;
-    while (v < size_t(Program::count) && r.key.program != early_rec_[v] && r.key.program != plain_rec_[v]) {
-        v++;
-    }
+    const size_t v = records_program(r.key.program);
     if (v == size_t(Program::count) || !depth_reset_rec_[v] || prepared_.own_offset == 0) {
         return; // (not a program of the records)
     }
@@ -1587,7 +1610,7 @@ std::vector<DeferredPipelineCompile> Drawer::pipeline_set(std::span<const VkForm
             others.insert(others.end(), {flat_[v], flat_rec_[v]});
         }
     }
-    others.insert(others.end(), {fused_280_, picture_layer_});
+    others.insert(others.end(), {fused_280_, picture_layer_, bump_plain_, bump_early_});
     std::erase(firsts, nullptr);
     std::erase(others, nullptr);
     const std::vector<RunKey> first_keys = call_keys(true), other_keys = call_keys(false);

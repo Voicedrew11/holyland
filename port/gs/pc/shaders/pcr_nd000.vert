@@ -72,6 +72,10 @@ void draw_whole(Whole c, Whole w0, Whole w1, Whole w2, vec3 st, bool gouraud, ui
     v_fog = d.fog.z + d.fog.w * q; // (the fragment stage clamps it to 0..255)
 }
 
+#ifdef SCN_BUMP
+#include "scn_bump.h"
+#endif
+
 #ifdef SCN_PLACED
 // (the scene renderer's: each vertex worked out once a draw, scn_place_000.comp; the instance its job's number)
 #include "scn_placed.h"
@@ -132,6 +136,13 @@ void main() {
     uint befores = (tri.w >> 28) & 3u;
     uint record = instance & 0x3FFFFFFFu;
     bool gouraud = (instance >> 30) != 0u;
+#ifdef SCN_BUMP
+    vec3 shade = vec3(bump_luma(vec3(scn_unpack_rgba(at_vertex(tri.x).rgba).rgb)),
+                      bump_luma(vec3(scn_unpack_rgba(at_vertex(tri.y).rgba).rgb)),
+                      bump_luma(vec3(scn_unpack_rgba(at_vertex(tri.z).rgba).rgb)));
+    // (flat: the provoking vertex's, and every corner's the same)
+    v_light = bump_light(tri.xyz, record, shade, (pc.dest_offset.y & (1 << 29)) != 0);
+#endif
     ivec4 info = draws[record].info;
     bool moving = (info.w & ND_C_MOVING) != 0, far = (info.w & ND_C_FAR) != 0;
     // VU1's ADC: the kick's clip and the two kicks' before it

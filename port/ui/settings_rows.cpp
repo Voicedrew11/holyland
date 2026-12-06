@@ -441,6 +441,25 @@ void describe_sharpen(int percent, char *out, size_t size) {
     }
 }
 
+// (port_options.normal_maps: percent; the scene renderer's thread reads it, port_normal_maps)
+int get_normal_maps() {
+    return port_options.normal_maps;
+}
+void set_normal_maps(int percent) {
+    __atomic_store_n(&port_options.normal_maps, percent, __ATOMIC_RELAXED);
+    port_settings.normal_maps = percent;
+    changed();
+}
+
+int get_normal_maps_shading() {
+    return port_options.normal_maps_shading;
+}
+void set_normal_maps_shading(int on) {
+    __atomic_store_n(&port_options.normal_maps_shading, on, __ATOMIC_RELAXED);
+    port_settings.normal_maps_shading = on;
+    changed();
+}
+
 // (gsn.h's GSN_FONT_*)
 const Choice fonts[] = {{"IPA Mincho", 1}, {"Original", 0}};
 int get_font() {
@@ -657,6 +676,11 @@ const SettingRow graphics_rows[] = {
      "Smooth, sharp textures on floors and walls seen at a grazing angle or far off, without shimmer.\nOff: as the PS2 "
      "draws them.",
      RowKind::choice, anisotropies, {}, get_aniso, set_aniso, nullptr, nullptr, pc_renderer},
+    {"Normal Maps", "Experimental: bumps on walls and floors, made from their textures.", RowKind::number, {},
+     {0, 400, 25}, get_normal_maps, set_normal_maps, nullptr, describe_sharpen, pc_renderer},
+    {"Light From Shading",
+     "Light the bumps from the brighter side of the game's shading, such as toward torches and lava.",
+     RowKind::toggle, on_off, {}, get_normal_maps_shading, set_normal_maps_shading, nullptr, nullptr, pc_renderer},
     {"Texture LOD",
      "Which mipmap level textures use with distance.\nPS2: blurry far away at high resolutions.\nAuto: the level for "
      "this resolution.\nHighest: always the full texture; far surfaces can shimmer.\nWith anisotropic filtering on, "

@@ -118,6 +118,8 @@ PortSettings port_settings = {
     .native_scale = 0, /* auto */
     .native_widescreen = 1,
     .native_aniso = 1,
+    .normal_maps = 0,
+    .normal_maps_shading = 0,
     .antialias = PORT_AA_OFF,
     .native_2d = 1, /* GSN_2D_SMOOTH */
     .font = 0,      /* GSN_FONT_PS2: the disc's */
@@ -493,6 +495,8 @@ void port_settings_load(void) {
         }
     }
     s->native_aniso = (int)read_number(display, "native_aniso", s->native_aniso, 1, 16);
+    s->normal_maps = (int)read_number(display, "normal_maps", s->normal_maps, 0, 400);
+    s->normal_maps_shading = (int)read_number(display, "normal_maps_shading", s->normal_maps_shading, 0, 1);
     {
         const char *lod = read_string(display, "native_lod");
 
@@ -701,6 +705,12 @@ void port_settings_load(void) {
     if (!port_options.native_aniso_forced) {
         port_options.native_aniso = s->native_aniso;
     }
+    if (!getenv("KF4_SCN_NORMALS_SHADING")) {
+        __atomic_store_n(&port_options.normal_maps_shading, s->normal_maps_shading, __ATOMIC_RELAXED);
+    }
+    if (!getenv("KF4_SCN_NORMALS")) {
+        __atomic_store_n(&port_options.normal_maps, s->normal_maps, __ATOMIC_RELAXED);
+    }
     if (!port_options.native_2d_forced) {
         port_options.native_2d = s->native_2d;
     }
@@ -876,6 +886,8 @@ void port_settings_save(void) {
     put(display, "native_widescreen", cJSON_CreateBool(s->native_widescreen));
     put(display, "antialias", cJSON_CreateString(port_antialias(s->antialias) ? port_antialias(s->antialias)->name : "off"));
     put(display, "native_aniso", cJSON_CreateNumber(s->native_aniso));
+    put(display, "normal_maps", cJSON_CreateNumber(s->normal_maps));
+    put(display, "normal_maps_shading", cJSON_CreateNumber(s->normal_maps_shading));
     put(display, "native_lod", cJSON_CreateString(s->native_lod == 0 ? "ps2" : s->native_lod == 2 ? "full" : "scale"));
     put(display, "native_2d", cJSON_CreateString(s->native_2d == 0 ? "ps2" : "smooth"));
     put(display, "font", cJSON_CreateString(s->font == 0 ? "ps2" : "sharp"));

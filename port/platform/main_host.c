@@ -434,6 +434,13 @@ static void parse_options(int argc, char **argv) {
     port_options.antialias = PORT_AA_OFF;
     port_options.native_lod = 1; /* GSN_LOD_SCALE */
     port_options.native_aniso = 1;
+    if (getenv("KF4_SCN_NORMALS_SHADING")) {
+        port_options.normal_maps_shading = atoi(getenv("KF4_SCN_NORMALS_SHADING")) != 0;
+    }
+    if (getenv("KF4_SCN_NORMALS")) {
+        double asked = atof(getenv("KF4_SCN_NORMALS"));
+        port_options.normal_maps = asked > 0 && asked <= 4 ? (int)(asked * 100 + 0.5) : 0;
+    }
     port_options.native_2d = 1;        /* GSN_2D_SMOOTH */
     port_options.font = 0;             /* GSN_FONT_PS2: the disc's */
     port_options.glyphs = PORT_GLYPHS_AUTO; /* what the player used last */

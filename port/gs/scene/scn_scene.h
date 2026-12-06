@@ -59,6 +59,8 @@ struct Material {
     Vulkan::ImageHandle texels, surface, sampled, dest;
     const Vulkan::Sampler *sampler = nullptr;
     uint32_t clut = no_clut;
+    // (KF4_SCN_NORMALS: a draw of the world's) the sampled texture's normal map (normal_map.h); null: drawn without
+    Vulkan::ImageHandle normals;
     // (a picture's) drawn by scn_picture_layer.frag: a kept layer that is the frame read at its own place, nothing more
     bool picture_layer = false;
     // (slice 3d, program 0x280's first pass with its sphere pass in it: scn_build.cpp's fuse_280) the sphere pass's

@@ -71,6 +71,11 @@ typedef struct {
        a pixel's footprint (1, off, the default; 2, 4, 8, 16; pcr_set_aniso) */
     int native_aniso;
     int native_aniso_forced;
+    /* (prototype) the world's generated normal maps, percent: 0 off (port/gs/scene/normal_map.h). Live from the menu.
+       KF4_SCN_NORMALS=<strength> sets it over the settings file. */
+    int normal_maps;
+    /* (prototype) their light's direction from the game's baked shading. KF4_SCN_NORMALS_SHADING=1 sets it. */
+    int normal_maps_shading;
     /* --native-2d: at a --native-scale above 1, the 2D's textures read nearest by the game (the font,
        the HUD, the menus' and title's pictures) read bilinear where magnified (GSN_2D_*,
        gsn.h: 0 ps2, 1 smooth, the default). Nothing at 1x. Live from the overlay. */

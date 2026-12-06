@@ -326,6 +326,9 @@ uint aniso_log2() {
 
 // Whether the texture's change a pixel across and down is wanted (uv_dx, uv_dy)
 bool wants_uv_change() {
+#ifdef SCN_BUMP
+    return true;
+#endif
     return (pc.flags & PCR_F_TME) != 0u &&
            (aniso_log2() != 0u || (pc.tex1 & PCR_TEX1_GPU_LEVELS) != 0u || (pc.flags & PCR_F_SMOOTH_2D) != 0u);
 }
@@ -657,6 +660,13 @@ bool pcr_exact_depth() {
 
 // The texture function (TFX, TCC) on the texture's colour at this pixel and the vertex colour vc, then the fog, into c:
 // the GS's integers (a macro, so that the shaders that use it once are as they were)
+#ifdef SCN_BUMP
+#include "scn_bump.h"
+#define PCR_BUMP(c) c.rgb = bumped(c.rgb, texture_uv(), uv_dx, uv_dy);
+#else
+#define PCR_BUMP(c)
+#endif
+
 #define PCR_TEXTURE_AND_FOG(c, vc) \
     if ((pc.flags & PCR_F_TME) != 0u) { \
         uvec4 t = sample_texture(); \
@@ -680,6 +690,7 @@ bool pcr_exact_depth() {
             break; \
         } \
     } \
+    PCR_BUMP(c) \
     if ((pc.flags & PCR_F_FGE) != 0u) { \
         /* the GS's fog as paraLLEl-GS has it: F rounded, the colour the fog colour plus (C - FOGCOL) * F / 256 \
            rounded (F 255 leaves a colour as it is). Truncated, every fogged pixel came out a step darker than the \

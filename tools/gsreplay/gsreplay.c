@@ -127,6 +127,15 @@ double port_wall_seconds(void) {
     return (double)port_ticks() / 1e9;
 }
 
+/* (gs.c's: no normal maps in a replay) */
+int port_normal_maps(void) {
+    return 0;
+}
+
+int port_normal_maps_shading(void) {
+    return 0;
+}
+
 void port_todo(const char *what, const char *file, int line) {
     fprintf(stderr, "todo: %s (%s:%d)\n", what, file, line);
 }
