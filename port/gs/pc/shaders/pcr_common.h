@@ -239,12 +239,19 @@ void pcr_take_record() {
 #define PCR_F_PIXEL_CLAMP 0x80000000u // (... every draw) Z clamped to zmax at each pixel, not at the corners: the depth is
                                       // Z / zmax, the viewport's depth range 0 to zmax * zscale, the GPU's depth clamp
 #define PCR_DECAL_LOSS_MARGIN 16u
+// (the scene renderer's) PCR_F_DECAL_LOSS_FAR without PCR_F_DECAL_LOSS: a decal textured from a drawn surface (the
+// lava), tested and written one Z nearer. The layers under it are other triangles on its plane, which the GS rounds to
+// its Z; exact Z can round them a Z past it, and it then lost to them in scattered pixels (map 063's lava edges)
+#define PCR_SURFACE_TIE_MARGIN 1u
 #define PCR_COUNT_BIT 0x80000000u  // (trace_draw: the developers' tie counter's slot, pcr_prim.h's pcr_count_ties)
 #define PCR_NO_TRACE 0xFFFFFFFFu
 
-// (the developers' decal losses: Z PCR_DECAL_LOSS_MARGIN nearer)
+// (how much nearer in Z a draw is: the developers' decal losses' PCR_DECAL_LOSS_MARGIN, or PCR_SURFACE_TIE_MARGIN)
 uint pcr_loss_margin() {
-    return (pc.flags & PCR_F_DECAL_LOSS_FAR) != 0u ? PCR_DECAL_LOSS_MARGIN : 0u;
+    if ((pc.flags & PCR_F_DECAL_LOSS_FAR) == 0u) {
+        return 0u;
+    }
+    return (pc.flags & PCR_F_DECAL_LOSS) != 0u ? PCR_DECAL_LOSS_MARGIN : PCR_SURFACE_TIE_MARGIN;
 }
 
 // (developers' KF4_PC_DEPTH=layers: a layer's corners this much nearer, in Z; pcr_canvas.cpp's is_layer)

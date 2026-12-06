@@ -386,7 +386,7 @@ static void quick_planes() {
         f.step_x = random_in(int64_t(1) << (rng() % 47));
         f.step_y = random_in(int64_t(1) << (rng() % 47));
         int least_x = int(rng() % 16384) - 1, least_y = int(rng() % 16384) - 1;
-        f.base -= f.step_x * least_x + f.step_y * least_y; // (so that first's value is the one made above)
+        f.base = f.base - (f.step_x * least_x + f.step_y * least_y); // (so that first's value is the one made above)
         PzPixels p = pz_pixels(f, least_x, least_y);
         for (int k = 0; k < 8; k++) {
             int reach = 1 << (rng() % 15);
