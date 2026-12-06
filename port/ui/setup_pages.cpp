@@ -36,6 +36,7 @@ const SetupRowRef controls_rows[] = {
     own(SetupOwn::device),
     {"controls", "Twin-Stick Controls", pad},
     {"controls", "Stick Turn Speed", pad},
+    {"controls", "Invert Right Stick Y", pad},
     {"controls", "Mouse Sensitivity", keyboard},
     {"controls", "Invert Y Axis", keyboard},
     own(SetupOwn::next),

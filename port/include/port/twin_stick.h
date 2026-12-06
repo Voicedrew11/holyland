@@ -62,6 +62,18 @@ void port_twin_stick_set_view_speed(int percent);
    tracking matches with a controller (port_attack_tracking_scale) */
 float port_twin_stick_view_scale(void);
 
+/* Invert Right Stick X / Y (settings.json "controls": "invert_stick_x", "invert_stick_y", the Controls tab): the
+   controller's right stick read the other way along that axis, in both layouts (port/sdk/libpad.c flips the byte as
+   it reads the controller, so keys bound to the right stick's directions, pad scripts and replays are untouched).
+   Off by default. */
+int port_right_stick_invert_x(void);
+int port_right_stick_invert_y(void);
+void port_right_stick_set_invert_x(int on);
+void port_right_stick_set_invert_y(int on);
+
+/* An axis byte (0x80 the middle) mirrored about the middle: 0x80 stays, 0x00 becomes 0xFF, 0xFF becomes 0x01 */
+unsigned char stick_byte_inverted(unsigned char byte);
+
 /* (Player_Update) The held buttons with the sticks' own (the d-pad and L2 / R2 bits Input_ReadPort
    added from them: what `held` has that `pad_held`, the pad's report, has not) put back as twin-stick
    ones: the left stick forward, back and the two side steps, the right stick the two turns and the

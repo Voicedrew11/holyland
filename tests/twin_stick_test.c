@@ -248,8 +248,29 @@ static void test_view_speed(void) {
     check("view speed clamped to 1x", port_twin_stick_view_speed() == PORT_TWIN_STICK_VIEW_SPEED_MIN);
 }
 
+/* Invert Right Stick X / Y: the byte mirrored about the PS2's middle */
+static void test_inverted(void) {
+    int byte;
+    int twice_ok = 1;
+    PadSticks up = right_at(0.0, -1.0);
+    unsigned short held;
+
+    check("the middle stays the middle", stick_byte_inverted(0x80) == 0x80);
+    check("full up becomes full down", stick_byte_inverted(0x00) == 0xFF);
+    check("full down becomes nearly full up", stick_byte_inverted(0xFF) == 0x01);
+    for (byte = 1; byte <= 255; byte++) {
+        twice_ok &= stick_byte_inverted(stick_byte_inverted((unsigned char)byte)) == byte;
+    }
+    check("inverted twice is the same byte (1 to 255)", twice_ok);
+
+    up.right_y = stick_byte_inverted(up.right_y);
+    held = twin_stick_held(0, 0, up, defaults);
+    check("right stick up, inverted: look down (look_up_button, R2)", held == PAD_R2);
+}
+
 int main(void) {
     test_held();
+    test_inverted();
     test_walk();
     test_turn_and_look();
     test_ladder();

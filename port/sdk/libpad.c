@@ -493,6 +493,11 @@ static void sdl_read(void) {
         for (i = 0; i < 4; i++) {
             int value = stick_byte(SDL_GetGamepadAxis(controller, axes[i]));
 
+            /* Invert Right Stick X / Y: the controller's own value only, before a key's is weighed against it */
+            if ((i == 0 && port_right_stick_invert_x()) || (i == 1 && port_right_stick_invert_y())) {
+                value = stick_byte_inverted((unsigned char)value);
+            }
+
             /* the stick, unless it rests in the middle and a key is held */
             if (live.axis[i] == 0x80 || value < 0x60 || value > 0xA0) {
                 live.axis[i] = value;
