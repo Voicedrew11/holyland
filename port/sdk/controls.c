@@ -247,7 +247,7 @@ int port_controls_action_used(int action) {
 #define TRIGGER(name) 0
 #endif
 
-/* Two keys or mouse buttons and a controller button an action. The game's buttons: square attacks, triangle
+/* Two keys or mouse buttons and two controller buttons an action. The game's buttons: square attacks, triangle
    casts, cross uses (and on a controller runs), circle opens the menu, select the shortcut, start
    pauses (Input_SetDefaultControls). In the menus cross chooses, circle goes back, and square and triangle do
    a screen's own things (triangle takes off what is worn). */
@@ -362,6 +362,7 @@ void port_controls_mod_action(int action, const char *id, const char *label, con
     default_bindings[action][0] = code;
     default_bindings[action][1] = BINDING_NONE;
     default_bindings[action][2] = BINDING_NONE;
+    default_bindings[action][3] = BINDING_NONE;
     if (tables_ready) {
         memcpy(bindings[action], default_bindings[action], sizeof(bindings[action]));
     }
@@ -673,6 +674,12 @@ static const char *pad_label(int button) {
     case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return "Pad left";
     case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return "Pad right";
     case SDL_GAMEPAD_BUTTON_MISC1: return "Pad mute / share";
+    case SDL_GAMEPAD_BUTTON_TOUCHPAD: return "Pad touchpad";
+    case SDL_GAMEPAD_BUTTON_MISC2: return "Pad extra 2";
+    case SDL_GAMEPAD_BUTTON_MISC3: return "Pad extra 3";
+    case SDL_GAMEPAD_BUTTON_MISC4: return "Pad extra 4";
+    case SDL_GAMEPAD_BUTTON_MISC5: return "Pad extra 5";
+    case SDL_GAMEPAD_BUTTON_MISC6: return "Pad extra 6";
     default: return NULL;
     }
 }
@@ -701,6 +708,9 @@ void port_controls_binding_label(int binding, char *out, size_t size) {
     case BINDING_TRIGGER:
         snprintf(out, size, "%s", code == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ? "Pad LT" : "Pad RT");
         return;
+    case BINDING_JOY:
+        snprintf(out, size, "Pad button %d", code); /* (the joystick's own number, as SDL gives it) */
+        return;
     default:
         snprintf(out, size, "-");
         return;
@@ -726,6 +736,9 @@ void port_controls_binding_text(int binding, char *out, size_t size) {
     case BINDING_TRIGGER:
         name = SDL_GetGamepadStringForAxis((SDL_GamepadAxis)code);
         snprintf(out, size, "trigger:%s", name ? name : "");
+        return;
+    case BINDING_JOY:
+        snprintf(out, size, "joy:%d", code);
         return;
     default:
         snprintf(out, size, "none");
@@ -776,6 +789,15 @@ int port_controls_binding_parse(const char *text, int *binding) {
         *binding = BINDING_TRIGGER | (int)axis;
         return 1;
     }
+    if (strncmp(text, "joy:", 4) == 0) {
+        int button = atoi(text + 4);
+
+        if (button < 0 || button > 255) {
+            return 0;
+        }
+        *binding = BINDING_JOY | button;
+        return 1;
+    }
     return 0;
 }
 
@@ -794,8 +816,17 @@ PortPadButton port_controls_pad_button(int action) {
         {TRIGGER(LEFT), PORT_PAD_LEFT_TRIGGER},
         {TRIGGER(RIGHT), PORT_PAD_RIGHT_TRIGGER},
     };
-    int binding = port_controls_binding(action, BINDING_PAD_SLOT);
+    int binding = BINDING_NONE;
+    int slot;
 
+    for (slot = BINDING_PAD_SLOT; slot < port_controls_action_slots(action); slot++) {
+        int at = port_controls_binding(action, slot);
+
+        if (BINDING_KIND(at) == BINDING_PAD || BINDING_KIND(at) == BINDING_TRIGGER) {
+            binding = at;
+            break;
+        }
+    }
     for (size_t i = 0; i < sizeof(shown) / sizeof(shown[0]); i++) {
         if (shown[i].binding == binding) {
             return shown[i].button;
@@ -843,10 +874,40 @@ static void listened(int binding) {
     port_gs_glyph_keys_changed();
 }
 
+/* Whether the gamepad's mapping gives this joystick button a gamepad button of its own: then the gamepad's event is
+   the one to bind (the button works as that gamepad button everywhere), and the raw joystick event is not. A button
+   the mapping does not name (a paddle, an extra one) is bound as BINDING_JOY. */
+static int joystick_button_mapped(SDL_JoystickID id, int button) {
+    SDL_Gamepad *pad = SDL_GetGamepadFromID(id);
+    char needle[16];
+    const char *at;
+    char *mapping;
+    size_t length;
+    int mapped = 0;
+
+    if (pad == NULL) {
+        return 0; /* (not a gamepad: the joystick's own button is all there is) */
+    }
+    mapping = SDL_GetGamepadMapping(pad);
+    if (mapping == NULL) {
+        return 0;
+    }
+    snprintf(needle, sizeof(needle), ":b%d", button);
+    length = strlen(needle);
+    for (at = strstr(mapping, needle); at != NULL && !mapped; at = strstr(at + 1, needle)) {
+        char after = at[length];
+
+        mapped = after == ',' || after == '\0'; /* (":b5" is not a part of ":b50") */
+    }
+    SDL_free(mapping);
+    return mapped;
+}
+
 /* While a slot waits: the keyboard, the mouse and the controller go to it, not to the overlay. The
-   releases still reach the overlay, which saw the presses before. */
+   releases still reach the overlay, which saw the presses before. The first two slots take the keyboard's and
+   the mouse's, the last two the controller's (a button, a trigger, or an extra button the mapping does not name). */
 static int listen_event(const SDL_Event *event) {
-    int pad_slot = pc.listen_slot == BINDING_PAD_SLOT;
+    int pad_slot = pc.listen_slot >= BINDING_PAD_SLOT;
 
     if (!port_controls_listening(NULL, NULL)) {
         return 0;
@@ -879,6 +940,12 @@ static int listen_event(const SDL_Event *event) {
             (event->gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ||
              event->gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)) {
             listened(BINDING_TRIGGER | event->gaxis.axis);
+        }
+        return 1;
+    case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+        /* a raw button: bound only when the mapping does not name it, else the gamepad's event follows */
+        if (pad_slot && !joystick_button_mapped(event->jbutton.which, event->jbutton.button)) {
+            listened(BINDING_JOY | event->jbutton.button);
         }
         return 1;
     case SDL_EVENT_TEXT_INPUT:
@@ -986,6 +1053,10 @@ static void note_device(const SDL_Event *event) {
         controller_used();
         device_now(pad_device(event->gbutton.which));
         break;
+    case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+        controller_used();
+        device_now(pad_device(event->jbutton.which));
+        break;
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
         if (event->gaxis.value > STICK_USED || event->gaxis.value < -STICK_USED) {
             controller_used();
@@ -1047,6 +1118,12 @@ static int binding_down(int binding, const bool *keys, unsigned int mouse, SDL_G
         return controller != NULL && SDL_GetGamepadButton(controller, (SDL_GamepadButton)code);
     case BINDING_TRIGGER:
         return controller != NULL && SDL_GetGamepadAxis(controller, (SDL_GamepadAxis)code) > trigger_down();
+    case BINDING_JOY: {
+        /* a button the gamepad's mapping does not name (a paddle, an extra): the joystick under the gamepad has it */
+        SDL_Joystick *stick = controller != NULL ? SDL_GetGamepadJoystick(controller) : NULL;
+
+        return stick != NULL && SDL_GetNumJoystickButtons(stick) > code && SDL_GetJoystickButton(stick, code);
+    }
     default:
         return 0;
     }

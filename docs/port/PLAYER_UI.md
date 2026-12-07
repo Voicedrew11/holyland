@@ -27,15 +27,15 @@ is not borrowed.
   key, read again each picture as the request is taken (`port_player_ui_notice_follow`), the debugging tools' messages
   and a problem report's progress (`port_player_ui_notice`). "Preparing shaders... N%" (`#building`, in the middle)
   while the game waits for the pipelines made before play (`port_gs_shaders_building`).
-- **Key bindings**: a row for each action in use, with its three slots (two keys or mouse buttons, a controller
-  button). Left / Right choose the slot, Enter (or a click on a slot) waits for the next key or button
+- **Key bindings**: a row for each action in use, with its four slots (two keys or mouse buttons, two controller
+  buttons — a face or shoulder button, a trigger, or an extra one such as a paddle when SDL gives it). Left / Right choose the slot, Enter (or a click on a slot) waits for the next key or button
   (`port_controls_listen`; `port/sdk/controls.c` takes it before the menu sees it), Delete (a controller's Square,
   a right click on a slot) empties it, F1 or five seconds stop the waiting. Every row's help is the same, so the page
   has no help column (2026-12-03): the help is the intro under the title (`SettingTab::intro`, `body.no-help`), with a
   line under it for the focused row's own help (Reset to Defaults) or "Changed from the default.", and the rows take
-  the width. The controller's slot is narrower than the key slots (one button's picture); a key slot fits the widest
+  the width. The controller's slots are narrower than the key slots (one button's picture each); a key slot fits the widest
   key's picture (Space, 3 U); the action names are a column as wide as the longest (360dp, down to 170dp and "..." if the rows are ever too
-  narrow) with the slots right after it, and the rows and the intro end with the slots (at most 648dp).
+  narrow) with the slots right after it, and the rows and the intro end with the slots (at most 700dp).
 - **Keyboard**: Up / Down (or W / S) move; Left / Right (A / D) change the value in place; Enter (or Space) opens a
   choice's list, turns a toggle over, or does an action; Esc (Backspace) closes the list, then the menu; Q / E (Page
   Up / Down, Tab / Shift+Tab) change the section; Delete empties a binding's slot; F1 closes. F11 still switches full screen.

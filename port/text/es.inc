@@ -140,7 +140,7 @@
 {"Left Click", "Clic izquierdo"},
 {"Right Click", "Clic derecho"},
 {"Middle Click", "Clic central"},
-{"Each action has two slots for keys or mouse buttons and one for a controller button.\nLeft and Right choose the slot; Enter (or a click on it) waits for the next key or button, which goes there. Delete (or a right click) empties the slot. F1 or five seconds stop the waiting.", "Cada acción tiene dos ranuras para teclas o botones del ratón y una para un botón del mando.\nIzquierda y Derecha eligen la ranura; Enter (o un clic en ella) espera a la siguiente tecla o botón, que se queda ahí. Delete (o un clic derecho) vacía la ranura. F1 o cinco segundos cancelan la espera."},
+{"Each action has two slots for keys or mouse buttons and two for controller buttons: a face button or a shoulder, a trigger, or an extra button such as a paddle when the system shows it.\nLeft and Right choose the slot; Enter (or a click on it) waits for the next key or button, which goes there. Delete (or a right click) empties the slot. F1 or five seconds stop the waiting.", "Cada acción tiene dos ranuras para teclas o botones del ratón y dos para botones del mando: un botón frontal o un hombro, un gatillo, o un botón extra como una palanca cuando el sistema lo muestra.\nIzquierda y Derecha eligen la ranura; Intro (o un clic en ella) espera la siguiente tecla o botón, que va ahí. Supr (o un clic derecho) vacía la ranura. F1 o cinco segundos detienen la espera."},
 {"PS2 buttons", "Botones de PS2"},
 {"Walking and looking", "Caminar y mirar"},
 {"Play", "Juego"},

@@ -605,7 +605,7 @@ std::string prompts_rml() {
     std::string back = input_rml(PadButton::east, "Escape");
     std::string sections = input_rml(PadButton::left_shoulder, "Q") + input_rml(PadButton::right_shoulder, "E");
     if (port_controls_listening(nullptr, nullptr)) {
-        prompt(out, "", menu.model.slot() == BINDING_PAD_SLOT ? "Press a controller button" : "Press a key or mouse button");
+        prompt(out, "", menu.model.slot() >= BINDING_PAD_SLOT ? "Press a controller button" : "Press a key or mouse button");
         prompt(out, key_rml("Delete"), "Clear");
         prompt(out, key_rml("F1"), "Cancel");
         return out;

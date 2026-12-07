@@ -140,7 +140,7 @@
 {"Left Click", "左クリック"},
 {"Right Click", "右クリック"},
 {"Middle Click", "中クリック"},
-{"Each action has two slots for keys or mouse buttons and one for a controller button.\nLeft and Right choose the slot; Enter (or a click on it) waits for the next key or button, which goes there. Delete (or a right click) empties the slot. F1 or five seconds stop the waiting.", "各操作には、キーまたはマウスのボタン用のスロットが2つと、コントローラーのボタン用のスロットが1つあります。\n左右でスロットを選び、Enter（またはクリック）で次のキーまたはボタンを待ち、押したものがそこに入ります。Delete（または右クリック）でスロットを空にします。F1か5秒で待機をやめます。"},
+{"Each action has two slots for keys or mouse buttons and two for controller buttons: a face button or a shoulder, a trigger, or an extra button such as a paddle when the system shows it.\nLeft and Right choose the slot; Enter (or a click on it) waits for the next key or button, which goes there. Delete (or a right click) empties the slot. F1 or five seconds stop the waiting.", "各アクションにはキーやマウスボタン用のスロットが2つ、コントローラーボタン用が2つあります：フェイスボタンやショルダー、トリガー、システムが認識すればパドルなどの追加ボタンも使えます。\n左右でスロットを選び、Enter（またはスロットをクリック）で次のキーやボタンを待ち、それが割り当てられます。Delete（または右クリック）でスロットを空にします。F1または5秒で待機を終えます。"},
 {"PS2 buttons", "PS2のボタン"},
 {"Walking and looking", "移動と視点移動"},
 {"Play", "プレイ"},

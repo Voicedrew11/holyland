@@ -140,7 +140,7 @@
 {"Left Click", "Linksklick"},
 {"Right Click", "Rechtsklick"},
 {"Middle Click", "Mittelklick"},
-{"Each action has two slots for keys or mouse buttons and one for a controller button.\nLeft and Right choose the slot; Enter (or a click on it) waits for the next key or button, which goes there. Delete (or a right click) empties the slot. F1 or five seconds stop the waiting.", "Jede Aktion hat zwei Plätze für Tasten oder Maustasten und einen für eine Controllertaste.\nLinks und Rechts wählen den Platz; Enter (oder ein Klick darauf) wartet auf die nächste Taste, die dort belegt wird. Entf (oder ein Rechtsklick) leert den Platz. F1 oder fünf Sekunden beenden das Warten."},
+{"Each action has two slots for keys or mouse buttons and two for controller buttons: a face button or a shoulder, a trigger, or an extra button such as a paddle when the system shows it.\nLeft and Right choose the slot; Enter (or a click on it) waits for the next key or button, which goes there. Delete (or a right click) empties the slot. F1 or five seconds stop the waiting.", "Jede Aktion hat zwei Plätze für Tasten oder Maustasten und zwei für Controllertasten: eine Gesichtstaste oder eine Schultertaste, ein Trigger, oder eine Zusatztaste wie eine Paddle, wenn das System sie zeigt.\nLinks und Rechts wählen den Platz; Enter (oder ein Klick darauf) wartet auf die nächste Taste oder den nächsten Knopf, der dorthin geht. Entf (oder ein Rechtsklick) leert den Platz. F1 oder fünf Sekunden beenden das Warten."},
 {"PS2 buttons", "PS2-Tasten"},
 {"Walking and looking", "Laufen und Umsehen"},
 {"Play", "Spiel"},
