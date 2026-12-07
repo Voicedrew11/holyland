@@ -56,7 +56,21 @@ typedef struct GsnGlyphs {
     /* with GSN_GLYPHS_KEYBOARD: the name of the key or mouse button cross, circle, square and triangle are bound to
        (port_controls_binding_label's), "" when none */
     char keys[4][GSN_GLYPH_KEY_CHARS];
+    /* with GSN_GLYPHS_PLAYSTATION and GSN_GLYPHS_XBOX: the controller's button each is bound to (GSN_PAD_*) */
+    int pads[4];
 } GsnGlyphs;
+/* A face button's controller binding, as its hint shows it: its own button (the default, 0), another face button,
+   a shoulder or trigger, or none (button_pictures.h's PadButton, after its own) */
+#define GSN_PAD_OWN 0
+#define GSN_PAD_SOUTH 1
+#define GSN_PAD_EAST 2
+#define GSN_PAD_WEST 3
+#define GSN_PAD_NORTH 4
+#define GSN_PAD_LEFT_SHOULDER 5
+#define GSN_PAD_RIGHT_SHOULDER 6
+#define GSN_PAD_LEFT_TRIGGER 7
+#define GSN_PAD_RIGHT_TRIGGER 8
+#define GSN_PAD_NONE 9 /* unbound, or bound to a button no hint shows (the d-pad, a stick's press) */
 /* A hint the menus draw from their hints' sheet, and the parts it is drawn in when its button is a key wider than a
    letter's or would not be round (pcr_hint_parts; port/gs/shared/button_pictures.h's HintSprite and HintPart): screen
    x from x0 to x1 and y from y0 to y1 (the GS's units) showing the sheet's texels u0 to u1 across, v0 to v1 down */

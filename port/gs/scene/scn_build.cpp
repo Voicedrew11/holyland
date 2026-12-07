@@ -265,6 +265,7 @@ public:
     void set_font(int font) override {
         finer_asked_.sharp_font = font == GSN_FONT_SHARP;
     }
+    static_assert(GSN_PAD_NONE - GSN_PAD_SOUTH == int(PadButton::unbound));
     void set_glyphs(const GsnGlyphs &glyphs) override {
         ButtonLooks looks;
         if (glyphs.style >= GSN_GLYPHS_ORIGINAL && glyphs.style <= GSN_GLYPHS_KEYBOARD) {
@@ -273,6 +274,9 @@ public:
         for (size_t i = 0; i < looks.keys.size(); i++) {
             const char *key = glyphs.keys[i];
             looks.keys[i].assign(key, strnlen(key, GSN_GLYPH_KEY_CHARS));
+            if (glyphs.pads[i] > GSN_PAD_OWN && glyphs.pads[i] <= GSN_PAD_NONE) {
+                looks.pads[i] = PadButton(glyphs.pads[i] - GSN_PAD_SOUTH);
+            }
         }
         finer_asked_.buttons = std::move(looks);
     }

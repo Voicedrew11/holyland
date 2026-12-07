@@ -8,6 +8,8 @@
 //   measured on the disc (bars, a ring, an outlined square or triangle) with sharp edges, in the symbol's colour;
 // - Xbox: the same body, the Xbox controller's letter for the button in the same place (A for cross, B circle,
 //   X square, Y triangle: SDL's south, east, west and north) in that letter's colour;
+//   Each shows the controller button its action is bound to (Key Bindings): a face button's symbol or letter, a
+//   shoulder's or trigger's name (L1 / RB, L2 / RT) on the body, or the body bare when unbound;
 // - Keyboard: the key or mouse button the button is bound to, as key_pictures.h draws it, in the button's place; on
 //   the hints' sheet a key wider than a letter's is also drawn at its width in a part of the sheet the game leaves
 //   bare, which the game's sprite shows instead (hint_parts).
@@ -41,9 +43,26 @@ enum class ButtonStyle : uint8_t { disc, playstation, xbox, keyboard };
 enum class FaceButton : uint8_t { cross, circle, square, triangle };
 constexpr size_t face_button_count = 4;
 
-// The buttons asked for: their style and, for the keyboard's, what each face button is bound to
+// The controller's buttons a face button's action can be bound to and its hint shows (SDL's names: south is the
+// PlayStation's cross, the Xbox controller's A); unbound for any other
+enum class PadButton : uint8_t {
+    south,
+    east,
+    west,
+    north,
+    left_shoulder,
+    right_shoulder,
+    left_trigger,
+    right_trigger,
+    unbound
+};
+
+// The buttons asked for: their style and what each face button is bound to: for the keyboard's a key, for the
+// controllers' a controller button
 struct ButtonLooks {
     ButtonStyle style = ButtonStyle::disc;
+    std::array<PadButton, face_button_count> pads = {PadButton::south, PadButton::east, PadButton::west,
+                                                     PadButton::north};
     // (the key's or mouse button's name as the controls name it, port_controls_binding_label's: "F", "Escape",
     // "Mouse left"; empty: unbound, the button left blank)
     std::array<std::string, face_button_count> keys;
