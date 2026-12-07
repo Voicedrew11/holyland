@@ -92,6 +92,7 @@ static void replay_setenv(const char *name, const char *value) {
 }
 
 int port_gs_backend_open(void);
+void port_gs_backend_close(void);
 void *port_gs_backend_context(void);
 void port_gs_backend_gif(int path, const void *data, size_t bytes);
 void port_gs_backend_read_fifo(void *dst, uint32_t qwords);
@@ -266,7 +267,14 @@ typedef struct {
 
 static int gs_open(const PcSettings *settings) {
     (void)settings;
-    return port_gs_backend_open();
+    if (!port_gs_backend_open()) {
+        return 0;
+    }
+    /* (its shader compiles stopped before exit unloads the driver: issue 340; this tool has one thread) */
+    if (atexit(port_gs_backend_close) != 0) {
+        fprintf(stderr, "kf4-gsreplay: atexit failed\n");
+    }
+    return 1;
 }
 
 static const Drawer gs_drawer = {"paraLLEl-GS",      gs_open,        port_gs_backend_gif, port_gs_backend_read_fifo,

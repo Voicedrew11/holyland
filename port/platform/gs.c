@@ -31,6 +31,7 @@
 
 #ifdef KF4_HAVE_PARALLEL_GS
 int port_gs_backend_open(void);
+void port_gs_backend_close(void);
 size_t port_gs_backend_state_size(void);
 void port_gs_backend_state(PortStateIo *io);
 void port_gs_backend_gif(int path, const void *data, size_t bytes);
@@ -1215,9 +1216,20 @@ void port_gs_state_records(void (*emit)(uint32_t type, const void *data, size_t 
 #endif
 }
 
+/* (on the DMA thread, the only one that talks to paraLLEl-GS) */
+static void close_gs(void *unused) {
+    (void)unused;
+    have_gs = 0;
+    port_gs_backend_close();
+}
+
 void port_gs_finish(void) {
     while (backend && port_gs_vsync_pending()) {
         port_dmac_wake();
+    }
+    /* (paraLLEl-GS's shader compiles stopped before exit unloads the driver: issue 340) */
+    if (have_gs) {
+        port_dmac_call(close_gs, NULL);
     }
 #ifdef KF4_HAVE_PARALLEL_GS
     /* (the renderer's thread done before exit's handlers run: pcr_settle) */

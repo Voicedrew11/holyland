@@ -26,6 +26,8 @@ BufferHandle readback;
 VkDeviceSize readback_size;
 }
 
+extern "C" void port_gs_backend_close(void);
+
 extern "C" int port_gs_backend_open(void) {
     if (!Context::init_loader(nullptr)) {
         fprintf(stderr, "[gs] no Vulkan loader\n");
@@ -50,6 +52,7 @@ extern "C" int port_gs_backend_open(void) {
     GSOptions options = {};
     if (!gs->init(device, options)) {
         fprintf(stderr, "[gs] paraLLEl-GS did not start\n");
+        port_gs_backend_close();
         return 0;
     }
     // the same packets give the same pictures
@@ -58,6 +61,20 @@ extern "C" int port_gs_backend_open(void) {
     gs->set_debug_mode(debug);
     fprintf(stderr, "[gs] paraLLEl-GS on %s\n", device->get_gpu_properties().deviceName);
     return 1;
+}
+
+// Takes paraLLEl-GS down before exit: its renderer waits for the shader compiles it started on other threads
+// (GSRenderer::kick_compilation_tasks), which otherwise still run in the driver while exit unloads it (issue
+// 340: a crash at exit on NVIDIA). Nothing may use the backend after this.
+extern "C" void port_gs_backend_close(void) {
+    delete gs;
+    gs = nullptr;
+    readback.reset();
+    readback_size = 0;
+    delete device;
+    device = nullptr;
+    delete context;
+    context = nullptr;
 }
 
 // The Vulkan context paraLLEl-GS draws on (--renderer gs)
