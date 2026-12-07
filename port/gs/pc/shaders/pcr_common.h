@@ -240,8 +240,10 @@ void pcr_take_record() {
                                       // Z / zmax, the viewport's depth range 0 to zmax * zscale, the GPU's depth clamp
 #define PCR_DECAL_LOSS_MARGIN 16u
 // (the scene renderer's) PCR_F_DECAL_LOSS_FAR without PCR_F_DECAL_LOSS: a decal textured from a drawn surface (the
-// lava), tested and written one Z nearer. The layers under it are other triangles on its plane, which the GS rounds to
-// its Z; exact Z can round them a Z past it, and it then lost to them in scattered pixels (map 063's lava edges)
+// lava), tested one Z nearer. The layers under it are other triangles on its plane, which the GS rounds to its Z; exact
+// Z can round them a Z past it, and it then lost to them in scattered pixels (map 063's lava edges). It writes no depth
+// (scn_build.cpp's surface_tie): written, the nudged Z made the next layer on its plane lose in half of each whole Z,
+// stripes across the reflection's water (issue 336)
 #define PCR_SURFACE_TIE_MARGIN 1u
 #define PCR_COUNT_BIT 0x80000000u  // (trace_draw: the developers' tie counter's slot, pcr_prim.h's pcr_count_ties)
 #define PCR_NO_TRACE 0xFFFFFFFFu
