@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../port/platform/shaders"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-shaders=(fullscreen.vert screen_scanlines.frag screen_crt.frag screen_crt_curved.frag screen_hyllian_lines.frag
+shaders=(fullscreen.vert screen_scanlines.frag screen_crt.frag screen_crt_curved.frag screen_retro.frag screen_hyllian_lines.frag
          screen_hyllian.frag)
 for shader in "${shaders[@]}"; do
     name="${shader//./_}_spirv"

@@ -23,6 +23,8 @@
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan.h>
 
+#include <chrono>
+
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 
@@ -59,6 +61,12 @@ extern "C" {
 }
 
 namespace {
+
+// When this presenter started: the screen shaders' clock, for the tape's grain and band (screen.glsl's retro_time)
+std::chrono::steady_clock::time_point retro_clock_start() {
+    static const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    return start;
+}
 
 // ---- Vulkan's functions, from the PC renderer's instance and device -------------------------------
 #define INSTANCE_FUNCTIONS(X)                                                                              \
@@ -1953,6 +1961,29 @@ extern "C" int port_vk_present(const uint32_t *pixels, uint32_t width, uint32_t 
         screen.curvature = port_settings.crt_curvature != 0;
         screen.scanlines = float(port_settings.crt_scanlines) / 100.0f;
         screen.brightness = float(port_settings.crt_brightness) / 100.0f;
+        screen.retro = {
+            float(port_settings.retro_pixels),
+            float(port_settings.retro_bits),
+            float(port_settings.retro_dither),
+            float(port_settings.retro_dither_amount) / 100.0f,
+            port_settings.retro_gray != 0 ? 1.0f : 0.0f,
+            float(port_settings.retro_tint),
+            float(port_settings.retro_gamma) / 100.0f,
+            float(port_settings.retro_contrast) / 100.0f,
+            float(port_settings.retro_saturation) / 100.0f,
+            float(port_settings.retro_scanlines) / 100.0f,
+            port_settings.retro_curvature != 0 ? 1.0f : 0.0f,
+            float(port_settings.retro_vignette) / 100.0f,
+            float(port_settings.retro_brightness) / 100.0f,
+            float(port_settings.retro_vhs_chroma),
+            float(port_settings.retro_vhs_wobble) / 100.0f,
+            float(port_settings.retro_vhs_noise) / 100.0f,
+            float(port_settings.retro_vhs_cut) / 100.0f,
+            float(port_settings.retro_vhs_slip) / 100.0f,
+            float(port_settings.retro_vhs_bars) / 100.0f,
+            // the tape's grain and band move with the clock, not the game's time (a paused game still looks taped)
+            std::chrono::duration<float>(std::chrono::steady_clock::now() - retro_clock_start()).count(),
+        };
         // (the PC renderer's picture written before, read by the fragment shaders)
         VkMemoryBarrier read = {VK_STRUCTURE_TYPE_MEMORY_BARRIER};
         read.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;

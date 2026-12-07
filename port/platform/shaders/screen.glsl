@@ -10,6 +10,27 @@ layout(push_constant) uniform ScreenConstants {
     float curvature;     // 1: on
     float scanlines;     // SCANLINES_STRENGTH
     float brightness;    // BRIGHTBOOST
+    // The retro shader's (screen_retro.frag; port/include/port/screen_shader.h's PortRetroLook)
+    float retro_pixels;         // game pixels a block
+    float retro_bits;           // bits a colour channel
+    float retro_dither;         // PORT_RETRO_DITHER_
+    float retro_dither_amount;  // 0..1
+    float retro_gray;           // 0 or 1
+    float retro_tint;           // PORT_RETRO_TINT_
+    float retro_gamma;          // 1: the picture's
+    float retro_contrast;
+    float retro_saturation;
+    float retro_scanlines;      // 0..1
+    float retro_curvature;      // 0 or 1
+    float retro_vignette;       // 0..1
+    float retro_brightness;     // 1..2
+    float retro_vhs_chroma;     // game pixels the colour comes apart
+    float retro_vhs_wobble;     // 0..1
+    float retro_vhs_noise;      // 0..1
+    float retro_vhs_cut;        // 0..1
+    float retro_vhs_slip;       // 0..1
+    float retro_vhs_bars;       // 0..1
+    float retro_time;           // the clock, seconds
 } screen;
 
 layout(location = 0) out vec4 out_color;
