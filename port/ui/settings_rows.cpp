@@ -883,9 +883,10 @@ void reset_bindings() {
 }
 
 const char binding_help[] =
-    "Each action has two slots for keys or mouse buttons and one for a controller button.\nLeft and Right choose the "
-    "slot; Enter (or a click on it) waits for the next key or button, which goes there. Delete (or a right click) "
-    "empties the slot. F1 or five seconds stop the waiting.";
+    "Each action has two slots for keys or mouse buttons and two for controller buttons: a face button or a shoulder, "
+    "a trigger, or an extra button such as a paddle when the system shows it.\nLeft and Right choose the slot; Enter "
+    "(or a click on it) waits for the next key or button, which goes there. Delete (or a right click) empties the "
+    "slot. F1 or five seconds stop the waiting.";
 
 // The section's titles, before the action they come before (port/include/port/controls.h's order)
 struct BindingGroup {
@@ -1920,7 +1921,7 @@ bool SettingsRows::listening(int tab, int index, int slot) const {
 std::string SettingsRows::slot_text(int tab, int index, int slot) const {
     if (listening(tab, index, slot)) {
         // (the prompts along the bottom say what to press: the controller's slot is narrow)
-        return slot == BINDING_PAD_SLOT ? "Press..." : "Press a key...";
+        return slot >= BINDING_PAD_SLOT ? "Press..." : "Press a key...";
     }
     int binding = port_controls_binding(row(tab, index).action, slot);
     if (binding == BINDING_NONE) {

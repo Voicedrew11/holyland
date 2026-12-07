@@ -140,7 +140,7 @@
 {"Left Click", "Clic sinistro"},
 {"Right Click", "Clic destro"},
 {"Middle Click", "Clic centrale"},
-{"Each action has two slots for keys or mouse buttons and one for a controller button.\nLeft and Right choose the slot; Enter (or a click on it) waits for the next key or button, which goes there. Delete (or a right click) empties the slot. F1 or five seconds stop the waiting.", "Ogni azione ha due slot per tasti o pulsanti del mouse e uno per un pulsante del controller.\nSinistra e Destra scelgono lo slot; Invio (o un clic sullo slot) attende il prossimo tasto o pulsante, che finisce lì. Canc (o un clic destro) svuota lo slot. F1 o cinque secondi interrompono l'attesa."},
+{"Each action has two slots for keys or mouse buttons and two for controller buttons: a face button or a shoulder, a trigger, or an extra button such as a paddle when the system shows it.\nLeft and Right choose the slot; Enter (or a click on it) waits for the next key or button, which goes there. Delete (or a right click) empties the slot. F1 or five seconds stop the waiting.", "Ogni azione ha due slot per tasti o pulsanti del mouse e due per i pulsanti del controller: un tasto frontale o un dorsale, un grilletto, o un tasto extra come una paletta quando il sistema lo mostra.\nSinistra e Destra scelgono lo slot; Invio (o un clic sopra) attende il prossimo tasto o pulsante, che va lì. Canc (o un clic destro) svuota lo slot. F1 o cinque secondi fermano l'attesa."},
 {"PS2 buttons", "Pulsanti PS2"},
 {"Walking and looking", "Camminare e guardare"},
 {"Play", "Gioco"},

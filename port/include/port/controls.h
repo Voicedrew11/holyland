@@ -92,8 +92,8 @@ typedef enum {
     ACTION_COUNT
 } PortAction;
 
-/* Each action has three slots: two keys or mouse buttons, and a controller button */
-#define BINDING_SLOTS 3
+/* Each action has four slots: two keys or mouse buttons, and two controller buttons */
+#define BINDING_SLOTS 4
 #define BINDING_PAD_SLOT 2
 
 /* A binding is a kind and SDL's code for the input */
@@ -102,6 +102,8 @@ typedef enum {
 #define BINDING_MOUSE 0x20000   /* | SDL's mouse button: 1 left, 2 middle, 3 right, 4 and 5 the side ones */
 #define BINDING_PAD 0x30000     /* | SDL_GamepadButton */
 #define BINDING_TRIGGER 0x40000 /* | SDL_GamepadAxis: the two triggers */
+#define BINDING_JOY 0x50000     /* | a joystick button SDL's mapping does not give a gamepad button: a paddle, an
+                                   extra button of a controller the mapping does not name */
 #define BINDING_KIND(b) ((b) & 0x7FFF0000)
 #define BINDING_CODE(b) ((b) & 0xFFFF)
 
@@ -109,7 +111,8 @@ const char *port_controls_action_label(int action); /* "Cross", "Left stick up",
 const char *port_controls_action_id(int action);    /* "cross", "left_stick_up": settings.json's names */
 int port_controls_action_used(int action); /* the action means something (its mod is on) */
 /* An action's binding slots: all of them, or for Run (keys and mouse buttons only: a controller has no Run) those
-   before the controller's */
+   before the controller's. The two from BINDING_PAD_SLOT take a controller's buttons, triggers and extra buttons;
+   the two before them take keys and mouse buttons, so one action can sit on two keys and two buttons at once. */
 static inline int port_controls_action_slots(int action) {
     return action == ACTION_RUN ? BINDING_PAD_SLOT : BINDING_SLOTS;
 }

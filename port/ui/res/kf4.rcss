@@ -500,7 +500,7 @@ body.no-help #help {
 
 /* the rows (their headings' lines too) as wide as a binding's name and slots, not the whole width the help left */
 body.no-help #rows {
-	max-width: 648dp;
+	max-width: 700dp;
 }
 
 #help {
