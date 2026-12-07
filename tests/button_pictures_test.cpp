@@ -221,6 +221,32 @@ void test_xbox_letters() {
     CHECK(cell_has(fine, button_named("triangle"), 232, 200, 84));
 }
 
+// A controller style shows the button bound: square on RB shows "RB" (light grey, no X's blue), square on cross's
+// button that one's letter or symbol, triangle unbound the body bare
+void test_pads_bound() {
+    ButtonLooks looks = looks_of(ButtonStyle::xbox);
+    looks.pads[size_t(FaceButton::square)] = PadButton::right_shoulder;
+    looks.pads[size_t(FaceButton::circle)] = PadButton::south;
+    looks.pads[size_t(FaceButton::triangle)] = PadButton::unbound;
+    std::vector<uint32_t> fine = enlarged_as_read(flat_sheet(), width, height, k);
+    CHECK(draw_listed_buttons(sheet, flat_sheet(), width, height, fine, looks));
+    CHECK(!cell_has(fine, button_named("square"), 92, 148, 228));
+    CHECK(cell_has(fine, button_named("square"), 214, 214, 214));
+    CHECK(cell_has(fine, button_named("circle"), 118, 196, 92)); // (A's green)
+    CHECK(!cell_has(fine, button_named("circle"), 222, 92, 80));
+    CHECK(!cell_has(fine, button_named("triangle"), 232, 200, 84));
+    CHECK(!cell_has(fine, button_named("triangle"), 214, 214, 214));
+    CHECK(cell_has(fine, button_named("cross"), 118, 196, 92)); // (left as it is)
+
+    looks.style = ButtonStyle::playstation;
+    fine = enlarged_as_read(flat_sheet(), width, height, k);
+    CHECK(draw_listed_buttons(sheet, flat_sheet(), width, height, fine, looks));
+    const data::Button &cross = button_named("cross"), &square = button_named("square");
+    CHECK(cell_has(fine, button_named("circle"), cross.r, cross.g, cross.b)); // (cross's symbol in circle's place)
+    CHECK(!cell_has(fine, square, square.r, square.g, square.b));
+    CHECK(cell_has(fine, square, 214, 214, 214)); // ("R1")
+}
+
 // Whether any finer texel of a button's cell is a light legend (every colour channel at least `light`)
 bool cell_has_light(const std::vector<uint32_t> &fine, const data::Button &b, uint32_t light) {
     for (uint32_t y = 0; y < data::cell * k; y++) {
@@ -301,6 +327,12 @@ void test_looks_hash() {
     CHECK(a.hash() != b.hash());
     CHECK(looks_of(ButtonStyle::disc).hash() == 0);
     CHECK(looks_of(ButtonStyle::xbox).hash() != looks_of(ButtonStyle::playstation).hash());
+    // (the controller's buttons count for the controllers' styles only)
+    ButtonLooks c = looks_of(ButtonStyle::xbox), d = c;
+    d.pads[0] = PadButton::right_trigger;
+    CHECK(c.hash() != d.hash() && !(c == d));
+    c.style = d.style = ButtonStyle::keyboard;
+    CHECK(c.hash() == d.hash());
 }
 
 // The hints as the Item menu draws them (measured in the game): the "Keys" hint shows more of the sheet's rows than
@@ -343,6 +375,7 @@ int main() {
     test_faint_background_kept();
     test_others_left_alone();
     test_xbox_letters();
+    test_pads_bound();
     test_keyboard_keys();
     test_key_widths();
     test_key_text();

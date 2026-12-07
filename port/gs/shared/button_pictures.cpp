@@ -365,6 +365,29 @@ constexpr std::array<XboxLetter, face_button_count> xbox_letters = {{
 }};
 constexpr float xbox_letter_height = 11.0f; // (a capital's, texels)
 
+// A shoulder's or trigger's name on the body in the keys' letters, each style's (PadButton's order from left_shoulder),
+// and its colour
+constexpr std::array<const char *, 4> playstation_shoulders = {"L1", "R1", "L2", "R2"};
+constexpr std::array<const char *, 4> xbox_shoulders = {"LB", "RB", "LT", "RT"};
+constexpr std::array<double, 3> shoulder_colour = {214, 214, 214};
+constexpr float shoulder_letter_height = 7.0f; // (two letters inside the body's 21 texels)
+
+// A button with a face button's symbol, whose shape and colour are drawn in another face button's place
+// (the shapes are measured from the cell's corner); nullptr when there is none
+const data::Button *symbol_button(std::span<const data::Button> buttons, FaceButton face) {
+    static constexpr std::array<std::string_view, face_button_count> names = {"cross", "circle", "square", "triangle"};
+    for (const data::Button &button : buttons) {
+        if (names[size_t(face)] == button.symbol) {
+            return &button;
+        }
+    }
+    return nullptr;
+}
+
+bool is_face(PadButton pad) {
+    return pad <= PadButton::north;
+}
+
 // One button drawn again in a style
 struct Redraw {
     const data::Button &button;
@@ -372,18 +395,53 @@ struct Redraw {
     const Cell &cell;
     const CellTerms &shared;
     const ButtonLooks &looks;
+    std::span<const data::Button> picture_buttons; // (all of the picture's)
     std::span<uint32_t> fine;
     uint32_t fine_width;
 };
 
+// The body with text on it (a shoulder's name), or bare (no text)
+void draw_named(const Redraw &r, const char *name) {
+    if (name == nullptr) {
+        draw_round_button(r.button, r.cell, r.shared, [](double, double) { return false; }, shoulder_colour, r.fine,
+                          r.fine_width);
+        return;
+    }
+    const LetterText text(key_font(), name, float(data::centre), float(data::centre), shoulder_letter_height);
+    draw_round_button(
+        r.button, r.cell, r.shared, [&](double x, double y) { return text.ink(float(x), float(y)) >= 0.5f; },
+        shoulder_colour, r.fine, r.fine_width);
+}
+
+// A controller style's button that is no face button: its shoulder's or trigger's name, or the body bare
+void draw_not_face(const Redraw &r, PadButton pad, const std::array<const char *, 4> &shoulders) {
+    const bool shoulder = pad >= PadButton::left_shoulder && pad <= PadButton::right_trigger;
+    draw_named(r, shoulder ? shoulders[size_t(pad) - size_t(PadButton::left_shoulder)] : nullptr);
+}
+
 void draw_playstation(const Redraw &r) {
-    const std::array<double, 3> colour = {double(r.button.r), double(r.button.g), double(r.button.b)};
-    draw_round_button(r.button, r.cell, r.shared, [&](double x, double y) { return is_ink(r.button, x, y, 0); }, colour,
+    const PadButton pad = r.looks.pads[size_t(r.face)];
+    const data::Button *symbol = nullptr;
+    if (is_face(pad)) { // (its own; else the picture's, else any picture's: a hints' sheet may lack one)
+        symbol = FaceButton(pad) == r.face ? &r.button : symbol_button(r.picture_buttons, FaceButton(pad));
+        symbol = symbol ? symbol : symbol_button(data::buttons, FaceButton(pad));
+    }
+    if (symbol == nullptr) {
+        draw_not_face(r, pad, playstation_shoulders);
+        return;
+    }
+    const std::array<double, 3> colour = {double(symbol->r), double(symbol->g), double(symbol->b)};
+    draw_round_button(r.button, r.cell, r.shared, [&](double x, double y) { return is_ink(*symbol, x, y, 0); }, colour,
                       r.fine, r.fine_width);
 }
 
 void draw_xbox(const Redraw &r) {
-    const XboxLetter &letter = xbox_letters[size_t(r.face)];
+    const PadButton pad = r.looks.pads[size_t(r.face)];
+    if (!is_face(pad)) {
+        draw_not_face(r, pad, xbox_shoulders);
+        return;
+    }
+    const XboxLetter &letter = xbox_letters[size_t(pad)];
     const LetterText text(xbox_font(), letter.letter, float(data::centre), float(data::centre), xbox_letter_height);
     draw_round_button(
         r.button, r.cell, r.shared, [&](double x, double y) { return text.ink(float(x), float(y)) >= 0.5f; },
@@ -436,6 +494,10 @@ uint64_t ButtonLooks::hash() const {
             }
             h = (h ^ 0xFF) * 0x100000001b3ull;
         }
+        return h;
+    }
+    for (PadButton pad : pads) { // (the controllers' show the controller's buttons)
+        h = (h ^ uint8_t(pad)) * 0x100000001b3ull;
     }
     return h;
 }
@@ -549,7 +611,8 @@ bool draw_listed_buttons(size_t picture, std::span<const uint32_t> colours, uint
             continue;
         }
         const Cell cell = cell_at(colours, width, button.cell_x, button.cell_y);
-        style->draw({button, *face, cell, shared, looks, fine, width * k});
+        style->draw({button, *face, cell, shared, looks,
+                     std::span<const data::Button>(&data::buttons[p.first_button], p.button_count), fine, width * k});
         // (the hints' wider keys, at their width where hint_parts shows them)
         if (on_hints && looks.style == ButtonStyle::keyboard) {
             const std::string &key = looks.keys[size_t(*face)];

@@ -77,7 +77,9 @@ static int glyphs_drawn(int glyphs) {
     }
 }
 
-/* The buttons' style and the keys bound to the face buttons, to the renderer (main thread) */
+_Static_assert(GSN_PAD_SOUTH + PORT_PAD_OTHER == GSN_PAD_NONE, "controls.h's PortPadButton in gsn.h's GSN_PAD_ order");
+
+/* The buttons' style and the keys and controller buttons bound to the face buttons, to the renderer (main thread) */
 static void send_glyphs(int asked_glyphs) {
     int glyphs = glyphs_drawn(asked_glyphs);
     static const int faces[4] = {ACTION_CROSS, ACTION_CIRCLE, ACTION_SQUARE, ACTION_TRIANGLE};
@@ -87,6 +89,7 @@ static void send_glyphs(int asked_glyphs) {
 
     for (int i = 0; i < 4; i++) {
         first_key_of(faces[i], asked.keys[i], sizeof(asked.keys[i]));
+        asked.pads[i] = GSN_PAD_SOUTH + (int)port_controls_pad_button(faces[i]); /* (PORT_PAD_OTHER: GSN_PAD_NONE) */
         atomic_store(&face_widths_u[i], glyphs == GSN_GLYPHS_KEYBOARD ? gsr_key_width_u(asked.keys[i]) : 1.0f);
     }
     gsr_set_glyphs(&asked);
@@ -1111,7 +1114,7 @@ int port_hint_parts(float x0, float x1, float y0, float y1, float u0, float u1, 
 
 void port_gs_glyph_keys_changed(void) {
 #ifdef KF4_HAVE_PARALLEL_GS
-    if (glyphs_drawn(port_options.glyphs) == GSN_GLYPHS_KEYBOARD) {
+    if (glyphs_drawn(port_options.glyphs) != GSN_GLYPHS_ORIGINAL) { /* (every style but the disc's shows bindings) */
         port_gs_set_glyphs(port_options.glyphs);
     }
 #endif

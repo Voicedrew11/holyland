@@ -226,6 +226,7 @@ add_library(kf4_port STATIC
     port/sdk/mpeg2.c
     port/sdk/libpad.c
     port/sdk/controls.c
+    port/sdk/controller_layouts.c
     port/sdk/twin_stick.c
     port/sdk/walk_keys.c
     port/sdk/libsdr.c
@@ -1294,6 +1295,20 @@ if(NOT WIN32)
 endif()
 if(KF4_TESTS)
     add_test(NAME twin_stick COMMAND twin_stick_test)
+endif()
+
+# A controller's layouts in play: each layout's buttons, none pressing two actions (port/sdk/controller_layouts.c)
+if(TARGET SDL3::SDL3)
+    add_executable(controller_layouts_test tests/controller_layouts_test.c port/sdk/controller_layouts.c)
+    target_include_directories(controller_layouts_test PRIVATE port/include)
+    target_compile_definitions(controller_layouts_test PRIVATE KF4_HAVE_SDL)
+    target_link_libraries(controller_layouts_test PRIVATE SDL3::SDL3)
+    if(NOT WIN32)
+        target_compile_options(controller_layouts_test PRIVATE -Wall -Wextra -Wshadow)
+    endif()
+    if(KF4_TESTS)
+        add_test(NAME controller_layouts COMMAND controller_layouts_test)
+    endif()
 endif()
 
 # The keyboard's walking: W A S D as the game's walking buttons, twin-stick on or off (port/sdk/walk_keys.c)

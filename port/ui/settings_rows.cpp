@@ -18,6 +18,7 @@ extern "C" {
 #include "port/automap.h"
 #include "port/cheats.h"
 #include "port/cinematic.h"
+#include "port/controller_layouts.h"
 #include "port/controls.h"
 #include "port/disc_release.h"
 #include "port/game_restart.h"
@@ -711,6 +712,34 @@ const SettingRow graphics_rows[] = {
 };
 
 // ---- Controls -------------------------------------------------------------------------------------------------------
+// (port/include/port/controller_layouts.h's order)
+const Choice controller_layouts[] = {{"Original", CONTROLLER_LAYOUT_ORIGINAL},
+                                     {"Modern", CONTROLLER_LAYOUT_MODERN},
+                                     {"Modern (Triggers)", CONTROLLER_LAYOUT_MODERN_TRIGGERS}};
+static_assert(std::size(controller_layouts) == CONTROLLER_LAYOUT_COUNT);
+int get_controller_layout() {
+    return port_controls_layout();
+}
+// A modern layout leaves side steps and looking to the sticks: twin-stick comes on with it
+void set_controller_layout(int layout) {
+    port_controls_set_layout(layout);
+    if (layout != CONTROLLER_LAYOUT_ORIGINAL) {
+        port_twin_stick_set(1);
+    }
+    changed();
+}
+
+int get_trigger_press() {
+    return port_controls_trigger_press();
+}
+void set_trigger_press(int percent) {
+    port_controls_set_trigger_press(percent);
+    changed();
+}
+void describe_trigger_press(int percent, char *out, size_t size) {
+    std::snprintf(out, size, "%d%%", percent);
+}
+
 int get_twin_stick() {
     return port_twin_stick_setting() != 0;
 }
@@ -811,6 +840,11 @@ const char menu_mouse_help[] =
     "bindings.";
 
 const SettingRow controls_rows[] = {
+    {"Controller Layout",
+     "The controller's buttons in play. Original: the PS2's, or your Key Bindings.\nModern: RB attacks, LB casts, X "
+     "uses the shortcut.\nModern (Triggers): RT attacks, LT casts, RB acts (A too), LB uses the shortcut.\nMenus keep "
+     "the original buttons. A modern layout turns on Twin-Stick Controls.",
+     RowKind::choice, controller_layouts, {}, get_controller_layout, set_controller_layout},
     {"Twin-Stick Controls", "Left stick moves and strafes, right stick looks. Off uses the original layout.",
      RowKind::toggle, on_off, {}, get_twin_stick, set_twin_stick},
     {"Stick Turn Speed",
@@ -825,6 +859,9 @@ const SettingRow controls_rows[] = {
     {"Instant WASD Acceleration",
      "W A S D walk at full speed at once. Off: they speed up and slow down as the game's own walking does.",
      RowKind::toggle, on_off, {}, get_instant_wasd, set_instant_wasd},
+    {"Trigger Press Point", "How far LT and RT are pulled before they press. Lower presses sooner.", RowKind::number,
+     {}, {PORT_TRIGGER_PRESS_MIN, PORT_TRIGGER_PRESS_MAX, 5}, get_trigger_press, set_trigger_press, nullptr,
+     describe_trigger_press},
     {"Mouse", "", RowKind::heading},
     {"Mouse Sensitivity", "", RowKind::number, {}, {25, 400, 5}, get_sensitivity, set_sensitivity, nullptr,
      describe_sensitivity},

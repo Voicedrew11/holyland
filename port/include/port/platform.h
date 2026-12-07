@@ -514,7 +514,8 @@ void port_gs_set_native_2d(int mode);
 void port_gs_set_font(int font);
 /* The controller's buttons the menus show (port_options.glyphs, GSN_GLYPHS_*), from the next vblank */
 void port_gs_set_glyphs(int glyphs);
-/* The keys bound to the face buttons changed: the keyboard's buttons drawn again with them (main thread) */
+/* The bindings of the face buttons changed: the keyboard's and the controllers' buttons drawn again with them (main
+   thread) */
 void port_gs_glyph_keys_changed(void);
 /* The device the player uses changed (port_controls_device): with PORT_GLYPHS_AUTO, its buttons drawn (main thread) */
 void port_gs_glyph_device_changed(void);

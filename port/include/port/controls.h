@@ -128,6 +128,20 @@ void port_controls_reset(void); /* the defaults, mouse included */
 /* For people ("Space", "Mouse left", "Pad A") and for settings.json ("key:Space", "mouse:left",
    "pad:a", "trigger:lefttrigger"); 0 when the text is no binding. */
 void port_controls_binding_label(int binding, char *out, size_t size);
+/* The controller button an action is bound to (its controller slot), as the menus' hints show it: a face button
+   (SDL's south: cross, A), a shoulder, a trigger, or PORT_PAD_OTHER (unbound, the d-pad, a stick's press) */
+typedef enum {
+    PORT_PAD_SOUTH,
+    PORT_PAD_EAST,
+    PORT_PAD_WEST,
+    PORT_PAD_NORTH,
+    PORT_PAD_LEFT_SHOULDER,
+    PORT_PAD_RIGHT_SHOULDER,
+    PORT_PAD_LEFT_TRIGGER,
+    PORT_PAD_RIGHT_TRIGGER,
+    PORT_PAD_OTHER
+} PortPadButton;
+PortPadButton port_controls_pad_button(int action);
 void port_controls_binding_text(int binding, char *out, size_t size);
 int port_controls_binding_parse(const char *text, int *binding);
 
@@ -143,6 +157,17 @@ void port_controls_set_mouse(double sensitivity, int invert_y);
    it is read. Off by default. */
 int port_controls_mouse_lead(void);
 void port_controls_set_mouse_lead(int on);
+/* The controller's layout in play, a ControllerLayout (port/include/port/controller_layouts.h): Original by default.
+   Setting it changes nothing else (the player menu turns twin-stick on with a modern one). */
+int port_controls_layout(void);
+void port_controls_set_layout(int layout);
+/* How far a trigger bound as a button (LT, RT) is pulled before it presses, in percent of its travel: 50 by
+   default, as before 2026-12 */
+#define PORT_TRIGGER_PRESS_MIN 5
+#define PORT_TRIGGER_PRESS_MAX 95
+#define PORT_TRIGGER_PRESS_DEFAULT 50
+int port_controls_trigger_press(void);
+void port_controls_set_trigger_press(int percent);
 
 /* Rebinding: the next key, mouse button or controller button pressed goes into the slot. F1 or five
    seconds cancel, Delete clears it. */
