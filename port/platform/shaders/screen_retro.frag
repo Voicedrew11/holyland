@@ -2,8 +2,9 @@
 #extension GL_GOOGLE_include_directive : require
 // The retro look (PORT_SCREEN_RETRO): the picture drawn as a smaller, shallower screen shows it. The game's pixels
 // become blocks of the size the player chose, each block one colour of the colour depth's few levels, the values
-// between two of them split by an ordered dither; then the usual CRT extras (gaps between the lines, a curved tube,
-// dark corners) over it. Every part is a setting (port/include/port/settings.h's retro_*, the player menu's Retro).
+// between two of them split by an ordered dither; then a worn tape's faults and the usual CRT extras (gaps between
+// the lines, a curved tube, dark corners) over it. Every part is a setting (port/include/port/settings.h's
+// retro_*, the player menu's Retro).
 #include "screen.glsl"
 
 // The game's lines: the grid's beams, two of them a beam when the picture is short on the screen
@@ -29,7 +30,7 @@ float bayer8(ivec2 p) {
                                   63.0, 31.0, 55.0, 23.0, 61.0, 29.0, 53.0, 21.0);
     return (m[(p.y & 7) * 8 + (p.x & 7)] + 0.5) / 64.0;
 }
-// Not a pattern: a hash of the block, for a grain instead of a grid
+// Not a pattern: a hash of the position, for a grain instead of a grid
 float hashed(ivec2 p) {
     uint h = uint(p.x) * 374761393u + uint(p.y) * 668265263u;
     h = (h ^ (h >> 13)) * 1274126177u;
@@ -37,7 +38,7 @@ float hashed(ivec2 p) {
     return float(h & 0xffffu) / 65536.0;
 }
 
-// Smooth noise between the hash's points: the tape's dirt, a blotch to a few blocks
+// Smooth noise between the hash's points: soft blotches, for the tape's dirt
 float blotches(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     vec2 u = f * f * (3.0 - 2.0 * f);
@@ -46,6 +47,23 @@ float blotches(vec2 p) {
     float c = hashed(ivec2(i + vec2(0.0, 1.0)));
     float d = hashed(ivec2(i + vec2(1.0, 1.0)));
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+// The picture at a point of the letterbox, as the game's pixels showed it: the block's centre texel
+vec3 sample_block(vec2 uv, vec2 grid, float pixels, vec2 texels) {
+    vec2 g = uv * grid;
+    vec2 cell = floor(g / pixels);
+    vec2 centre = (cell + 0.5) * pixels;
+    return picture_texel(ivec2(floor(centre * texels)));
+}
+
+// A tape's colour: brightness on its own, the colour carried at a quarter of the band
+vec3 to_yiq(vec3 c) {
+    return vec3(dot(c, vec3(0.299, 0.587, 0.114)), dot(c, vec3(0.596, -0.274, -0.322)),
+                dot(c, vec3(0.211, -0.523, 0.312)));
+}
+vec3 to_rgb(vec3 y) {
+    return vec3(y.x + 0.956 * y.y + 0.621 * y.z, y.x - 0.272 * y.y - 0.647 * y.z, y.x - 1.106 * y.y + 1.703 * y.z);
 }
 
 // The tint, over the picture (usually grey by then)
@@ -95,35 +113,51 @@ void main() {
     const float lines = game_lines();
     const vec2 size = vec2(textureSize(picture, 0));
     const vec2 texels = size / vec2(columns, lines); // the picture's texels a game pixel
+    const vec2 grid = vec2(columns, lines);
     const float pixels = clamp(screen.retro_pixels, 1.0, 8.0);
-    // The tape slips: now and then the whole picture jumps up a little and wraps round, as a cassette's does (5
-    // pictures in 100). The offY the effect takes is a tenth of the picture at most.
-    const float picture = floor(screen.retro_time * 30.0);
-    if (screen.retro_vhs_slip > 0.0 && hashed(ivec2(int(picture), 91)) < 0.05) {
-        uv.y -= hashed(ivec2(int(picture), 7)) * 0.1 * screen.retro_vhs_slip;
-    }
-    // The track sways it: one slow wave down the picture (cos((y + cos(t / 4)) * 100) / distortion), three game
-    // pixels either way at most
+    const float frame = floor(screen.retro_time * 30.0); // the tape's pictures, 30 a second
+    const float line = floor(uv.y * lines);
+
+    // The tape's faults, all off unless a preset turns them on
+    const float band = fract(screen.retro_time * 0.045); // the tracking band, drifting up the picture
+    const float in_band =
+        screen.retro_vhs_cut > 0.0 ? smoothstep(0.05, 0.0, abs(uv.y - band)) * screen.retro_vhs_cut : 0.0;
+    const float head_h = 0.03 * screen.retro_vhs_bars; // the head switch's strip along the bottom
+    const float head = head_h > 0.0 ? smoothstep(head_h, head_h * 0.4, uv.y) : 0.0;
+
+    vec2 at = uv;
     if (screen.retro_vhs_wobble > 0.0) {
-        uv.x += cos((uv.y + cos(screen.retro_time * 0.25)) * 100.0) * screen.retro_vhs_wobble * 3.0 / columns;
+        // every line shifts a little of its own, each picture, and far more inside the band (game pixels)
+        at.x -= (hashed(ivec2(int(line), int(frame))) - 0.5) * (0.7 + 16.0 * in_band) * screen.retro_vhs_wobble /
+                columns;
     }
-    uv = fract(uv); // (the tape's own wrap: what leaves one edge comes in at the other)
+    if (head > 0.0) {
+        // the head switch drags the bottom lines sideways, ragged
+        at.x -= head * (12.0 + 8.0 * hashed(ivec2(int(line), int(frame) + 7))) * screen.retro_vhs_bars / columns;
+    }
+    if (screen.retro_vhs_slip > 0.0 && hashed(ivec2(int(frame), 91)) < 0.01) {
+        // now and then the picture jumps up and wraps round, as a cassette's does
+        at.y -= (0.02 + hashed(ivec2(int(frame), 7)) * 0.06) * screen.retro_vhs_slip;
+    }
+    at = fract(at);
 
-    const vec2 g = uv * vec2(columns, lines);
-    const vec2 cell = floor(g / pixels);                        // the block, in game pixels
-    const vec2 centre = (cell + 0.5) * pixels;                  // its centre
-    ivec2 texel = ivec2(floor(centre * texels));                // the picture there (display values)
-
-    // The tape's colour comes apart from its brightness, most at the edges (the effect's amount * distance from
-    // the middle): red one way, blue the other
+    // The picture: brightness sharp, the colour smeared to the right and late, as a tape's is
     vec3 c;
-    const float apart = screen.retro_vhs_chroma * distance(uv, vec2(0.5)) * 2.0 * texels.x;
-    if (apart >= 0.5) {
-        int o = int(apart);
-        c = vec3(picture_texel(texel + ivec2(o, 0)).r, picture_texel(texel).g,
-                 picture_texel(texel - ivec2(o, 0)).b);
+    if (screen.retro_vhs_chroma > 0.0) {
+        float y = to_yiq(sample_block(at, grid, pixels, texels)).x;
+        vec2 chroma = vec2(0.0);
+        float weight = 0.0;
+        for (int i = 0; i < 4; i++) {
+            float w = 1.0 - float(i) * 0.25;
+            chroma += to_yiq(sample_block(at - vec2(screen.retro_vhs_chroma * (1.0 + float(i) * 1.5) / columns, 0.0),
+                                          grid, pixels, texels))
+                          .yz *
+                      w;
+            weight += w;
+        }
+        c = to_rgb(vec3(y, chroma / weight * 0.9));
     } else {
-        c = picture_texel(texel);
+        c = sample_block(at, grid, pixels, texels);
     }
 
     // The picture's own colour, then the player's: colour, contrast, gamma, grey, tint
@@ -140,7 +174,7 @@ void main() {
     float d = 0.5;
     const int pattern = int(screen.retro_dither + 0.5);
     if (pattern > 0) {
-        const ivec2 p = ivec2(cell);
+        const ivec2 p = ivec2(floor(uv * grid / pixels));
         float v = pattern == 1 ? bayer2(p) : pattern == 2 ? bayer4(p) : pattern == 3 ? bayer8(p) : hashed(p);
         d = mix(0.5, v, clamp(screen.retro_dither_amount, 0.0, 1.0));
     }
@@ -148,25 +182,20 @@ void main() {
     // The tint last, over the shades it has: a grey ramp stays a ramp of the tint's one colour
     c = tinted(c);
 
-    // The tape's dirt: a noise field that is mostly nothing with a few bright dashes in it, divided into the
-    // picture as the effect does (col2 = noise / col) and cut at the dashes' brightness: the white streaks of a
-    // worn tape, brightest over the picture's dark parts
+    // The tape's grain, a picture's own, and the white specks the band and the head switch carry
     if (screen.retro_vhs_noise > 0.0) {
-        vec2 dirt = vec2(uv.x * 6.0, uv.y * 110.0) + vec2(hashed(ivec2(int(picture), 3)) * 2.0 - 0.2,
-                                                          screen.retro_time * 0.02 +
-                                                              hashed(ivec2(int(picture), 5)) * 0.05);
-        float raw = 0.65 * blotches(dirt) + 0.35 * blotches(dirt * 2.3 + 17.0);
-        float dash = smoothstep(0.74, 0.96, raw) * (0.45 + 0.55 * raw);
-        if (dash > 0.0) {
-            vec3 dust = vec3(dash) / max(c, vec3(0.05));
-            dust = mix(c, dust, screen.retro_vhs_noise);
-            c = mix(c, dust, step(screen.retro_vhs_cut, dash));
-        }
+        float grain = hashed(ivec2(gl_FragCoord.xy) + ivec2(int(frame) * 127, int(frame) * 13));
+        c += (grain - 0.5) * 0.09 * screen.retro_vhs_noise;
+        float speck = step(0.992 - 0.006 * (in_band + head),
+                           hashed(ivec2(int(gl_FragCoord.x / 3.0), int(line) + int(frame) * 31)));
+        c = mix(c, vec3(0.88), speck * max(in_band, head) * screen.retro_vhs_noise);
     }
-    // The bars a tape's picture sits between: the top and the bottom cut where |y - 0.5| passes
-    if (screen.retro_vhs_bars > 0.0) {
-        float edge = 0.5 - 0.15 * screen.retro_vhs_bars;
-        c *= 1.0 - ceil(clamp(abs(screen_uv().y - 0.5) - edge, 0.0, 1.0));
+    // A worn tape's blacks are washed out, and its colour a little warm
+    if (screen.retro_vhs_noise + screen.retro_vhs_chroma + screen.retro_vhs_wobble + screen.retro_vhs_cut +
+            screen.retro_vhs_bars + screen.retro_vhs_slip >
+        0.0) {
+        c = c * 0.94 + 0.02;
+        c *= vec3(1.02, 1.0, 0.97);
     }
 
     // The gaps between the game's lines (the beams), brighter at their centres to keep the picture's brightness

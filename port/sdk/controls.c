@@ -596,6 +596,43 @@ unsigned int port_controls_run_held(unsigned int held, unsigned int action_bit) 
     return run ? held | action_bit : held & ~action_bit;
 }
 
+PortPadButton port_controls_pad_button(int action) {
+#ifdef KF4_HAVE_SDL
+    static const struct {
+        int binding;
+        PortPadButton button;
+    } shown[] = {
+        {PAD(SOUTH), PORT_PAD_SOUTH},
+        {PAD(EAST), PORT_PAD_EAST},
+        {PAD(WEST), PORT_PAD_WEST},
+        {PAD(NORTH), PORT_PAD_NORTH},
+        {PAD(LEFT_SHOULDER), PORT_PAD_LEFT_SHOULDER},
+        {PAD(RIGHT_SHOULDER), PORT_PAD_RIGHT_SHOULDER},
+        {TRIGGER(LEFT), PORT_PAD_LEFT_TRIGGER},
+        {TRIGGER(RIGHT), PORT_PAD_RIGHT_TRIGGER},
+    };
+    int binding = BINDING_NONE;
+    int slot;
+
+    for (slot = BINDING_PAD_SLOT; slot < port_controls_action_slots(action); slot++) {
+        int at = port_controls_binding(action, slot);
+
+        if (BINDING_KIND(at) == BINDING_PAD || BINDING_KIND(at) == BINDING_TRIGGER) {
+            binding = at;
+            break;
+        }
+    }
+    for (size_t i = 0; i < sizeof(shown) / sizeof(shown[0]); i++) {
+        if (shown[i].binding == binding) {
+            return shown[i].button;
+        }
+    }
+#else
+    (void)action;
+#endif
+    return PORT_PAD_OTHER;
+}
+
 #ifndef KF4_HAVE_SDL
 static void set_captured(int captured) {
     (void)captured;
@@ -805,42 +842,6 @@ int port_controls_binding_parse(const char *text, int *binding) {
     return 0;
 }
 
-PortPadButton port_controls_pad_button(int action) {
-#ifdef KF4_HAVE_SDL
-    static const struct {
-        int binding;
-        PortPadButton button;
-    } shown[] = {
-        {PAD(SOUTH), PORT_PAD_SOUTH},
-        {PAD(EAST), PORT_PAD_EAST},
-        {PAD(WEST), PORT_PAD_WEST},
-        {PAD(NORTH), PORT_PAD_NORTH},
-        {PAD(LEFT_SHOULDER), PORT_PAD_LEFT_SHOULDER},
-        {PAD(RIGHT_SHOULDER), PORT_PAD_RIGHT_SHOULDER},
-        {TRIGGER(LEFT), PORT_PAD_LEFT_TRIGGER},
-        {TRIGGER(RIGHT), PORT_PAD_RIGHT_TRIGGER},
-    };
-    int binding = BINDING_NONE;
-    int slot;
-
-    for (slot = BINDING_PAD_SLOT; slot < port_controls_action_slots(action); slot++) {
-        int at = port_controls_binding(action, slot);
-
-        if (BINDING_KIND(at) == BINDING_PAD || BINDING_KIND(at) == BINDING_TRIGGER) {
-            binding = at;
-            break;
-        }
-    }
-    for (size_t i = 0; i < sizeof(shown) / sizeof(shown[0]); i++) {
-        if (shown[i].binding == binding) {
-            return shown[i].button;
-        }
-    }
-#else
-    (void)action;
-#endif
-    return PORT_PAD_OTHER;
-}
 
 /* ---- Rebinding -------------------------------------------------------------------------------- */
 void port_controls_listen(int action, int slot) {

@@ -110,9 +110,9 @@ typedef struct {
     float vhs_chroma;    /* game pixels the colour comes apart at the edges (0 to 8) */
     float vhs_wobble;    /* the sideways wave, 0 to 1 (3 game pixels at 1) */
     float vhs_noise;     /* the tape's bright dashes, 0 to 1 */
-    float vhs_cut;       /* a dash must be brighter than this to show, 0 to 1 */
+    float vhs_cut;       /* the tracking band's strength, 0 to 1 */
     float vhs_slip;      /* the picture's jump, 0 to 1 (a tenth of its height at 1) */
-    float vhs_bars;      /* black bars at the top and bottom, 0 to 1 */
+    float vhs_bars;      /* the head switch strip's height, 0 to 1 */
     float time;          /* the clock, in seconds: the dashes, wave and slip move with it */
 } PortRetroLook;
 

@@ -61,9 +61,9 @@ typedef struct {
     int retro_vhs_chroma;     /* game pixels the colour comes apart at the picture's edges (0, off) */
     int retro_vhs_wobble;     /* the slow wave that sways the picture sideways, percent (0) */
     int retro_vhs_noise;      /* the tape's bright dashes, percent (0) */
-    int retro_vhs_cut;        /* how bright a dash must be to show: 0 all of them, 100 none (50) */
+    int retro_vhs_cut;        /* the tracking band's strength, percent (0) */
     int retro_vhs_slip;       /* how far the picture jumps now and then, percent of 10% of its height (0) */
-    int retro_vhs_bars;       /* black bars at the top and bottom, percent (0) */
+    int retro_vhs_bars;       /* the head switch strip's height, percent (0) */
     int widescreen;        /* the opt-in wide picture: PORT_SHAPE_ (port_options.widescreen; "off", "16:9", ...) */
     int widescreen_hud;    /* with it, the HUD's area: PORT_HUD_ (port_options.widescreen_hud; "corner", "16:9", ...) */
     int fov;               /* the 3D view's horizontal field, degrees at 4:3 (port_options.fov; 64, the game's) */
