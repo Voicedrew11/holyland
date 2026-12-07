@@ -253,7 +253,7 @@ paused game still looks taped.
 
 - `port/platform/shaders/screen_retro.frag` (`tools/screen_shaders.sh`), drawn like the others: the picture at its
   own size, the game's grid for its blocks and beams, the letterbox for everything else.
-- The push constants grew from 44 to 120 bytes (`screen.glsl`): Vulkan guarantees only 128, so a further part of the
+- The push constants grew from 44 to 124 bytes (`screen.glsl`): Vulkan guarantees only 128, so a further part of the
   look needs a uniform buffer rather than another push constant.
 - The tape's faults follow Retro Look Pro's `VHS_RetroLook`: `frac(y + _OffsetPosY)` for the slip, `cos((y + cos(t /
   4)) * 100) / _OffsetDistortion` for the wave, `_OffsetColor * distance(uv, 0.5) * 2` for the colour, the noise
