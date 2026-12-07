@@ -732,6 +732,21 @@ bool twin_stick_on() {
     return port_twin_stick_setting() != 0;
 }
 
+int get_invert_stick_x() {
+    return port_right_stick_invert_x();
+}
+void set_invert_stick_x(int on) {
+    port_right_stick_set_invert_x(on);
+    changed();
+}
+int get_invert_stick_y() {
+    return port_right_stick_invert_y();
+}
+void set_invert_stick_y(int on) {
+    port_right_stick_set_invert_y(on);
+    changed();
+}
+
 int get_instant_wasd() {
     return port_walk_keys_instant_setting() != 0;
 }
@@ -803,6 +818,10 @@ const SettingRow controls_rows[] = {
      "hard as the original.",
      RowKind::choice, stick_turn_speeds, {}, get_stick_turn_speed, set_stick_turn_speed, nullptr, nullptr, nullptr,
      twin_stick_on},
+    {"Invert Right Stick X", "Pushing the right stick left turns right.", RowKind::toggle, on_off, {},
+     get_invert_stick_x, set_invert_stick_x},
+    {"Invert Right Stick Y", "Pushing the right stick up looks down.", RowKind::toggle, on_off, {},
+     get_invert_stick_y, set_invert_stick_y},
     {"Instant WASD Acceleration",
      "W A S D walk at full speed at once. Off: they speed up and slow down as the game's own walking does.",
      RowKind::toggle, on_off, {}, get_instant_wasd, set_instant_wasd},

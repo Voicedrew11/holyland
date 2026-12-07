@@ -18,6 +18,7 @@
        "audio":    {"volume": 100, "mute": false},
        "controls": {"mouse_sensitivity": 1.0, "invert_y": false,
                     "instant_mouse_look": false, "twin_stick": false, "stick_turn_speed": 100,
+                    "invert_stick_x": false, "invert_stick_y": false,
                     "instant_wasd_accel": false,
                     "menu_mouse": ["cross", "circle", "cross"],
                     "bindings": {"square": ["key:Space", "mouse:left", "pad:x"]}},
@@ -294,6 +295,8 @@ static void read_controls(const cJSON *controls) {
     port_twin_stick_set(read_bool(controls, "twin_stick", 0));
     port_twin_stick_set_view_speed((int)read_number(controls, "stick_turn_speed", PORT_TWIN_STICK_VIEW_SPEED_MIN,
                                                     PORT_TWIN_STICK_VIEW_SPEED_MIN, PORT_TWIN_STICK_VIEW_SPEED_MAX));
+    port_right_stick_set_invert_x(read_bool(controls, "invert_stick_x", 0));
+    port_right_stick_set_invert_y(read_bool(controls, "invert_stick_y", 0));
     port_walk_keys_set_instant(read_bool(controls, "instant_wasd_accel", 0));
     for (i = 0; i < 3 && cJSON_IsArray(menu); i++) {
         const cJSON *item = cJSON_GetArrayItem(menu, i);
@@ -788,6 +791,8 @@ static void write_controls(cJSON *controls) {
     put(controls, "instant_mouse_look", cJSON_CreateBool(port_controls_mouse_lead()));
     put(controls, "twin_stick", cJSON_CreateBool(port_twin_stick_setting()));
     put(controls, "stick_turn_speed", cJSON_CreateNumber(port_twin_stick_view_speed()));
+    put(controls, "invert_stick_x", cJSON_CreateBool(port_right_stick_invert_x()));
+    put(controls, "invert_stick_y", cJSON_CreateBool(port_right_stick_invert_y()));
     put(controls, "instant_wasd_accel", cJSON_CreateBool(port_walk_keys_instant_setting()));
     for (i = 0; i < 3; i++) {
         int menu_action = port_controls_menu_mouse(i);

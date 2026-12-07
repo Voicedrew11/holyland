@@ -49,6 +49,29 @@ void port_twin_stick_set_view_speed(int percent) {
     view_speed_percent = percent;
 }
 
+static int invert_x, invert_y; /* Invert Right Stick X / Y */
+
+int port_right_stick_invert_x(void) {
+    return invert_x;
+}
+
+int port_right_stick_invert_y(void) {
+    return invert_y;
+}
+
+void port_right_stick_set_invert_x(int on) {
+    invert_x = on != 0;
+}
+
+void port_right_stick_set_invert_y(int on) {
+    invert_y = on != 0;
+}
+
+unsigned char stick_byte_inverted(unsigned char byte) {
+    int mirrored = 256 - (int)byte;
+    return (unsigned char)(mirrored > 255 ? 255 : mirrored);
+}
+
 float port_twin_stick_view_scale(void) {
     if (!port_twin_stick_on()) {
         return 1.0f;
