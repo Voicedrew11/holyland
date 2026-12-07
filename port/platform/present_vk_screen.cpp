@@ -78,6 +78,7 @@ const std::array<Stages, PORT_SCREEN_COUNT> STAGES = {{
     {screen_crt_curved_frag_spirv, sizeof(screen_crt_curved_frag_spirv), nullptr, 0},
     {screen_hyllian_frag_spirv, sizeof(screen_hyllian_frag_spirv), screen_hyllian_lines_frag_spirv,
      sizeof(screen_hyllian_lines_frag_spirv)},
+    {screen_retro_frag_spirv, sizeof(screen_retro_frag_spirv), nullptr, 0},
 }};
 
 // Hyllian's PHOSPHOR_LAYOUT for each PORT_CRT_MASK_
@@ -92,8 +93,28 @@ struct Constants {
     float curvature;
     float scanlines;
     float brightness;
+    float retro_pixels;
+    float retro_bits;
+    float retro_dither;
+    float retro_dither_amount;
+    float retro_gray;
+    float retro_tint;
+    float retro_gamma;
+    float retro_contrast;
+    float retro_saturation;
+    float retro_scanlines;
+    float retro_curvature;
+    float retro_vignette;
+    float retro_brightness;
+    float retro_vhs_chroma;
+    float retro_vhs_wobble;
+    float retro_vhs_noise;
+    float retro_vhs_cut;
+    float retro_vhs_slip;
+    float retro_vhs_bars;
+    float retro_time;
 };
-static_assert(sizeof(Constants) == 44, "screen.glsl's ScreenConstants");
+static_assert(sizeof(Constants) == 124, "screen.glsl's ScreenConstants");
 
 // A slot's lines image (Hyllian's first pass), made again when the letterbox's width or the beams change
 struct Lines {
@@ -409,7 +430,27 @@ Constants constants_for(const ScreenVkDraw &draw, float x, float y, float w, flo
             known_mask ? HYLLIAN_LAYOUTS[size_t(draw.mask)] : 0.0f,
             draw.curvature ? 1.0f : 0.0f,
             draw.scanlines,
-            draw.brightness};
+            draw.brightness,
+            draw.retro.pixels,
+            draw.retro.bits,
+            draw.retro.dither,
+            draw.retro.dither_amount,
+            draw.retro.gray,
+            draw.retro.tint,
+            draw.retro.gamma,
+            draw.retro.contrast,
+            draw.retro.saturation,
+            draw.retro.scanlines,
+            draw.retro.curvature,
+            draw.retro.vignette,
+            draw.retro.brightness,
+            draw.retro.vhs_chroma,
+            draw.retro.vhs_wobble,
+            draw.retro.vhs_noise,
+            draw.retro.vhs_cut,
+            draw.retro.vhs_slip,
+            draw.retro.vhs_bars,
+            draw.retro.time};
 }
 
 // One full-screen triangle over the rectangle constants.rect of the pass begun, held to the scissor, from set

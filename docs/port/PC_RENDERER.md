@@ -239,6 +239,30 @@ settings shown with it. Verdite1's Sharp bilinear and LCD were left out.
   picture (a copy of the renderer's scaled picture; the renderer's scaling is not counted there), Scanlines 0.067,
   CRT and Curved CRT 0.24, Hyllian 0.12.
 
+## The retro look (2026-12-07)
+
+Display > Screen > Screen Shader: **Retro** (`display.screen_shader`: "retro"), the picture as a smaller, shallower
+screen shows it, every part a setting: `retro_pixels` (game pixels a block), `retro_bits` (a colour channel),
+`retro_dither` (Bayer 2 x 2, 4 x 4, 8 x 8, or a hash) and `retro_dither_amount`, `retro_gray`, `retro_tint` (none,
+sepia, green, amber, cold, purple, blue, red, pink), and contrast, gamma, colour, scanlines, curvature, vignette and
+brightness. The player menu's Preset row sets all of it at once: CRT, VHS, Queen's Domain, PS1, Game Boy, Amber
+Terminal, 1-Bit. The tape's faults are `retro_vhs_*`: the colour apart at the edges, the slow wave that sways the
+picture, the dashes of a worn tape and the cut that keeps the bright ones, the picture's rare slip, and the bars at
+the top and bottom. The dashes, the wave and the slip move with `retro_time`, a wall clock from the presenter, so a
+paused game still looks taped.
+
+- `port/platform/shaders/screen_retro.frag` (`tools/screen_shaders.sh`), drawn like the others: the picture at its
+  own size, the game's grid for its blocks and beams, the letterbox for everything else.
+- The push constants grew from 44 to 120 bytes (`screen.glsl`): Vulkan guarantees only 128, so a further part of the
+  look needs a uniform buffer rather than another push constant.
+- The tape's faults follow Retro Look Pro's `VHS_RetroLook`: `frac(y + _OffsetPosY)` for the slip, `cos((y + cos(t /
+  4)) * 100) / _OffsetDistortion` for the wave, `_OffsetColor * distance(uv, 0.5) * 2` for the colour, the noise
+  texture divided into the picture (`col2 / col`) and cut at `_TexCut`, and `_Stripes` for the bars. The noise is
+  worked out per pixel (two octaves of value noise, thresholded to sparse dashes) instead of a texture, so the shader
+  needs nothing but the picture.
+- Queen's Domain's look is what its pictures show: 2 window pixels a block at 1080p. A 4:3 picture fills 1080p at
+  2.4 window pixels a game pixel, so Retro is a little coarser there; at 900p it is 2.
+
 ## Drivers without synchronization2 (2026-11-22)
 
 Granite makes no device without `VK_KHR_synchronization2` (Vulkan 1.3's core; an extension before it): "KHR_synchronization2

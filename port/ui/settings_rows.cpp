@@ -297,6 +297,232 @@ void describe_percent(int percent, char *out, size_t size) {
     std::snprintf(out, size, "%d%%", percent);
 }
 
+// ---- Retro (PORT_SCREEN_RETRO): the picture as a smaller, shallower screen shows it, each part a setting -----------
+bool retro_shown() {
+    return port_video_screen_shader() == PORT_SCREEN_RETRO;
+}
+
+const Choice retro_dithers[] = {{"Off", PORT_RETRO_DITHER_NONE},
+                                {"Bayer 2 x 2", PORT_RETRO_DITHER_BAYER2},
+                                {"Bayer 4 x 4", PORT_RETRO_DITHER_BAYER4},
+                                {"Bayer 8 x 8", PORT_RETRO_DITHER_BAYER8},
+                                {"Noise", PORT_RETRO_DITHER_NOISE}};
+const Choice retro_tints[] = {{"None", PORT_RETRO_TINT_NONE},
+                              {"Sepia", PORT_RETRO_TINT_SEPIA},
+                              {"Green", PORT_RETRO_TINT_GREEN},
+                              {"Amber", PORT_RETRO_TINT_AMBER},
+                              {"Cold", PORT_RETRO_TINT_COLD},
+                              {"Purple", PORT_RETRO_TINT_PURPLE},
+                              {"Blue", PORT_RETRO_TINT_BLUE},
+                              {"Red", PORT_RETRO_TINT_RED},
+                              {"Pink", PORT_RETRO_TINT_PINK}};
+const Choice retro_depths[] = {{"1 bit (2)", 1}, {"2 bit (4)", 2}, {"3 bit (8)", 3}, {"4 bit (16)", 4},
+                               {"5 bit (32)", 5}, {"6 bit (64)", 6}, {"7 bit (128)", 7}, {"8 bit (256)", 8}};
+int get_retro_pixels() {
+    return port_settings.retro_pixels;
+}
+void set_retro_pixels(int pixels) {
+    port_settings.retro_pixels = pixels;
+    changed();
+}
+int get_retro_bits() {
+    return port_settings.retro_bits;
+}
+void set_retro_bits(int bits) {
+    port_settings.retro_bits = bits;
+    changed();
+}
+int get_retro_dither() {
+    return port_settings.retro_dither;
+}
+void set_retro_dither(int dither) {
+    port_settings.retro_dither = dither;
+    changed();
+}
+int get_retro_dither_amount() {
+    return port_settings.retro_dither_amount;
+}
+void set_retro_dither_amount(int percent) {
+    port_settings.retro_dither_amount = percent;
+    changed();
+}
+int get_retro_gray() {
+    return port_settings.retro_gray != 0;
+}
+void set_retro_gray(int on) {
+    port_settings.retro_gray = on;
+    changed();
+}
+int get_retro_tint() {
+    return port_settings.retro_tint;
+}
+void set_retro_tint(int tint) {
+    port_settings.retro_tint = tint;
+    changed();
+}
+int get_retro_gamma() {
+    return port_settings.retro_gamma;
+}
+void set_retro_gamma(int percent) {
+    port_settings.retro_gamma = percent;
+    changed();
+}
+int get_retro_contrast() {
+    return port_settings.retro_contrast;
+}
+void set_retro_contrast(int percent) {
+    port_settings.retro_contrast = percent;
+    changed();
+}
+int get_retro_saturation() {
+    return port_settings.retro_saturation;
+}
+void set_retro_saturation(int percent) {
+    port_settings.retro_saturation = percent;
+    changed();
+}
+int get_retro_scanlines() {
+    return port_settings.retro_scanlines;
+}
+void set_retro_scanlines(int percent) {
+    port_settings.retro_scanlines = percent;
+    changed();
+}
+int get_retro_curvature() {
+    return port_settings.retro_curvature != 0;
+}
+void set_retro_curvature(int on) {
+    port_settings.retro_curvature = on;
+    changed();
+}
+int get_retro_vignette() {
+    return port_settings.retro_vignette;
+}
+void set_retro_vignette(int percent) {
+    port_settings.retro_vignette = percent;
+    changed();
+}
+int get_retro_brightness() {
+    return port_settings.retro_brightness;
+}
+void set_retro_brightness(int percent) {
+    port_settings.retro_brightness = percent;
+    changed();
+}
+int get_retro_vhs_chroma() {
+    return port_settings.retro_vhs_chroma;
+}
+void set_retro_vhs_chroma(int pixels) {
+    port_settings.retro_vhs_chroma = pixels;
+    changed();
+}
+int get_retro_vhs_wobble() {
+    return port_settings.retro_vhs_wobble;
+}
+void set_retro_vhs_wobble(int percent) {
+    port_settings.retro_vhs_wobble = percent;
+    changed();
+}
+int get_retro_vhs_noise() {
+    return port_settings.retro_vhs_noise;
+}
+void set_retro_vhs_noise(int percent) {
+    port_settings.retro_vhs_noise = percent;
+    changed();
+}
+int get_retro_vhs_cut() {
+    return port_settings.retro_vhs_cut;
+}
+void set_retro_vhs_cut(int percent) {
+    port_settings.retro_vhs_cut = percent;
+    changed();
+}
+int get_retro_vhs_slip() {
+    return port_settings.retro_vhs_slip;
+}
+void set_retro_vhs_slip(int percent) {
+    port_settings.retro_vhs_slip = percent;
+    changed();
+}
+int get_retro_vhs_bars() {
+    return port_settings.retro_vhs_bars;
+}
+void set_retro_vhs_bars(int percent) {
+    port_settings.retro_vhs_bars = percent;
+    changed();
+}
+
+// The presets: a whole look at once, which the rows below then change (so a preset is chosen again by choosing it)
+struct RetroPreset {
+    const char *label;
+    int pixels, bits, dither, dither_amount, gray, tint, gamma, contrast, saturation, scanlines, curvature, vignette,
+        brightness;
+    int vhs_chroma = 0, vhs_wobble = 0, vhs_noise = 0, vhs_cut = 50, vhs_slip = 0, vhs_bars = 0; // (no tape)
+};
+const RetroPreset retro_presets[] = {
+    {"Custom", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, /* (nothing: the rows as they are) */
+    {"CRT", 1, 6, PORT_RETRO_DITHER_BAYER4, 100, 0, PORT_RETRO_TINT_NONE, 110, 105, 105, 65, 1, 25, 112},
+    {"VHS", 1, 6, PORT_RETRO_DITHER_BAYER4, 70, 0, PORT_RETRO_TINT_NONE, 105, 105, 115, 35, 0, 15, 105, 2, 25, 60, 55,
+     20, 35},
+    {"Queen's Domain", 1, 4, PORT_RETRO_DITHER_BAYER4, 100, 0, PORT_RETRO_TINT_NONE, 100, 108, 100, 0, 0, 0, 100},
+    {"PS1", 1, 5, PORT_RETRO_DITHER_BAYER4, 55, 0, PORT_RETRO_TINT_NONE, 100, 100, 100, 0, 0, 0, 100},
+    {"Game Boy", 1, 2, PORT_RETRO_DITHER_BAYER8, 100, 1, PORT_RETRO_TINT_GREEN, 140, 105, 100, 0, 0, 0, 110},
+    {"Amber Terminal", 1, 2, PORT_RETRO_DITHER_BAYER8, 100, 1, PORT_RETRO_TINT_AMBER, 140, 110, 100, 0, 0, 10, 110},
+    {"1-Bit", 2, 1, PORT_RETRO_DITHER_BAYER8, 100, 1, PORT_RETRO_TINT_NONE, 110, 115, 100, 0, 0, 0, 100},
+};
+int get_retro_preset() {
+    const PortSettings &s = port_settings;
+    for (size_t i = 1; i < std::size(retro_presets); i++) {
+        const RetroPreset &p = retro_presets[i];
+        if (s.retro_pixels == p.pixels && s.retro_bits == p.bits && s.retro_dither == p.dither &&
+            s.retro_dither_amount == p.dither_amount && (s.retro_gray != 0) == (p.gray != 0) &&
+            s.retro_tint == p.tint && s.retro_gamma == p.gamma && s.retro_contrast == p.contrast &&
+            s.retro_saturation == p.saturation && s.retro_scanlines == p.scanlines &&
+            (s.retro_curvature != 0) == (p.curvature != 0) && s.retro_vignette == p.vignette &&
+            s.retro_brightness == p.brightness && s.retro_vhs_chroma == p.vhs_chroma &&
+            s.retro_vhs_wobble == p.vhs_wobble && s.retro_vhs_noise == p.vhs_noise &&
+            s.retro_vhs_cut == p.vhs_cut && s.retro_vhs_slip == p.vhs_slip && s.retro_vhs_bars == p.vhs_bars) {
+            return int(i);
+        }
+    }
+    return 0;
+}
+void set_retro_preset(int preset) {
+    if (preset <= 0 || size_t(preset) >= std::size(retro_presets)) {
+        return; // (Custom: the rows as they are)
+    }
+    const RetroPreset &p = retro_presets[preset];
+    PortSettings &s = port_settings;
+    s.retro_pixels = p.pixels;
+    s.retro_bits = p.bits;
+    s.retro_dither = p.dither;
+    s.retro_dither_amount = p.dither_amount;
+    s.retro_gray = p.gray;
+    s.retro_tint = p.tint;
+    s.retro_gamma = p.gamma;
+    s.retro_contrast = p.contrast;
+    s.retro_saturation = p.saturation;
+    s.retro_scanlines = p.scanlines;
+    s.retro_curvature = p.curvature;
+    s.retro_vignette = p.vignette;
+    s.retro_brightness = p.brightness;
+    s.retro_vhs_chroma = p.vhs_chroma;
+    s.retro_vhs_wobble = p.vhs_wobble;
+    s.retro_vhs_noise = p.vhs_noise;
+    s.retro_vhs_cut = p.vhs_cut;
+    s.retro_vhs_slip = p.vhs_slip;
+    s.retro_vhs_bars = p.vhs_bars;
+    changed();
+}
+// (the preset row's choices: the presets' labels, a value its place)
+const std::array<Choice, std::size(retro_presets)> retro_preset_choices = [] {
+    std::array<Choice, std::size(retro_presets)> choices{};
+    for (size_t i = 0; i < choices.size(); i++) {
+        choices[i] = {retro_presets[i].label, int(i)};
+    }
+    return choices;
+}();
+
 int get_interlaced_menus() {
     return port_options.interlaced_menus != 0;
 }
@@ -345,13 +571,15 @@ const SettingRow display_rows[] = {
      RowKind::choice, syncs, {}, get_sync, set_sync, nullptr, nullptr, nullptr, nullptr, sync_overridden},
     {"FPS Counter", "Top right corner. F3 shows and hides it in play.", RowKind::toggle, on_off, {}, get_fps,
      set_fps},
-    {"CRT", "", RowKind::heading},
+    {"Screen", "", RowKind::heading},
     {"Screen Shader",
      "Draws the picture the way a CRT TV shows it. Replaces the Scaling Filter.\nScanlines: dark gaps between "
      "lines.\nCRT: scanlines and a phosphor grille.\nCurved CRT: the same on a curved screen.\nHyllian CRT: the most "
-     "detailed, with its own settings below.",
+     "detailed, with its own settings below.\nRetro: the picture as a smaller, shallower screen shows it, with every "
+     "part its own setting below (pixels, colour depth, dithering, tint).",
      RowKind::choice, screen_shaders, {}, get_screen_shader, set_screen_shader, nullptr, nullptr, nullptr, nullptr,
      screen_shader_overridden},
+    {"CRT", "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, hyllian_shown},
     {"Phosphor Mask",
      "The pattern of red, green and blue dots on the screen. The 4K masks are larger, for 4K screens.",
      RowKind::choice, crt_masks, {}, get_crt_mask, set_crt_mask, nullptr, nullptr, hyllian_shown},
@@ -361,6 +589,57 @@ const SettingRow display_rows[] = {
      get_crt_scanlines, set_crt_scanlines, nullptr, describe_percent, hyllian_shown},
     {"Brightness", "Light added back for what the mask and scanlines take away.", RowKind::number, {}, {100, 200, 5},
      get_crt_brightness, set_crt_brightness, nullptr, describe_percent, hyllian_shown},
+    {"Retro", "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, retro_shown},
+    {"Preset", "A whole look at once. Change any row below after.",
+     RowKind::choice, retro_preset_choices, {}, get_retro_preset, set_retro_preset, nullptr, nullptr, nullptr,
+     retro_shown},
+    {"Pixel Size",
+     "How many of the game's pixels a block is. 1: the game's own pixels, as the PS2 drew them; 2 and up: coarser, "
+     "for a smaller screen's look.",
+     RowKind::number, {}, {1, 8, 1}, get_retro_pixels, set_retro_pixels, nullptr, nullptr, retro_shown},
+    {"Colour Depth", "The levels each colour channel has, from 2 (1 bit) to 256 (8 bits, the picture's own).",
+     RowKind::choice, retro_depths, {}, get_retro_bits, set_retro_bits, nullptr, nullptr, retro_shown},
+    {"Dithering",
+     "How the shades between two levels are split between them.\nBayer: a grid of dots, the classic look.\nNoise: a "
+     "grain instead, with no grid.",
+     RowKind::choice, retro_dithers, {}, get_retro_dither, set_retro_dither, nullptr, nullptr, retro_shown},
+    {"Dither Strength", "How much of the dither pattern; less is a cleaner, more banded picture.",
+     RowKind::number, {}, {0, 100, 5}, get_retro_dither_amount, set_retro_dither_amount, nullptr, describe_percent,
+     retro_shown},
+    {"Grayscale", "Black and white, before the tint.", RowKind::toggle, on_off, {}, get_retro_gray, set_retro_gray,
+     nullptr, nullptr, retro_shown},
+    {"Tint",
+     "A colour laid over the picture: a sepia photograph, a green or amber monitor, a cold night, or a purple, "
+     "blue, red or pink one.",
+     RowKind::choice, retro_tints, {}, get_retro_tint, set_retro_tint, nullptr, nullptr, retro_shown},
+    {"Contrast", "More contrast pushes the shades apart; less draws them together.", RowKind::number, {}, {50, 200, 5},
+     get_retro_contrast, set_retro_contrast, nullptr, describe_percent, retro_shown},
+    {"Gamma", "Above 100% brightens the middle shades; below darkens them.", RowKind::number, {}, {50, 200, 5},
+     get_retro_gamma, set_retro_gamma, nullptr, describe_percent, retro_shown},
+    {"Colour", "How much colour the picture keeps: 0 grey, 100 the picture's own, 200 twice.", RowKind::number, {},
+     {0, 200, 5}, get_retro_saturation, set_retro_saturation, nullptr, describe_percent, retro_shown},
+    {"Scanlines", "The dark gaps between the game's lines.", RowKind::number, {}, {0, 100, 4}, get_retro_scanlines,
+     set_retro_scanlines, nullptr, describe_percent, retro_shown},
+    {"Curvature", "A rounded screen with dark corners.", RowKind::toggle, on_off, {}, get_retro_curvature,
+     set_retro_curvature, nullptr, nullptr, retro_shown},
+    {"Vignette", "Dark corners.", RowKind::number, {}, {0, 100, 4}, get_retro_vignette, set_retro_vignette, nullptr,
+     describe_percent, retro_shown},
+    {"Brightness", "Light added back for what the dither and scanlines take away.", RowKind::number, {}, {100, 200, 5},
+     get_retro_brightness, set_retro_brightness, nullptr, describe_percent, retro_shown},
+    {"VHS", "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, retro_shown},
+    {"Chroma Shift",
+     "How far the colour comes apart from the picture at its edges, in game pixels: red one way, blue the other.",
+     RowKind::number, {}, {0, 8, 1}, get_retro_vhs_chroma, set_retro_vhs_chroma, nullptr, nullptr, retro_shown},
+    {"Wobble", "A slow wave down the picture, swaying it sideways, as a tape's track does.",
+     RowKind::number, {}, {0, 100, 5}, get_retro_vhs_wobble, set_retro_vhs_wobble, nullptr, describe_percent, retro_shown},
+    {"Tape Noise", "The bright dashes and streaks of a worn tape, over the picture.",
+     RowKind::number, {}, {0, 100, 5}, get_retro_vhs_noise, set_retro_vhs_noise, nullptr, describe_percent, retro_shown},
+    {"Noise Cut", "How bright a dash must be to show: higher is a cleaner picture.",
+     RowKind::number, {}, {0, 100, 5}, get_retro_vhs_cut, set_retro_vhs_cut, nullptr, describe_percent, retro_shown},
+    {"Slip", "How far the picture jumps up now and then, as a cassette's picture does.",
+     RowKind::number, {}, {0, 100, 5}, get_retro_vhs_slip, set_retro_vhs_slip, nullptr, describe_percent, retro_shown},
+    {"Bars", "Black bars at the top and the bottom, as a tape's picture has.",
+     RowKind::number, {}, {0, 100, 5}, get_retro_vhs_bars, set_retro_vhs_bars, nullptr, describe_percent, retro_shown},
     {"Interlaced Menus",
      "Shows the menus, title and logos as the PS2 sends them to a TV: one field at a time, each a line apart. For a "
      "CRT; on a flat screen they shimmer.",

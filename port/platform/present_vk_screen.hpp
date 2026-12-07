@@ -30,6 +30,7 @@ struct ScreenVkDraw {
     bool curvature;        // Hyllian's curved tube
     float scanlines;       // Hyllian's scanline strength, 0..1
     float brightness;      // Hyllian's brightness boost, 1..2
+    PortRetroLook retro;   // the retro shader's parts (PORT_SCREEN_RETRO)
 };
 
 // Makes the pipelines and what they need; false (logged) when it cannot, and the picture is then copied as before

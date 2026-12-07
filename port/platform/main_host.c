@@ -134,7 +134,7 @@
                          smaller, on linear light; present_scale.frag)
        --present-sharpen X
                          contrast-adaptive sharpening after the scaling, 0 (off) to 1
-       --screen-shader off|scanlines|crt|crt_curved|crt_hyllian
+       --screen-shader off|scanlines|crt|crt_curved|crt_hyllian|retro
                          the picture drawn like a CRT shows it (the Vulkan presenter's,
                          port/platform/present_vk_screen.cpp), whatever settings.json says
        --dump-present WxH
@@ -347,7 +347,7 @@ static void usage(const char *program) {
             "          [--teleport [VBLANK:]MAP[:PLACE]] [--renderer scene|pc|gs]\n"
             "          [--presenter vulkan|sdl] [--native-scale auto|1-4] [--native-widescreen] [--no-native-widescreen]\n"
             "          [--antialias off|fxaa|smaa|smaa_t2x] [--flicker-filter]\n"
-            "          [--screen-shader off|scanlines|crt|crt_curved|crt_hyllian]\n"
+            "          [--screen-shader off|scanlines|crt|crt_curved|crt_hyllian|retro]\n"
             "          [--native-lod scale|ps2|full] [--native-aniso 1|2|4|8|16]\n"
             "          [--native-2d smooth|ps2] [--font sharp|ps2]\n"
             "          [--language en|fr|de|it|es|ja]\n"
@@ -640,7 +640,7 @@ static void parse_options(int argc, char **argv) {
         } else if (strcmp(option, "--screen-shader") == 0) {
             port_options.screen_shader = port_screen_shader_from_name(value);
             if (port_options.screen_shader < 0) {
-                fprintf(stderr, "--screen-shader wants off, scanlines, crt, crt_curved or crt_hyllian, not %s\n", value);
+                fprintf(stderr, "--screen-shader wants off, scanlines, crt, crt_curved, crt_hyllian or retro, not %s\n", value);
                 exit(2);
             }
         } else if (strcmp(option, "--present-sharpen") == 0) {

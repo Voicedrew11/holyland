@@ -7,6 +7,11 @@
                     "whole_frame": true, "seamless_scroll": true, "flicker_filter": false, "interlaced_menus": false,
                     "screen_shader": "off", "crt_mask": 1, "crt_curvature": false, "crt_scanlines": 72,
                     "crt_brightness": 100,
+                    "retro_pixels": 1, "retro_bits": 5, "retro_dither": 2, "retro_dither_amount": 100,
+                    "retro_gray": false, "retro_tint": 0, "retro_gamma": 100, "retro_contrast": 100,
+                    "retro_saturation": 100, "retro_scanlines": 0, "retro_curvature": false, "retro_vignette": 0,
+                    "retro_brightness": 100, "retro_vhs_chroma": 0, "retro_vhs_wobble": 0,
+                    "retro_vhs_noise": 0, "retro_vhs_cut": 50, "retro_vhs_slip": 0, "retro_vhs_bars": 0,
                     "widescreen": "off", "widescreen_hud": "corner", "fov": 64, "frame_rate": 30, "tearing": false,
                     "adaptive_sync": false,
                     "draw_distance": "1", "draw_distance_sky": "ps2",
@@ -96,6 +101,25 @@ PortSettings port_settings = {
     .crt_curvature = 0,
     .crt_scanlines = 72,
     .crt_brightness = 100,
+    .retro_pixels = 1,
+    .retro_bits = 5,
+    .retro_dither = PORT_RETRO_DITHER_BAYER4,
+    .retro_dither_amount = 100,
+    .retro_gray = 0,
+    .retro_tint = PORT_RETRO_TINT_NONE,
+    .retro_gamma = 100,
+    .retro_contrast = 100,
+    .retro_saturation = 100,
+    .retro_scanlines = 0,
+    .retro_curvature = 0,
+    .retro_vignette = 0,
+    .retro_brightness = 100,
+    .retro_vhs_chroma = 0,
+    .retro_vhs_wobble = 0,
+    .retro_vhs_noise = 0,
+    .retro_vhs_cut = 50,
+    .retro_vhs_slip = 0,
+    .retro_vhs_bars = 0,
     .deinterlace = 1,
     .progressive = 1,
     .anti_blur = 1,
@@ -424,6 +448,25 @@ void port_settings_load(void) {
     s->crt_curvature = read_bool(display, "crt_curvature", s->crt_curvature);
     s->crt_scanlines = (int)read_number(display, "crt_scanlines", s->crt_scanlines, 0, 100);
     s->crt_brightness = (int)read_number(display, "crt_brightness", s->crt_brightness, 100, 200);
+    s->retro_pixels = (int)read_number(display, "retro_pixels", s->retro_pixels, 1, 8);
+    s->retro_bits = (int)read_number(display, "retro_bits", s->retro_bits, 1, 8);
+    s->retro_dither = (int)read_number(display, "retro_dither", s->retro_dither, 0, PORT_RETRO_DITHER_COUNT - 1);
+    s->retro_dither_amount = (int)read_number(display, "retro_dither_amount", s->retro_dither_amount, 0, 100);
+    s->retro_gray = read_bool(display, "retro_gray", s->retro_gray);
+    s->retro_tint = (int)read_number(display, "retro_tint", s->retro_tint, 0, PORT_RETRO_TINT_COUNT - 1);
+    s->retro_gamma = (int)read_number(display, "retro_gamma", s->retro_gamma, 50, 200);
+    s->retro_contrast = (int)read_number(display, "retro_contrast", s->retro_contrast, 50, 200);
+    s->retro_saturation = (int)read_number(display, "retro_saturation", s->retro_saturation, 0, 200);
+    s->retro_scanlines = (int)read_number(display, "retro_scanlines", s->retro_scanlines, 0, 100);
+    s->retro_curvature = read_bool(display, "retro_curvature", s->retro_curvature);
+    s->retro_vignette = (int)read_number(display, "retro_vignette", s->retro_vignette, 0, 100);
+    s->retro_brightness = (int)read_number(display, "retro_brightness", s->retro_brightness, 100, 200);
+    s->retro_vhs_chroma = (int)read_number(display, "retro_vhs_chroma", s->retro_vhs_chroma, 0, 8);
+    s->retro_vhs_wobble = (int)read_number(display, "retro_vhs_wobble", s->retro_vhs_wobble, 0, 100);
+    s->retro_vhs_noise = (int)read_number(display, "retro_vhs_noise", s->retro_vhs_noise, 0, 100);
+    s->retro_vhs_cut = (int)read_number(display, "retro_vhs_cut", s->retro_vhs_cut, 0, 100);
+    s->retro_vhs_slip = (int)read_number(display, "retro_vhs_slip", s->retro_vhs_slip, 0, 100);
+    s->retro_vhs_bars = (int)read_number(display, "retro_vhs_bars", s->retro_vhs_bars, 0, 100);
     {
         /* a shape's name (port/include/port/widescreen.h), or from before the shapes true (16:9) or false */
         const cJSON *wide = cJSON_GetObjectItemCaseSensitive(display, "widescreen");
@@ -870,6 +913,25 @@ void port_settings_save(void) {
     put(display, "crt_curvature", cJSON_CreateBool(s->crt_curvature));
     put(display, "crt_scanlines", cJSON_CreateNumber(s->crt_scanlines));
     put(display, "crt_brightness", cJSON_CreateNumber(s->crt_brightness));
+    put(display, "retro_pixels", cJSON_CreateNumber(s->retro_pixels));
+    put(display, "retro_bits", cJSON_CreateNumber(s->retro_bits));
+    put(display, "retro_dither", cJSON_CreateNumber(s->retro_dither));
+    put(display, "retro_dither_amount", cJSON_CreateNumber(s->retro_dither_amount));
+    put(display, "retro_gray", cJSON_CreateBool(s->retro_gray));
+    put(display, "retro_tint", cJSON_CreateNumber(s->retro_tint));
+    put(display, "retro_gamma", cJSON_CreateNumber(s->retro_gamma));
+    put(display, "retro_contrast", cJSON_CreateNumber(s->retro_contrast));
+    put(display, "retro_saturation", cJSON_CreateNumber(s->retro_saturation));
+    put(display, "retro_scanlines", cJSON_CreateNumber(s->retro_scanlines));
+    put(display, "retro_curvature", cJSON_CreateBool(s->retro_curvature));
+    put(display, "retro_vignette", cJSON_CreateNumber(s->retro_vignette));
+    put(display, "retro_brightness", cJSON_CreateNumber(s->retro_brightness));
+    put(display, "retro_vhs_chroma", cJSON_CreateNumber(s->retro_vhs_chroma));
+    put(display, "retro_vhs_wobble", cJSON_CreateNumber(s->retro_vhs_wobble));
+    put(display, "retro_vhs_noise", cJSON_CreateNumber(s->retro_vhs_noise));
+    put(display, "retro_vhs_cut", cJSON_CreateNumber(s->retro_vhs_cut));
+    put(display, "retro_vhs_slip", cJSON_CreateNumber(s->retro_vhs_slip));
+    put(display, "retro_vhs_bars", cJSON_CreateNumber(s->retro_vhs_bars));
     put(display, "widescreen", cJSON_CreateString(port_shape_choice(s->widescreen) != NULL
                                                       ? port_shape_choice(s->widescreen)->name
                                                       : port_shape_choice(PORT_SHAPE_4_3)->name));
