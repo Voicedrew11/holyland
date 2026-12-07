@@ -25,6 +25,7 @@
 #include "port/platform.h"
 
 int port_gs_backend_open(void);
+void port_gs_backend_close(void);
 void port_gs_backend_gif(int path, const void *data, size_t bytes);
 void port_gs_backend_read_fifo(void *dst, uint32_t qwords);
 const void *port_gs_backend_vram(void);
@@ -665,5 +666,6 @@ int main(int argc, char **argv) {
         printf("\n");
     }
     printf("%s, %.1f s\n", failures ? "FAILED" : "all agree", (double)(clock() - start) / CLOCKS_PER_SEC);
+    port_gs_backend_close(); /* (its shader compiles stopped before exit: issue 340) */
     return failures ? 1 : 0;
 }
