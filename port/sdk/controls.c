@@ -680,6 +680,10 @@ static const char *pad_label(int button) {
     case SDL_GAMEPAD_BUTTON_MISC4: return "Pad extra 4";
     case SDL_GAMEPAD_BUTTON_MISC5: return "Pad extra 5";
     case SDL_GAMEPAD_BUTTON_MISC6: return "Pad extra 6";
+    case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1: return "Pad right paddle 1";
+    case SDL_GAMEPAD_BUTTON_LEFT_PADDLE1: return "Pad left paddle 1";
+    case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2: return "Pad right paddle 2";
+    case SDL_GAMEPAD_BUTTON_LEFT_PADDLE2: return "Pad left paddle 2";
     default: return NULL;
     }
 }
@@ -1239,7 +1243,7 @@ static void feed_menu_pointer(int pointing, unsigned int mouse) {
 /* The controller buttons bound to the hands mod's keys */
 typedef struct {
     int count;
-    int binding[HANDS_KEY_COUNT];
+    int binding[HANDS_KEY_COUNT * (BINDING_SLOTS - BINDING_PAD_SLOT)];
 } HandsPadBindings;
 
 static HandsPadBindings hands_pad_bindings(void) {
@@ -1248,9 +1252,14 @@ static HandsPadBindings hands_pad_bindings(void) {
     int binding;
 
     for (action = 0; action < ACTION_COUNT; action++) {
-        binding = bindings[action][BINDING_PAD_SLOT];
-        if (hands_key_of(action) >= 0 && BINDING_KIND(binding) >= BINDING_PAD && list.count < HANDS_KEY_COUNT) {
-            list.binding[list.count++] = binding;
+        int slot;
+
+        for (slot = BINDING_PAD_SLOT; slot < BINDING_SLOTS; slot++) {
+            binding = bindings[action][slot];
+            if (hands_key_of(action) >= 0 && BINDING_KIND(binding) >= BINDING_PAD &&
+                list.count < (int)(sizeof(list.binding) / sizeof(list.binding[0]))) {
+                list.binding[list.count++] = binding;
+            }
         }
     }
     return list;
@@ -1363,8 +1372,10 @@ void port_controls_read(unsigned int *buttons, int axis[4], void *sdl_controller
             int binding = bindings[action][slot];
 
             /* a controller layout's in play: it decides the action's controller buttons, and what it takes
-               presses nothing else */
-            if (BINDING_KIND(binding) >= BINDING_PAD && play_layout != CONTROLLER_LAYOUT_ORIGINAL &&
+               presses nothing else. An extra button (BINDING_JOY: a paddle) is never a layout's, so it stays the
+               player's. */
+            if ((BINDING_KIND(binding) == BINDING_PAD || BINDING_KIND(binding) == BINDING_TRIGGER) &&
+                play_layout != CONTROLLER_LAYOUT_ORIGINAL &&
                 (controller_layout_play_bindings(play_layout, action, NULL, 0) >= 0 ||
                  controller_layout_takes(play_layout, binding))) {
                 continue;

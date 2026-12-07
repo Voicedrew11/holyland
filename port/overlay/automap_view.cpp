@@ -1580,6 +1580,8 @@ bool map_key(const SDL_Event *event) {
             return true;
         if (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && BINDING_KIND(b) == BINDING_PAD && BINDING_CODE(b) == event->gbutton.button)
             return true;
+        if (event->type == SDL_EVENT_JOYSTICK_BUTTON_DOWN && BINDING_KIND(b) == BINDING_JOY && BINDING_CODE(b) == event->jbutton.button)
+            return true;
     }
     return false;
 }

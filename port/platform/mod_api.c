@@ -267,6 +267,11 @@ static int api_key_is(HlMod *mod, const char *key, const void *sdl_event) {
                 return 1;
             }
             break;
+        case BINDING_JOY:
+            if (e->type == SDL_EVENT_JOYSTICK_BUTTON_DOWN && (int)e->jbutton.button == code) {
+                return 1;
+            }
+            break;
         default:
             break;
         }
