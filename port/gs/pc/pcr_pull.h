@@ -26,6 +26,7 @@ enum class PullChoice : uint8_t {
     make,         // drawn now
     passed,       // its moment has gone: it would show the past
     later_nearer, // the moment offered after it is no later than this one would be ready: that one is drawn instead
+    later_due,    // (drawn when ready) the moment offered after it has come too: that one, the newer, is drawn instead
 };
 
 // The picture between shown at shown_s, taken at now_s, ready at ready_at_s if begun now (after the GPU's work queued
@@ -37,6 +38,18 @@ inline PullChoice pull_choice(double now_s, double shown_s, double ready_at_s, d
     }
     if (next_shown_s > shown_s && next_shown_s <= ready_at_s) {
         return PullChoice::later_nearer;
+    }
+    return PullChoice::make;
+}
+
+// Drawn when ready (port_video_draw_when_ready, the default above 60 a second): kf4-pc begins a picture between at its
+// moment, once the GPU has room for it, and the window shows it as soon as it is drawn, as a game draws its next picture
+// when the one before is handed over. A picture late for its moment is still made and shown late: none is left out
+// for being late, so a slow picture never leaves a refresh without one. The only one not made is one whose next moment
+// has come too by the time kf4-pc takes it: that one shows the newer world and is begun in its place.
+inline PullChoice ready_choice(double now_s, double shown_s, double next_shown_s) {
+    if (next_shown_s > shown_s && next_shown_s <= now_s) {
+        return PullChoice::later_due;
     }
     return PullChoice::make;
 }

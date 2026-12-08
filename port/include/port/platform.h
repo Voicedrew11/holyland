@@ -685,6 +685,9 @@ double port_video_vblanks_at(double wall_s);
 /* Any thread: the wall time (port_wall_seconds) the window shows a picture handed over in time, by its tag; 0 while
    the vblanks' times are not known */
 double port_video_picture_due_s(uint64_t tag);
+/* Any thread: 1 when each picture is shown as soon as it is drawn, none left out for being late (above 60 pictures a
+   second; KF4_DRAW_WHEN_READY=0: not, each held to a time chosen for it as before): port/platform/video.c */
+int port_video_draw_when_ready(void);
 /* 1 in a --headless run with KF4_PRESENT_SIM (a test of the window's pacing, with nothing drawn) */
 int port_video_simulated(void);
 /* 1 while the window is the Vulkan presenter's, which takes the renderer's picture as an image */

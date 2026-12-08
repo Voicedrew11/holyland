@@ -309,6 +309,12 @@ static int by_refresh(void) {
 static double refresh_ahead_s(void) {
     double half = 0.5 * refresh_clock_period_s(&refresh_clock);
 
+    if (port_video_draw_when_ready()) {
+        /* (drawn when ready: a picture goes to the screen when it is drawn, so its time is not measured against its
+           refresh; half a refresh before one, its time is the same each refresh and a picture begun then has half a
+           refresh to be on it) */
+        return half;
+    }
     return ahead_s > 0 ? ahead_s : half + THREAD_DELAY;
 }
 
@@ -322,7 +328,7 @@ static int compare_doubles(const void *a, const void *b) {
 static void note_ready(uint64_t tag) {
     double sorted[READY_KEPT], target;
 
-    if (!by_refresh()) {
+    if (!by_refresh() || port_video_draw_when_ready()) {
         ready_count = ready_next = 0;
         return;
     }
@@ -343,9 +349,44 @@ static void note_ready(uint64_t tag) {
     }
 }
 
-/* (under the lock) When a picture may be handed to the screen: by the refreshes, just after the refresh
-   before its own (the one nearest its time and ahead_s); else at its time and delay */
+/* Drawn when ready (docs/port/PERFORMANCE.md, "Built 2026-12-08: drawn when ready"; KF4_DRAW_WHEN_READY=0: as before). Above 60
+   pictures a second, each picture is handed to the screen as soon as it is drawn, as a game shows its next picture when
+   it has it: the renderer begins it at its moment (port/gs/pc/pcr_pull.h's ready_choice) and leaves none out for being
+   late, and the swapchain's present mode (the Vertical Sync setting) alone decides when it reaches the screen. A slow
+   picture is shown a little late, not left out, so no refresh goes without one where the GPU has the time on the
+   whole. Before, each was held to a time chosen for it and left out when it would miss that time: a picture made slow
+   by each game frame's work left the same refresh empty 30 times a second (a player's 120 Hz screen, 2026-12-08: 90
+   pictures a second, 8, 8 and 17 ms apart). At 60 and below there are no pictures between, and nothing changes. */
+static int draw_when_ready_wanted(void) {
+    static int wanted = -1; /* (any thread: read and set atomically, the same value by any) */
+    int w = __atomic_load_n(&wanted, __ATOMIC_ACQUIRE);
+
+    if (w < 0) {
+        const char *e = getenv("KF4_DRAW_WHEN_READY");
+
+        w = !(e != NULL && strcmp(e, "0") == 0);
+        __atomic_store_n(&wanted, w, __ATOMIC_RELEASE);
+    }
+    return w;
+}
+
+int port_video_draw_when_ready(void) {
+    if (!draw_when_ready_wanted() || port_options.fast) {
+        return 0;
+    }
+    if (port_options.frame_rate == PORT_FRAME_RATE_MONITOR) {
+        return port_video_refresh_rate() > 60;
+    }
+    return port_options.frame_rate > 60;
+}
+
+/* (under the lock) When a picture may be handed to the screen: drawn when ready, at its time (it is drawn from then,
+   so as soon as it is there); else by the refreshes, just after the refresh before its own (the one nearest its time
+   and ahead_s); else at its time and delay */
 static double show_at(uint64_t tag, double delay) {
+    if (port_video_draw_when_ready()) {
+        return picture_time(tag);
+    }
     if (by_refresh()) {
         double period = refresh_clock_period_s(&refresh_clock);
         double refresh = refresh_clock_next_s(&refresh_clock, picture_time(tag) + refresh_ahead_s() - 0.5 * period);

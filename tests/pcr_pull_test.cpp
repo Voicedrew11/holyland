@@ -3,6 +3,7 @@
 // they come, as many are made as the GPU draws, none of them for a moment already gone.
 #include "pcr_pull.h"
 
+#include <cmath>
 #include <cstdio>
 
 using namespace pcr;
@@ -56,6 +57,7 @@ void slow_gpu() {
             passed++;
             break;
         case PullChoice::later_nearer:
+        case PullChoice::later_due:
             nearer++;
             break;
         }
@@ -65,11 +67,56 @@ void slow_gpu() {
     CHECK(made + passed + nearer == 240);
 }
 
+// Drawn when ready: made unless the next moment has come too by the time kf4-pc takes it
+void ready_choices() {
+    // its moment come, the next not yet: made, however late it will be ready
+    CHECK(ready_choice(10.005, 10.004, 10.008) == PullChoice::make);
+    CHECK(ready_choice(10.004, 10.004, 0) == PullChoice::make);
+    // taken after the next moment too: the next, newer, instead
+    CHECK(ready_choice(10.009, 10.004, 10.008) == PullChoice::later_due);
+    CHECK(ready_choice(10.008, 10.004, 10.008) == PullChoice::later_due);
+    // a next moment that is not after it (a new frame's, or none told) does not count
+    CHECK(ready_choice(10.009, 10.004, 10.004) == PullChoice::make);
+    CHECK(ready_choice(10.009, 10.004, 0) == PullChoice::make);
+}
+
+// A player's case (F8 flashes, 2026-12-08): a 120 Hz screen, a moment each refresh, each game frame's first picture
+// between 12 ms of GPU (the frame's own work before it) and the others 3 ms: 21 ms in each 33. Each picture is begun at
+// its moment once the GPU has room and goes to the first refresh after it is done (vsync's queue, one a refresh), the
+// pictures timed ahead_s before their refresh. Drawn when ready, every moment is made and no refresh goes without a new
+// picture: the slow picture is shown late by its own lateness, and the cheap ones after it catch up.
+void game_frame_heavy() {
+    const double refresh = 1.0 / 120.0, ahead = 0.016, start = 0.1;
+    double gpu_free = 0;
+    long last_slot = -1;
+    int made = 0, empty = 0;
+    for (int i = 0; i < 480; i++) {
+        const double moment = start + i * refresh, next = moment + refresh;
+        const double now = moment > gpu_free ? moment : gpu_free;
+        if (ready_choice(now, moment, next) != PullChoice::make) {
+            continue;
+        }
+        const double done = now + (i % 4 == 0 ? 0.012 : 0.003);
+        gpu_free = done;
+        long slot = long(std::ceil((done - start - ahead) / refresh - 1e-9));
+        slot = slot > last_slot + 1 ? slot : last_slot + 1;
+        if (last_slot >= 0) {
+            empty += int(slot - last_slot - 1);
+        }
+        last_slot = slot;
+        made++;
+    }
+    CHECK(made == 480);
+    CHECK(empty == 0);
+}
+
 } // namespace
 
 int main() {
     choices();
     slow_gpu();
+    ready_choices();
+    game_frame_heavy();
     if (failures) {
         std::printf("%d failures\n", failures);
         return 1;
