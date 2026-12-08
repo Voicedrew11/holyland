@@ -3563,8 +3563,8 @@ int port_interp_picture(uint64_t vblank, double phase, void (*send)(int path, co
     }
     outside_check(&between, t, phase, pending.gpu > 0);
     if (pending.gpu > 0) {
-        /* (unlocked: the renderer leaves out a picture it would be late for) */
-        int unlocked = port_options.frame_rate == PORT_FRAME_RATE_UNLOCKED && phase > 0;
+        /* (unlocked: the renderer leaves out a picture it would be late for; not when drawn when ready) */
+        int unlocked = port_options.frame_rate == PORT_FRAME_RATE_UNLOCKED && phase > 0 && !port_video_draw_when_ready();
 
         gpu_picture(&between, t, hand, port_video_picture_due_s(PORT_PICTURE_TAG(vblank, phase)), unlocked, phase);
     } else {

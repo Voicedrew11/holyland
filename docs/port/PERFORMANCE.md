@@ -127,6 +127,42 @@ the game falls behind (56-58 vblanks a second): about 240 is the ceiling today. 
 | 0.210 | 3 | 2D untextured, Z always write: probably clears drawn as rectangles (not looked at yet) |
 | 0.300 | | native 700 (two states) |
 
+## Built 2026-12-08: drawn when ready (branch `feat/draw-when-ready`)
+
+**Why.** A player's F8 flashes (120 Hz screen, Frame Rate at the screen's, vsync on, no adaptive sync) showed 90
+pictures a second, 8, 8 and 17 ms apart, the same in three recordings minutes apart: one refresh in four had no new
+picture, always the one after a game frame's. The world moved evenly, but the gaps beat 30 times a second, "like 30".
+Each picture was held to a moment chosen for it (pull pacing: begun its cost before, left out when its moment had gone
+or the next was nearer), and the picture slowed by each game frame's work missed its moment every time.
+
+**What it is.** Above 60 pictures a second (`port_video_draw_when_ready`, `KF4_DRAW_WHEN_READY=0`: as before):
+
+- kf4-pc begins a picture between at its moment, once the GPU has room (one picture in flight), and makes it however
+  late: none is left out for being late. The one not made is one whose next moment has come too by the time kf4-pc
+  takes it (`pcr_pull.h`'s `ready_choice`): that one shows the newer world.
+- The window hands each picture to the screen as soon as it is drawn (`show_at`: its moment, which has come); the
+  present mode (Vertical Sync) alone decides when it reaches the screen.
+- Timed by the screen's refreshes, each moment is half a refresh before one, the same on every machine (not the
+  measured lead, `ahead_s`, which went to 17-26 ms).
+- Unlocked's pictures are not left out as too late (`leave_out_late` 0).
+- At 60 and below nothing changes: there are no pictures between.
+
+**Measured** (RX 9070 XT, real window, `~/.cache/kf4opt/run.sh`, map 009:0, 20 s of play, Frame Rate at the screen's,
+vsync on; `KF4_DIAG_GPU_COPIES` slows the GPU):
+
+| | old: pictures a second | dropped (moment gone / nearer) | new: pictures a second | dropped (a newer one come) |
+|---|---|---|---|---|
+| 170 Hz, the screen in and out of the desktop's adaptive sync | 118 | 1,102 / 1 | 172 | 4 |
+| 120 Hz fixed | 120 | 4 / 0 | 120 | 2 |
+| 120 Hz fixed, 30 copies (6.2 ms a picture) | 120 | 0 / 5 | 120 | 15 |
+| 120 Hz fixed, 80 copies (the player's case) | **90** | 32 / 1,432 | **112** | 327 |
+| unlocked (no cap) | 38,150 made | 3,652 / 1,958 | 38,463 made | 5,297 |
+
+F8 flashes at 80 copies: the old way 89.8 a second, gaps of 1 and 2 refreshes 135 / 68 in the player's 8, 17, 8
+pattern; drawn when ready 112.7 a second, 190 of 203 pictures one refresh of the world on from the last (13 two). Not
+measured yet: the turn's latency on the screen (the lead before the refresh fell from 16.8 ms to 4.2 at 120 Hz), and
+a Windows or NVIDIA machine.
+
 ## Built 2026-11-07: batches drawn where they are kept, and the GPU's memory at uncapped rates
 
 From the list below: item 1's **pages marked again** and item 2's **kept steps out of the variant**, and with them

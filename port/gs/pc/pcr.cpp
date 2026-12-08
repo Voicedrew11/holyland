@@ -3782,6 +3782,9 @@ private:
     // it can be), once the GPU has room for it (the picture before it alone in flight), and made unless its moment has
     // passed or the next moment offered is the nearer to when it would be ready
     bool pull_between(pcr::PictureKind kind, double shown, double phase) {
+        if (port_video_draw_when_ready()) {
+            return ready_between(shown);
+        }
         wait_until(watch_.with([&](const pcr::PictureBudget &b, const pcr::GpuQueueTime &) {
                        return b.between_begin_at_s(kind, shown, phase, port_vblank_wall_seconds(), false);
                    }),
@@ -3802,6 +3805,26 @@ private:
         pull_choices_[size_t(choice)]++;
         return choice == pcr::PullChoice::make;
     }
+
+    // (kf4-pc, drawn when ready: pcr_pull.h's ready_choice) Begun at its moment (its shown_s: the window shows it as soon
+    // as it is drawn), once the GPU has room for it (the picture before it alone in flight), and made however late,
+    // unless the next moment offered has come too
+    bool ready_between(double moment_s) {
+        wait_until(moment_s, true);
+        if (!watch_.in_flight_at_most(pcr::PULL_IN_FLIGHT_MOST)) {
+            const double from = port_wall_seconds();
+            ZoneScope zone(pc_waits_for_gpu_room_zone);
+            pull_room_waits_++;
+            watch_.wait_in_flight_at_most(pcr::PULL_IN_FLIGHT_MOST, from + READY_ROOM_WAIT_MOST_S);
+            pull_room_waited_s_ += port_wall_seconds() - from;
+            note(DOING_GPU_WAIT, from, port_wall_seconds());
+        }
+        const pcr::PullChoice choice = pcr::ready_choice(port_wall_seconds(), moment_s, inbox_.next_between_shown_s());
+        pull_choices_[size_t(choice)]++;
+        return choice == pcr::PullChoice::make;
+    }
+    // (the longest ready_between waits for the GPU's room: a GPU that stops answering does not stop the pictures)
+    static constexpr double READY_ROOM_WAIT_MOST_S = 0.1;
 
     // (kf4-pc) A picture between: walked here, or handed to the pump (with its frame first when the pump has not that
     // walk yet), and then its extra picture too
@@ -4061,10 +4084,12 @@ public:
             if (pull_on_) {
                 fprintf(out,
                         "[stats] scene renderer pictures between by pull: %llu made, %llu passed (their moment gone), %llu "
-                        "for a nearer moment; %llu waits for the GPU's room (%.1f ms on average)\n",
+                        "for a nearer moment, %llu for a newer one come (drawn when ready); %llu waits for the GPU's room "
+                        "(%.1f ms on average)\n",
                         (unsigned long long)pull_choices_[size_t(pcr::PullChoice::make)],
                         (unsigned long long)pull_choices_[size_t(pcr::PullChoice::passed)],
                         (unsigned long long)pull_choices_[size_t(pcr::PullChoice::later_nearer)],
+                        (unsigned long long)pull_choices_[size_t(pcr::PullChoice::later_due)],
                         (unsigned long long)pull_room_waits_,
                         pull_room_waits_ ? pull_room_waited_s_ * 1e3 / double(pull_room_waits_) : 0.0);
             }
@@ -4174,7 +4199,7 @@ private:
     // (pull pacing, pcr_pull.h; KF4_SCN_PULL=0: the budget's admission) on, and its counts: the pictures between by
     // what was chosen (PullChoice), the waits for the GPU's room and their time
     const bool pull_on_ = pull_wanted();
-    std::array<uint64_t, 3> pull_choices_{};
+    std::array<uint64_t, 4> pull_choices_{};
     uint64_t pull_room_waits_ = 0;
     double pull_room_waited_s_ = 0;
     double budget_waited_s_ = 0, budget_late_s_ = 0;

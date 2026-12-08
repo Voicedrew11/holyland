@@ -79,3 +79,8 @@ No measurable change on the owner's GPU (the first pull run's 43 was not seen ag
   game frames without one. Cheaper pictures (the menus' doubled rows, exact Z on small GPUs) are the remedy there.
 - Slice 5's admission (`admit`, `fits`, `deadline_s`, `recover_own`, the retries) is still in the code behind
   `KF4_SCN_PULL=0`.
+
+## Followed by: drawn when ready (2026-12-08)
+
+Above 60 a second, pull's choice is replaced by `ready_choice`: begun at its moment, made however late, shown as soon
+as drawn (`docs/port/PERFORMANCE.md`, "Built 2026-12-08: drawn when ready"). `KF4_DRAW_WHEN_READY=0`: pull as above.
