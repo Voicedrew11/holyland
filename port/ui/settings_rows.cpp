@@ -453,22 +453,28 @@ void set_retro_vhs_bars(int percent) {
 }
 
 // The presets: a whole look at once, which the rows below then change (so a preset is chosen again by choosing it)
+/* Every value a preset sets, tape's faults included: a preset that leaves one out would keep whatever the last
+   look left there, so each one says all of them, and 0 means the tape's fault is off. */
 struct RetroPreset {
     const char *label;
     int pixels, bits, dither, dither_amount, gray, tint, gamma, contrast, saturation, scanlines, curvature, vignette,
         brightness;
-    int vhs_chroma = 0, vhs_wobble = 0, vhs_noise = 0, vhs_cut = 50, vhs_slip = 0, vhs_bars = 0; // (no tape)
+    int vhs_chroma, vhs_wobble, vhs_noise, vhs_cut, vhs_slip, vhs_bars;
 };
 const RetroPreset retro_presets[] = {
-    {"Custom", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, /* (nothing: the rows as they are) */
-    {"CRT", 1, 6, PORT_RETRO_DITHER_BAYER4, 100, 0, PORT_RETRO_TINT_NONE, 110, 105, 105, 65, 1, 25, 112},
-    {"VHS", 1, 6, PORT_RETRO_DITHER_BAYER4, 70, 0, PORT_RETRO_TINT_NONE, 105, 105, 115, 35, 0, 15, 105, 2, 25, 60, 55,
-     20, 35},
-    {"Queen's Domain", 1, 4, PORT_RETRO_DITHER_BAYER4, 100, 0, PORT_RETRO_TINT_NONE, 100, 108, 100, 0, 0, 0, 100},
-    {"PS1", 1, 5, PORT_RETRO_DITHER_BAYER4, 55, 0, PORT_RETRO_TINT_NONE, 100, 100, 100, 0, 0, 0, 100},
-    {"Game Boy", 1, 2, PORT_RETRO_DITHER_BAYER8, 100, 1, PORT_RETRO_TINT_GREEN, 140, 105, 100, 0, 0, 0, 110},
-    {"Amber Terminal", 1, 2, PORT_RETRO_DITHER_BAYER8, 100, 1, PORT_RETRO_TINT_AMBER, 140, 110, 100, 0, 0, 10, 110},
-    {"1-Bit", 2, 1, PORT_RETRO_DITHER_BAYER8, 100, 1, PORT_RETRO_TINT_NONE, 110, 115, 100, 0, 0, 0, 100},
+    {"Custom", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, /* (nothing: the rows as they are) */
+    {"Queen's Domain", 1, 4, PORT_RETRO_DITHER_BAYER4, 100, 0, PORT_RETRO_TINT_NONE, 100, 108, 100, 0, 0, 0, 100, 0, 0,
+     0, 0, 0, 0},
+    {"CRT", 1, 6, PORT_RETRO_DITHER_BAYER4, 100, 0, PORT_RETRO_TINT_NONE, 110, 105, 105, 65, 1, 25, 112, 0, 0, 0, 0,
+     0, 0},
+    {"VHS", 1, 7, PORT_RETRO_DITHER_BAYER4, 35, 0, PORT_RETRO_TINT_NONE, 105, 102, 105, 20, 0, 10, 100, 3, 60, 45, 60, 30, 40},
+    {"PS1", 1, 5, PORT_RETRO_DITHER_BAYER4, 55, 0, PORT_RETRO_TINT_NONE, 100, 100, 100, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0},
+    {"Game Boy", 1, 2, PORT_RETRO_DITHER_BAYER8, 100, 1, PORT_RETRO_TINT_GREEN, 140, 105, 100, 0, 0, 0, 110, 0, 0, 0,
+     0, 0, 0},
+    {"Amber Terminal", 1, 2, PORT_RETRO_DITHER_BAYER8, 100, 1, PORT_RETRO_TINT_AMBER, 140, 110, 100, 0, 0, 10, 110, 0, 0,
+     0, 0, 0, 0},
+    {"1-Bit", 1, 1, PORT_RETRO_DITHER_BAYER8, 100, 1, PORT_RETRO_TINT_NONE, 110, 115, 100, 0, 0, 0, 100, 0, 0, 0, 0,
+     0, 0},
 };
 int get_retro_preset() {
     const PortSettings &s = port_settings;
@@ -634,11 +640,11 @@ const SettingRow display_rows[] = {
      RowKind::number, {}, {0, 100, 5}, get_retro_vhs_wobble, set_retro_vhs_wobble, nullptr, describe_percent, retro_shown},
     {"Tape Noise", "The bright dashes and streaks of a worn tape, over the picture.",
      RowKind::number, {}, {0, 100, 5}, get_retro_vhs_noise, set_retro_vhs_noise, nullptr, describe_percent, retro_shown},
-    {"Noise Cut", "How bright a dash must be to show: higher is a cleaner picture.",
+    {"Tracking", "A band of tracking noise that drifts up the picture, its lines pulled sideways.",
      RowKind::number, {}, {0, 100, 5}, get_retro_vhs_cut, set_retro_vhs_cut, nullptr, describe_percent, retro_shown},
     {"Slip", "How far the picture jumps up now and then, as a cassette's picture does.",
      RowKind::number, {}, {0, 100, 5}, get_retro_vhs_slip, set_retro_vhs_slip, nullptr, describe_percent, retro_shown},
-    {"Bars", "Black bars at the top and the bottom, as a tape's picture has.",
+    {"Head Switch", "The ragged strip of noise along the bottom, where the head changes over.",
      RowKind::number, {}, {0, 100, 5}, get_retro_vhs_bars, set_retro_vhs_bars, nullptr, describe_percent, retro_shown},
     {"Interlaced Menus",
      "Shows the menus, title and logos as the PS2 sends them to a TV: one field at a time, each a line apart. For a "
