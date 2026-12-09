@@ -4893,6 +4893,12 @@ private:
     // (exact Z, pcr_canvas.cpp's) A decal: a blended draw Z tested GEQUAL whose blend shows what is under it somewhere
     // (not blend_covers): tested with the top fine part of its whole Z, so that it ties with a surface of its whole Z
     // under it whatever their fine parts, as on the GS (pcr_exact_z.h's pcr_whole_depth)
+    // Whether a batch is tested one Z nearer than its exact Z and writes no depth (pcr_common.h's PCR_SURFACE_TIE_MARGIN):
+    // a native decal textured from a drawn surface, the lava over its shading layers and the reflection's water
+    bool surface_tie(const Batch &b) const {
+        return exact_z_ && b.native && is_decal(b) && b.texture.src == SRC_SURFACE;
+    }
+
     static bool is_decal(const Batch &b) {
         const DrawState &s = b.state;
         return bits(s.test, 16, 1) != 0 && bits(s.test, 17, 2) == 2 && bits(s.prim, 6, 1) != 0 && !blend_covers(b);
@@ -5246,7 +5252,8 @@ private:
             }
         }
         zte = zte && depth != nullptr;
-        zwrite = zwrite && zte;
+        // (the nudged surface decal writes no depth: pcr_common.h's PCR_SURFACE_TIE_MARGIN)
+        zwrite = zwrite && zte && !surface_tie(b);
         if (zwrite && ztst == 1) {
             clear_depth_aliases(b, *depth);
         }
@@ -5358,7 +5365,7 @@ private:
         // at each pixel, clamped by the depth clamp to the viewport's 0 to 1)
         flags |= exact_z_ ? F_EXACT_Z | (is_decal(b) ? F_DECAL : 0) : F_PIXEL_CLAMP;
         // (the lava over its shading layers: pcr_common.h's PCR_SURFACE_TIE_MARGIN)
-        if (exact_z_ && b.native && is_decal(b) && b.texture.src == SRC_SURFACE) {
+        if (surface_tie(b)) {
             flags |= F_SCN_SURFACE_TIE;
         }
         push.flags = flags;
