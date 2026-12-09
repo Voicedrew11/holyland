@@ -28,6 +28,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <thread>
 
 #include "emulator_saves.hpp"
 #include "game_menu_art.hpp"
@@ -185,6 +186,9 @@ struct Menu {
     float pixels_per_unit = 1.0f;
     bool drawn = false;
     uint64_t next_link_look_ms = 0; // when to look for a mods site's link next (take_mod_link)
+    // the menus' thread (HL_THREAD_UI): the one that made the RmlUi context and draws it. Above 60 pictures a second
+    // the pictures' thread (kf4-between) asks port_player_ui_visible too, and must not run the mods' poll (issue 352)
+    std::thread::id thread;
 };
 Menu menu;
 
@@ -1122,6 +1126,7 @@ extern "C" void port_player_ui_init(void *sdl_window) {
         return;
     }
     menu.window = static_cast<SDL_Window *>(sdl_window);
+    menu.thread = std::this_thread::get_id();
     menu.system.set_language(port_own_language()); // (the disc is open)
     Rml::SetSystemInterface(&menu.system);
     Rml::SetFileInterface(&menu.files);
@@ -1277,10 +1282,11 @@ extern "C" int port_player_ui_pauses(void) {
     return menu.ready && menu.open; // (a mod's page keeps the game running: the mod holds the world if it wants)
 }
 
-// The mods are asked each picture whether their pages open (HL_EVENT_UI_POLL), once a vblank
+// The mods are asked each picture whether their pages open (HL_EVENT_UI_POLL), once a vblank, and only on the menus'
+// thread: a mod loads and shows its RmlUi pages there, and RmlUi and its fonts are that thread's alone
 void poll_mods() {
     static uint64_t polled = UINT64_MAX;
-    if (!menu.ready || polled == port_vblank_count()) {
+    if (!menu.ready || std::this_thread::get_id() != menu.thread || polled == port_vblank_count()) {
         return;
     }
     polled = port_vblank_count();
@@ -1416,6 +1422,7 @@ extern "C" int port_player_ui_setup_open(void) {
 }
 
 extern "C" void port_player_ui_vblank(void) {
+    poll_mods(); // (each vblank on the menus' thread, before its picture is drawn, whichever thread shows pictures)
     take_mod_link();
 }
 
