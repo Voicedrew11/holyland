@@ -1177,9 +1177,10 @@ if(KF4_TESTS)
     add_test(NAME field_frames COMMAND field_frames_test)
 endif()
 
-# The delta-time work's event comparer on small logs (tools/dt_events.py)
+# The delta-time work's event comparer on small logs (tools/dt_events.py), and the lint's ledger rules (tools/dt_lint.py)
 if(KF4_TESTS AND Python3_EXECUTABLE)
     add_test(NAME dt_events COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dt_events_test.py)
+    add_test(NAME dt_lint_ledger COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dt_lint_test.py)
 endif()
 
 # The keyed random generator's numbers (port/platform/rand_keyed.c; its pure part, with XXH64)

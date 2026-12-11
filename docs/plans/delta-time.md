@@ -46,6 +46,14 @@ From the decomp (406 game files, 176,530 lines of C):
 
   By folder: enemies 1,444 (78 files, each enemy's behaviour written by hand), menus 343, effects 300, save 249 (mostly
   loops, not frame-tied), player 191, entities 145, core 119, models 110, the rest under 100.
+- **The compiler's census** (`tools/dt_census.py`, 2026-12-11; the ledger `docs/plans/delta-time-ledger.tsv`): 5,730
+  sites in the 206 files the build compiles, each with a proposed kind, all still to be reviewed. By what the compiler
+  found: 2,208 steps (`++`, `+=` on memory that outlives the function), 1,934 timer comparisons, 286 self-updates,
+  55 scalings, 431 `rand()`, 221 `frame_counter` uses, and 595 lines only the patterns above catch (to be looked at).
+  By how the play loop reaches them: 1,043 by calls from `GameLoop_Run`, 4,177 through the tables of handlers (the
+  creatures', the effects'), 47 through an address taken, 56 outside the loop (boot, title, handlers stored by code
+  the loop does not reach), 407 in code nothing refers to (debug, `DarkKnight_GuardThenMeleeAttack`, and
+  `GameClock_Tick`, which this build never calls).
 - **Outside the C**: the disc's scripts wait in passes (the script interpreter, `script/script.c`); motion data is keyed
   per pass (`model/model_motion.c`, `model/motion.c`).
 
