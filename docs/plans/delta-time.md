@@ -82,7 +82,7 @@ hand-written maths.
 | **Chance per event** (one `rand()` when something happens: an attack choice, damage spread, a drop) | one draw | unchanged: one draw per event at any rate |
 | **Threshold on a moving value** (a door's angle reaches its stop, a fall passes a height) | checked each pass | checked each update; the value clamped at the threshold, the act at the crossing |
 | **Animation playback** | a frame of motion data a pass | playback position a float of passes; bones blended between the keyframes about it (positions, rotations by nlerp); events keyed to a motion frame fire as the position crosses that frame |
-| **Hits** | weapon and target volumes tested at each pass | swept: the weapon's and each projectile's volume from its last update's place to this update's tested against each target, so a hit does not depend on the rate (decision 5.1) |
+| **Hits** | weapon and target volumes tested at each pass | swept: the weapon's and each projectile's volume from its last update's place to this update's tested against each target, so a hit does not depend on the rate. A hit is a hit (5.1): the player's and the enemies' alike; the game's own rules on how often a swing may hit stay; a sweep stops at the first wall it meets |
 | **Per-event, not per-pass** (a counter of kills, a loop over slots) | | not frame-tied: no change, with the reason in the ledger |
 
 ### 2.3 The helpers
@@ -249,8 +249,12 @@ one, the move tests the PS2's whole-pass reach and moves by the resolved share.
 ### V7. Hits
 
 - Every weapon class against every enemy size, and every projectile, at each rate of V3: the same hits as at 128.
-- Against reference mode: every hit reference mode lands, swept tests land too; the extra hits swept tests find (a
-  blade passing through a thin enemy between two passes) are counted and shown to the owner (decision 5.1).
+- Against reference mode: every hit reference mode lands, swept tests land too. The extra hits (a blade or an
+  enemy's blow passing through a thin target between two passes) are counted and listed by weapon and enemy, as a
+  record of how the game changed, with pictures of a few.
+- No hit through a wall: every hit's sweep is checked against the map's collision between the weapon's start and the
+  target.
+- No more hits per swing than the game's own rules allow (every weapon class, against groups of enemies).
 
 ### V8. Extremes
 
@@ -303,9 +307,10 @@ rows it closes.
 
 ### 5.1 Decisions for the owner
 
-- **Swept hits.** True delta time needs hits that do not depend on the rate, so they are swept (2.2). At 30 a second
-  a swept swing can hit what the PS2's pass-by-pass test missed (a fast blade through a thin target between two
-  passes). V7 counts those; the owner decides whether to keep them or to limit sweeps to match the PS2's misses.
+- **Hits (decided 2026-12-11: a hit is a hit).** Hits are swept (2.2), for the player and the enemies alike, so they
+  do not depend on the rate. The PS2's misses of a blow passing between two passes were a side effect of testing 30
+  times a second, not the game's design, and testing once a picture without sweeps would make the game play
+  differently at every rate. V7 counts the hits gained, checks walls and the game's per-swing rules.
 - **The setting's name and default** until stage 9 ("Game Timing: Original / Smooth" proposed).
 - **Pictures between frames** after stage 8: removed, or kept for reference mode.
 - **Random sequences.** In live mode the odds are the PS2's but the sequence of draws is not; a player can't rely on
@@ -319,7 +324,7 @@ rows it closes.
   first.
 - **Missed sites.** The ledger, the event log, the memory diff and coverage are the defence; a site found later goes
   into the ledger with the scenario that would have caught it.
-- **Collision at small steps** (V5) and **hits** (V7).
+- **Collision at small steps** (V5) and **hits** (V7: sweeps through walls, swings hitting more often than their rules allow).
 - **Floating point across platforms**: V2 on all three.
 - **Mods**: the interface ID changes per stage that changes signatures; authors told before each.
 - **Patch size**: thousands of changed lines in `patches/`, one patch file per game folder as now
