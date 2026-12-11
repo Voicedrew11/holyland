@@ -35,13 +35,13 @@ import map_tour  # noqa: E402
 CLOCK = "2001-06-01T12:00:00"
 EXTRA_VBLANKS = 300  # played past a pad script's last line, so that what it set off happens
 
-# the pad scripts of tests/: (name, script, options, environment); frames from the script's last line unless given
+# the pad scripts of tests/: (name, script, options, environment); frames from the script's last line unless given.
+# Not tests/cinematic.pad: the cinematic camera steps by the wall clock (game/cinematic.c), so no two runs are alike
 PAD_RUNS = [
     ("pad newgame 009", "tests/newgame.pad", ["--teleport", "1900:9:2", "--invincible", "--frames", "6000"], {}),
     ("pad walk", "tests/walk.pad", ["--frames", "4200"], {}),
     ("pad walk game time", "tests/walk_game_time.pad", ["--frames", "4200"], {}),
     ("pad herb", "tests/herb.pad", ["--frames", "1881"], {}),
-    ("pad cinematic", "tests/cinematic.pad", ["--cinematic-camera"], {}),
     ("pad twin stick", "tests/twin_stick.pad", ["--frames", "3000"], {"KF4_TWIN_STICK_SCRIPTED": "1"}),
     ("pad stick actions", "tests/stick_actions.pad", [], {}),
 ]
