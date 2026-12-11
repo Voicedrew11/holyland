@@ -179,7 +179,7 @@ on the owner's machine). No stage is done until its checks pass.
 
 With `dt` 256 every update, the converted game must be today's exactly:
 
-- a **state hash every update** (`KF4_STATE_HASH=1`: game memory, port-side regions left out) equal to today's
+- a **state hash every update** (`KF4_STATE_HASH=FILE`: game memory, port-side regions left out) equal to today's
   build's over every pad script in `tests/`, the 50 scenarios (`tools/scene_scenarios.py`), `tools/boot_test.py`,
   `tools/frame_test.py`, `tools/state_test.py`;
 - pictures byte for byte today's (`--dump-frames`, `tools/map_tour.py`).
@@ -200,7 +200,7 @@ Each scenario is played from the same inputs (in game time) with these `dt` list
 logged), with the keyed generator (2.5) so that random outcomes match across rates. Against the 128 run (the reference
 for live mode's own invariance) and against reference mode:
 
-- **The event log matches.** The game logs every decision with its game time (`KF4_EVENT_LOG=1`): AI state changes,
+- **The event log matches.** The game logs every decision with its game time (`KF4_EVENT_LOG=FILE`): AI state changes,
   attack starts, hits and damage, spawns and deaths, timers firing, script commands, sound cues, item pickups. At every
   rate the same events in the same order, each within one update's `dt` of the 128 run's time (an event fires on the
   update that crosses its moment).

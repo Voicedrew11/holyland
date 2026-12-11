@@ -8,6 +8,10 @@
    KF4_STATE_DUMP=N,N,...    the four parts written whole at those passes, into KF4_STATE_DUMP_DIR (default
                              state_dumps/): pass_N.ram, pass_N.spr, pass_N.data, pass_N.bss, and layout.txt (where
                              the globals' parts start in the program, for naming them from its symbols).
+   KF4_EVENT_LOG=FILE        a line for each of the game's events, at the game time it happened: hits, damage,
+                             deaths, drops, the creatures' states and attacks, effects, sounds, scripts, map changes
+                             (game/event_log.c lists them). Read by tools/dt_events.py, which compares two runs'
+                             events by kind and time. Uses the mods' hooks: x86-64 builds only.
 
    A pass starts just after the game counts it (frame_counter++) and before it sends the last pass's drawing: the
    last pass's transfers are done (Packet_WaitForSend ended it), so nothing below the game writes to its memory then
@@ -29,6 +33,9 @@ void port_game_pass_begin(uint32_t frame_counter);
 
 /* The game's frame_counter at the last pass begun (0 before the first) */
 uint32_t port_game_pass(void);
+
+/* The event log's start, at the first pass (game/event_log.c): its hooks made when KF4_EVENT_LOG names a file */
+void kf4_event_log_start(void);
 
 #ifdef __cplusplus
 }

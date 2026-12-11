@@ -181,6 +181,7 @@ static void write_dump(uint32_t pass) {
 void port_game_pass_begin(uint32_t frame_counter) {
     if (!asked.read) {
         read_asked();
+        kf4_event_log_start();
     }
     last_pass = frame_counter;
     if (asked.hash) {

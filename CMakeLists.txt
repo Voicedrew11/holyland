@@ -195,6 +195,7 @@ add_library(kf4_port STATIC
     port/platform/frame_interp.c
     port/platform/game_pass.c
     port/platform/xxh64.c
+    port/platform/rand_keyed.c
     port/platform/interp_camera.c
     port/platform/adaptive_sync.c
     port/platform/field_frames.c
@@ -761,7 +762,7 @@ list(APPEND KF4_GAME_TARGETS game_data)
 # image (below), since their globals hold the host's memory (malloc'd buffers), which a state cannot carry
 # from one run, or one moment, to another. A part that matters to a state writes it itself (the automap's
 # fog of war: Automap_State, port/platform/savestate.c).
-add_library(game_host OBJECT game/automap.c game/automap_guide.c game/automap_script.c)
+add_library(game_host OBJECT game/automap.c game/automap_guide.c game/automap_script.c game/event_log.c)
 # drawing over the HUD with the GS's own primitives (the hands mod's cross, the extended stats' enemy bar)
 target_sources(game_data PRIVATE game/hud_packet.c)
 # the extended stats mod (port/include/port/stats.h, docs/port/EXTENDED_STATS.md)
@@ -1174,6 +1175,19 @@ add_executable(field_frames_test tests/field_frames_test.c port/platform/field_f
 target_include_directories(field_frames_test PRIVATE port/include)
 if(KF4_TESTS)
     add_test(NAME field_frames COMMAND field_frames_test)
+endif()
+
+# The delta-time work's event comparer on small logs (tools/dt_events.py)
+if(KF4_TESTS AND Python3_EXECUTABLE)
+    add_test(NAME dt_events COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dt_events_test.py)
+endif()
+
+# The keyed random generator's numbers (port/platform/rand_keyed.c; its pure part, with XXH64)
+add_executable(rand_keyed_test tests/rand_keyed_test.c port/platform/xxh64.c tests/rand_keyed_test_stubs.c
+    port/platform/rand_keyed.c)
+target_include_directories(rand_keyed_test PRIVATE port/include)
+if(KF4_TESTS)
+    add_test(NAME rand_keyed COMMAND rand_keyed_test)
 endif()
 
 # The state hash's XXH64 against the reference library's results (port/platform/xxh64.c)
