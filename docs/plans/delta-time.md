@@ -217,6 +217,10 @@ PC gave its globals moved with each build, so the same play loaded data at diffe
 now the game's globals have fixed EE windows (port/platform/ee_address.c) and the load buffer a fixed alignment.
 Checked: the normal build and the coverage build (different code, different layout) give the same events and the
 same memory at passes 1, 300, 600 and 900 of a new game; a clock an hour apart shows as the one word it changes.
+The suite (`tools/dt_suite.py`, 55 runs: the pad scripts and `layer_inventory.py`'s scenarios) repeats exactly on one
+build, events and the state hash at every pass, and gives the same events in the build before the fixed windows and
+the one after. Three kinds of run never repeat and are left out: the cinematic camera and the developers' mouse spin
+(`KF4_DIAG_SPIN`), which step by the wall clock, and anything without `--clock`.
 
 Every conversion, however small, passes V1 before anything else.
 

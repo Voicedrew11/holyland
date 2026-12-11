@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""The delta-time work's suite (docs/plans/delta-time.md, V1 to V4): every pad script in tests/ and the 52 scenarios of
+"""The delta-time work's suite (docs/plans/delta-time.md, V1 to V4): every pad script in tests/ and the scenarios of
 tools/layer_inventory.py (the title, menus, maps, water, combat, spells, map changes, saving ...), each played headless
-with a fixed clock, so that a run repeats exactly.
+with a fixed clock, so that a run repeats exactly: 55 runs. Left out, as no two of their runs are alike: the cinematic
+camera's script and the mouse spins (KF4_DIAG_SPIN), which step by the wall clock.
 
     tools/dt_suite.py record --exe EXE --out DIR [--disc ISO] [--only NAME,...] [--jobs N]
     tools/dt_suite.py check  --exe EXE --reference DIR --out DIR [--disc ISO] [--only NAME,...] [--jobs N]
@@ -72,6 +73,8 @@ def runs(a):
             opts += ["--frames", str(last_vblank(script) + EXTRA_VBLANKS)]
         out[name] = {"input": os.path.join(ROOT, script), "options": opts, "env": env, "scenario": None}
     for name in inv.SCENARIOS:
+        if "KF4_DIAG_SPIN" in inv.scenario(name)["env"]:
+            continue  # (the spins turn by the wall clock, port/sdk/controls.c: no two runs are alike)
         out["scenario " + name] = {"scenario": name}
     return out
 
