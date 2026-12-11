@@ -2,16 +2,21 @@
 
 Plan, 2026-12-11. Nothing here is built yet.
 
-The goal: King's Field IV's game logic moves on with the real time each displayed picture covers, at any rate (30 to
-500 a second, VRR included), so every picture is a real game frame and input is read for every picture. With:
+The goal: every system of King's Field IV advances by the real time each displayed picture covers, at any rate (30
+to 500 a second, VRR included). Movement, timers, AI, randomness, hits, effects, scripts and menus alike. No fixed
+tick under the game: one game update per picture, with that picture's `dt`. Every picture is a real game frame, so
+the renderer's pictures between frames go away.
 
-- **Parity**: the game plays as the PS2's does. Every decision (hits, AI, timers, scripts, random draws) happens at the
-  same moments in game time as on the PS2; movement follows the same paths.
-- **A reference mode that is the PS2's game bit for bit**, kept forever: every existing test still proves what it
-  proves today.
-- **Determinism**: the same inputs and the same sequence of time steps give the same game, on every run and platform.
-- **No bug left by a missed site**: every place the game counts frames is listed, classified and tested before the
-  work is called done (the ledger, below).
+What must hold:
+
+- **Parity**: the game plays as the PS2's does. Speeds, distances, durations, reaction times, attack timings, damage,
+  and the odds of every random choice the same in seconds and units, within the tolerances of section 3.
+- **A reference mode that is the PS2's game bit for bit**: with `dt` exactly 1/30 s every update, the converted game
+  must be today's game exactly. Every existing test keeps proving what it proves today, and every conversion is
+  checked against it.
+- **Determinism**: the same inputs and the same list of `dt` give the same game, on every run and platform.
+- **No bug left by a missed site**: every place the game counts frames is listed, converted and tested (the ledger,
+  V0).
 
 The setting stays "Original" (today's game) until stage 9's sign-off.
 
@@ -28,7 +33,7 @@ From the decomp (406 game files, 176,530 lines of C):
 - **30 passes a second**, paced by `Display_SwapBuffers` (`core/display.c`) waiting for the odd field's vsync.
 - **No time variable anywhere.** Every speed is a distance per pass, every timer counts passes
   (`player_state.position.y += player_state.fall_speed` in `player/player_collision.c`, for one).
-- **The census** (rough patterns, `tools/dt_census.py` in stage 0 replaces it with a complete list):
+- **The census** (rough patterns; `tools/dt_census.py` in stage 0 replaces it with a complete list):
 
   | Pattern | Lines |
   |---|---|
@@ -46,280 +51,292 @@ From the decomp (406 game files, 176,530 lines of C):
 
 ## 2. Design
 
-### 2.1 Game time in whole sub-ticks
+### 2.1 Time
 
-A pass of the PS2's game (1/30 s) is **256 sub-ticks**. Every time step `dt` is a whole number of sub-ticks; the
-floats the game uses are `dt / 256.0f`, exact in binary floating point. So:
+- **`dt` in whole sub-ticks.** A PS2 pass (1/30 s) is 256 sub-ticks; each update's `dt` is a whole number of them,
+  measured from the presentation and rounded. The game reads it as `t = dt / 256.0f`, passes as a float, exact in
+  binary floating point. The same list of `dt` then always gives the same floats, and a run replays exactly from its
+  inputs and its list (2.9). At `dt = 256`, `t` is exactly 1.0: the reference mode.
+- **Durations in the game's own unit.** Every timer, period, wait and threshold stays a count of passes as the game's
+  data and code write it (a wind-up of 20, a script wait of 60), now read as a float of game time: 20 passes is 2/3 s at
+  every rate. Nothing is rewritten in seconds: the data stays the disc's.
+- **The longest step.** `dt` is at most 256 (one pass). A picture that took longer is split into several updates of
+  at most a pass each, so collision never takes a step longer than the PS2's. This is the game's only fixed rule about
+  time, and it applies only below 30 pictures a second.
 
-- scaling by `dt` loses nothing at the step itself, and the same sequence of steps always gives the same floats;
-- a run is replayed exactly from its inputs and its list of steps (recorded with the inputs, 2.8);
-- the reference mode's step, 256, is exactly 1.0.
+### 2.2 The kinds of site, and what each becomes
 
-Steps are clamped to 1..256 sub-ticks (1/7,680 s to 1/30 s). A picture that took longer than 1/30 s runs whole passes
-until the time is spent (the catch-up), never one long step: no tunnelling through floors after a hitch.
+Every frame-tied site in the ledger (V0) is one of these. Each conversion goes through a helper (2.3), never
+hand-written maths.
 
-### 2.2 Two kinds of update: continuous every picture, discrete on the tick
-
-The game keeps a **tick**: a whole 1/30 s of game time, counted by an accumulator of sub-ticks. The tick is the PS2's
-pass. Every site in the game is one of two kinds:
-
-- **Continuous** (positions, velocities, rotations, the camera, animation playback, fades, UV scrolls, oscillators):
-  advances by `dt` on every picture, through the helpers (2.3).
-- **Discrete** (counters, timers, waits, `rand()`, AI decisions, triggers, state machines, script commands, sound
-  cues, `frame_counter`): runs **only on ticks**, exactly as on the PS2, once per tick.
-
-So the AI decides, the swing's wind-up counts, `rand()` is drawn, and the scripts step at the PS2's moments in game
-time, at any picture rate. The 118 "every Nth pass" checks keep their meaning because `frame_counter` counts ticks.
-Parity of decisions is then exact by construction, and the tests (section 3) can demand exact equality of all
-discrete state rather than "close enough".
-
-`GameLoop_Run` becomes a per-picture loop. The continuous parts of each update run every picture; the discrete parts
-run when the accumulator crosses a tick. Most updates split into the two inside their own function (a patch per
-function), not by reordering the loop: the order of updates within a tick stays the PS2's.
-
-### 2.3 The helpers (the only way the game's maths changes)
-
-`port/include/port/game_time.h` with `game/game_time.c`, written and unit-tested before any conversion. Each is exact
-at `dt == 256` (the PS2's own expression, bit for bit) and correct for any other step:
-
-| Helper | The PS2's per-pass form | With dt (in passes, `t = dt / 256`) |
+| Kind | The PS2's form | With dt |
 |---|---|---|
-| `gt_move(&x, v)` | `x += v` | `x += v * t` |
-| `gt_fall(&x, &v, a)` | `v += a; x += v` (semi-implicit Euler) | `x += v*t + a*t*(t+1)/2; v += a*t`: lands on the PS2's positions at every whole pass whatever the steps between (in exact arithmetic; within rounding in floats) |
-| `gt_decay(&v, f)` | `v *= f` | `v *= powf(f, t)` |
-| `gt_approach(&x, target, k)` | `x += (target - x) * k` | `x += (target - x) * (1 - powf(1 - k, t))`; the PS2's expression when `t == 1` |
-| `gt_turn(&a, rate)` | `a += rate`, wrapped | the same with `rate * t`, wrapped |
-| `gt_tick()` | (each pass) | true on the pictures where a tick falls; the discrete code runs under it |
+| **Motion** | `x += v` | `x += v * t` |
+| **Accelerated motion** (falls, jumps, thrown things) | `v += a; x += v` | `gt_fall`: `x += v*t + a*t*(t+1)/2; v += a*t`, on the PS2's positions at whole passes |
+| **Decay** | `v *= f` | `v *= powf(f, t)` |
+| **Approach** | `x += (target - x) * k` | `x += (target - x) * (1 - powf(1 - k, t))` |
+| **Turning** | `a += rate`, wrapped | `a += rate * t`, wrapped |
+| **Timer** (count down or up, act at a value) | `if (--timer == 0) act();` | `timer -= t; if (timer <= 0) act();` with the overshoot kept where the timer repeats (`timer += period`), so a repeating timer never drifts |
+| **Periodic check** (`frame_counter & 3`) | every Nth pass | a timer of N passes per check site, phase kept from the game clock (2.4) |
+| **Chance per pass** (`if (rand() % 100 < p)` each pass while a condition holds) | a geometric wait | the wait drawn once when the condition starts (2.5), the act when game time reaches it |
+| **Chance per event** (one `rand()` when something happens: an attack choice, damage spread, a drop) | one draw | unchanged: one draw per event at any rate |
+| **Threshold on a moving value** (a door's angle reaches its stop, a fall passes a height) | checked each pass | checked each update; the value clamped at the threshold, the act at the crossing |
+| **Animation playback** | a frame of motion data a pass | playback position a float of passes; bones blended between the keyframes about it (positions, rotations by nlerp); events keyed to a motion frame fire as the position crosses that frame |
+| **Hits** | weapon and target volumes tested at each pass | swept: the weapon's and each projectile's volume from its last update's place to this update's tested against each target, so a hit does not depend on the rate (decision 5.1) |
+| **Per-event, not per-pass** (a counter of kills, a loop over slots) | | not frame-tied: no change, with the reason in the ledger |
 
-Rules, checked by review and by a lint (`tools/dt_lint.py`, stage 0):
+### 2.3 The helpers
 
-- converted code has no raw per-pass arithmetic on a ledger site: only the helpers;
-- no `dt` reaches discrete code;
-- no clock is read in game code: `dt` comes only from the port's pacing (or a replay's list).
+`port/include/port/game_time.h` with `game/game_time.c`, written and unit-tested before any conversion. Every helper
+is exact at `t == 1.0`: there it computes the PS2's own expression, bit for bit (by the same operations, or by taking
+the PS2's expression when `t == 1.0` where the general form rounds differently, as `gt_approach` does). So reference
+mode is today's game exactly, whatever is converted.
 
-### 2.4 What each system becomes
+Rules, checked by review and by `tools/dt_lint.py` (stage 0):
 
-- **Player and camera** (`player/`, `GameLoop_UpdateCamera`, `GameLoop_UpdateCameraShake`): walking, turning, looking,
-  falling, the camera's follow and shake are continuous. Attacks, magic, item use and interactions start and resolve on
-  ticks; their arm animation is continuous.
-- **Collision** (`collision/`, `player/player_collision.c`, `entity/entity_collision.c`): run with every continuous
-  move. A step is never longer than a pass (2.1), so the PS2's reach assumptions (`fall_speed + 75.0f`) hold.
-  Smaller steps can slide past corners a whole pass's step jammed against (Orpheus found this in Persona 3): the PS2's
-  pass-sized reach is tested and the move made by the resolved share, so a wall stops the player where the PS2's does.
-- **Animation** (`model/`): playback position in passes is a float; bone transforms are taken between the two
-  keyframes about it (positions blended, rotations by nlerp). Events keyed to a frame of motion (hits, sounds, effects)
-  fire on the tick that crosses their frame.
-- **Entities and enemies** (`entity/`, `enemy/`, 78 files): movement and turning continuous; thinking, attack timing,
-  hit checks and `rand()` on ticks. One enemy file at a time.
-- **Hits**: checked on ticks, as on the PS2 (decision 5.1).
-- **Effects, shots, map objects, items, gold, splashes, wobble, fades, water** (`effect/`, `map_object/`, `item/`):
-  motion continuous, spawning and lifetimes on ticks.
-- **Scripts** (`script/`): the interpreter runs on ticks; waits count ticks. Commands that move something over a number
-  of passes become continuous moves to the same place at the same tick.
-- **Sound** (`Sound_Update`): on ticks. Volume ramps may be made continuous later.
-- **Menus and HUD**: stay on ticks at first (their latency is a pass at most; Orpheus measured the gain there at about
-  8 ms). Stage 7 may convert the cursor.
-- **Input**: read every picture. Sticks feed continuous movement at once; button presses are latched and consumed by the
-  next tick, so no press is lost or seen twice.
+- converted code has no per-pass arithmetic on a ledger site except through the helpers;
+- no clock is read in game code: `dt` comes only from the port's pacing (or a replay's list);
+- no `rand()` in a per-pass branch: every draw is a chance per event or a drawn wait (2.5).
 
-### 2.5 Pacing and the renderer
+### 2.4 Clocks and phases
 
-- **Reference mode**: today's loop, untouched (30 passes a second, pictures between frames as now).
-- **Live mode**: one game pass per displayed picture. `Display_SwapBuffers`' vsync wait becomes the port's present; the
-  step is the measured time since the last picture, quantized to sub-ticks. The PS2's 60 Hz vblank stays for what runs
-  on it below the game (the IOP sound side, timers, the disc), on the port's own clock as now.
-- **Pictures between frames are not used in live mode.** They stay for reference mode until stage 8, where the owner
-  decides whether to remove them (about 5,500 lines of their own and hundreds woven through the renderer).
+- `frame_counter` becomes game time in passes (a float; its whole part is what the game's code reads as the count).
+  The 118 "every Nth pass" checks become per-site timers; where several sites use the same phase (things meant to run
+  on alternate passes to share the work), each keeps its own timer, so the phase no longer matters.
+- The game clock (`core/game_clock.c`, a tick a second of game time) and the play time step with game time.
 
-### 2.6 Saves, save states and replays
+### 2.5 Randomness
 
-- **Game saves and quick saves** are written only on a tick with the accumulator at zero: the save image is the PS2's,
-  unchanged in format; old saves load; new saves load in older builds.
-- **Save states** add the accumulator and the live mode's state (build-tied already).
-- **Pad scripts and recorded input** move from vblank numbers to game time (ticks and sub-ticks), with the list of
-  steps when recorded in live mode. Old scripts are read as reference-mode scripts.
+The PS2's generator (`rand()`, 505 calls) stays, and so do its odds. What changes is **when** it is drawn:
 
-### 2.7 Mods
+- **Chance per event**: one draw when the event happens, as now. The number of draws does not depend on the rate.
+- **Chance per pass while something holds** (an enemy deciding each pass whether to attack, a flicker): the PS2's game
+  draws once a pass, so at another rate the number of draws would change, and the odds with it. Instead, when the
+  condition starts, the wait is drawn once from the same geometric distribution the PS2's per-pass draws make
+  (`gt_wait_chance(p)`: the passes until the first success of a chance `p` per pass), and the act happens when game
+  time reaches it. Same odds in time, one draw, at any rate.
+- **Reference mode** keeps the PS2's per-pass draws exactly (the helper draws per pass when `t == 1.0`), so it stays
+  bit for bit. In live mode the sequence of draws differs from the PS2's, so random outcomes are compared by their
+  distributions (V4), not one by one.
+- So that rate invariance can still be tested exactly (V3), the generator can be switched (tests only) to one keyed by
+  the draw's site, the entity's slot and the game time it is drawn at: at any rate, the same decision at the same game
+  time gets the same number.
 
-- The game interface ID (`modding/game_interface.txt`) changes when the converted functions' signatures do: mods are
-  rebuilt for it.
-- The mod API gains `hl_game_dt()` and `hl_game_tick()`, and `docs/port/MODDING.md` says which functions run every
-  picture and which on ticks. A mod that counts calls of a per-picture function as passes is wrong in live mode: the
-  docs say so, and the example mods are converted.
+### 2.6 Layouts and saves
 
-### 2.8 Recording steps for bug reports
+- **The game's structs keep their layouts** (EE addresses, the save image and mods depend on them). Where a counter
+  of passes needs a fraction, the whole part stays in the game's field and the fraction goes in a port-side table
+  beside it, indexed by the entity's or object's slot (`port/platform/game_time_frac.c`). The ledger names each one.
+- **Game saves and quick saves** store the whole parts, as the PS2's; the fractions are not saved (at most a pass of
+  difference on load). Old saves load, new saves load in older builds.
+- **Save states** add the fractions and the step list (build-tied already).
 
-The F1 "Report an Issue" file and the crash report include the timing mode and the last few seconds of steps and
-inputs, so a live-mode bug report can be replayed exactly here.
+### 2.7 Input
+
+Read every update. Sticks move the player at once. Button presses are seen once each, on the update after the press
+(an edge per update), whatever the rate. The pad's repeat timers (menus) are timers like any other.
+
+### 2.8 Pacing and the renderer
+
+- **Reference mode**: today's loop, untouched.
+- **Live mode**: one game update per presented picture. `Display_SwapBuffers`' vsync wait becomes the port's present;
+  `dt` is the time from the last picture's present to this one's, rounded to sub-ticks. The PS2's 60 Hz vblank stays
+  for what runs below the game (the IOP sound side, timers, the disc) on the port's own clock, as now.
+- **Pictures between frames are not drawn in live mode.** Reference mode keeps them until stage 8, where the owner
+  decides whether they are removed (about 5,500 lines of their own, hundreds more through the renderer).
+
+### 2.9 Replays and bug reports
+
+Pad scripts and recorded input move from vblank numbers to game time, with the list of `dt` when recorded in live
+mode; old scripts are reference-mode scripts. The F1 "Report an Issue" file and the crash report carry the timing mode
+and the last seconds of inputs and steps, so a live-mode report replays exactly here.
+
+### 2.10 Mods
+
+- The game interface ID (`modding/game_interface.txt`) changes when converted functions' signatures do: mods are
+  rebuilt.
+- The mod API gains `hl_game_dt()`; `docs/port/MODDING.md` says every update is a picture, and that per-pass counting
+  in a mod must use the helpers. The example mods are converted.
 
 ## 3. Validation
 
 Each check runs on every patch to `patches/` once its stage is reached (CI for the headless ones; the real-window ones
 on the owner's machine). No stage is done until its checks pass.
 
-### V0. The ledger: every site listed, classified, tested
+### V0. The ledger: every site listed, converted, tested
 
-`tools/dt_census.py` writes `docs/plans/delta-time-ledger.tsv`, one row a site:
-`file, function, line, the code, class, status, the scenario that runs it`.
+`tools/dt_census.py` writes `docs/plans/delta-time-ledger.tsv`, a row a site:
+`file, function, line, the code, kind (2.2), helper, status, the scenario that runs it`.
 
 - **Found two ways**: the patterns of section 1, and a compiler pass (libclang over the decomp's C) listing every
-  write to memory that is not a local (globals, fields through pointers) in every function reachable from
-  `GameLoop_Run`'s updates, by the call graph. Each is checked against the other.
-- **Classes**: continuous; discrete (tick only); decay or smoothing (needs `gt_decay`/`gt_approach`); threshold on a
-  continuous value (the limit clamped, the event on the tick); not frame-tied (with a reason).
-- **No site unclassified**, and a patch that touches a function updates its rows (a CI check compares the ledger's
-  functions with the patches' functions).
+  write to memory that is not a local (globals, fields through pointers) and every `rand()` in every function reachable
+  from `GameLoop_Run`'s updates, by the call graph. Each list is checked against the other.
+- **No site without a kind**; "not frame-tied" needs a reason. A patch that touches a function updates its rows (CI
+  compares the ledger's functions with the patches').
 - **Every row names a scenario that executes it** (V4's coverage).
 
 ### V1. Reference parity: bit for bit
 
-Reference mode must be today's game exactly:
+With `dt` 256 every update, the converted game must be today's exactly:
 
-- a **state hash every tick** (`KF4_STATE_HASH=1`: the game's memory, port-side regions left out, hashed and logged
-  per tick) equal to today's build's over every pad script in `tests/`, the 50 scenarios (`tools/scene_scenarios.py`),
-  `tools/boot_test.py`, `tools/frame_test.py`, `tools/state_test.py`;
+- a **state hash every update** (`KF4_STATE_HASH=1`: game memory, port-side regions left out) equal to today's
+  build's over every pad script in `tests/`, the 50 scenarios (`tools/scene_scenarios.py`), `tools/boot_test.py`,
+  `tools/frame_test.py`, `tools/state_test.py`;
 - pictures byte for byte today's (`--dump-frames`, `tools/map_tour.py`).
+
+Every conversion, however small, passes V1 before anything else.
 
 ### V2. Determinism
 
-- The same inputs and the same list of steps give the same state hashes: twice on one machine, and Linux, Windows and
+- The same inputs and the same list of `dt` give the same state hashes: twice on one machine, and Linux, Windows and
   macOS ARM against each other (CI).
-- Build flags pinned for game code: no fast-math, `-ffp-contract=off`, the PS2-exact maths library; the flags are
-  checked by CI, not trusted.
-- `dt` comes only from the pacing or a replay (the lint of 2.3).
+- Game code's float flags pinned (no fast-math, `-ffp-contract=off`, the PS2-exact maths library), checked by CI.
+- `dt` comes only from pacing or a replay (the lint of 2.3).
 
-### V3. Rate invariance: the parity proof
+### V3. Rate invariance
 
-Each scenario is played from the same inputs (in game time) with these step lists: 256 (reference), 128, 64, 32 (2,
-4, 8 steps a pass), 53/54 (the steps of 144 a second), and jittered lists (random steps of 16 to 256, seeded and
-logged). At every tick, against reference mode:
+Each scenario is played from the same inputs (in game time) with these `dt` lists: 256 (reference), 128, 64, 32 (60,
+120, 240 a second), 53/54 (144 a second), 30 (256 a second), and jittered lists (random steps of 16 to 256, seeded and
+logged), with the keyed generator (2.5) so that random outcomes match across rates. Against the 128 run (the reference
+for live mode's own invariance) and against reference mode:
 
-- **all discrete state exactly equal**: counters, timers, AI and script state, the random generator's state, HP and MP,
-  inventory, flags, `frame_counter`;
-- **continuous state within a stated tolerance** (positions within 0.5 units, angles within 0.001 rad, to be tuned in
-  stage 2 and written here), and with no growth over a run (checked at 10 minutes);
-- **the memory diff** (`tools/dt_ramdiff.py`): game memory at each tick boundary against reference mode, every
-  differing word named from the decomp's symbols. A whole-number word that differs by the ratio of steps (2x at 128) is
-  flagged as an unconverted counter automatically (Orpheus' method in Persona 3); any other differing word outside the
-  ledger's continuous sites fails the check.
-
-Because decisions are discrete by design (2.2), most of memory must match exactly, which keeps this check strong.
+- **The event log matches.** The game logs every decision with its game time (`KF4_EVENT_LOG=1`): AI state changes,
+  attack starts, hits and damage, spawns and deaths, timers firing, script commands, sound cues, item pickups. At every
+  rate the same events in the same order, each within one update's `dt` of the 128 run's time (an event fires on the
+  update that crosses its moment).
+- **Continuous state within tolerance**: positions within 0.5 units, angles within 0.001 rad, at matching game times
+  (to be tuned in stage 2 and written here), not growing over a run (checked at 10 minutes).
+- **The memory diff** (`tools/dt_ramdiff.py`): game memory at matching game times, every differing word named from the
+  decomp's symbols. A whole-number word that differs by the ratio of the rates (2x between 128 and 64) is flagged as an
+  unconverted counter automatically (Orpheus' method in Persona 3). Any word that differs and is not a ledger site's
+  value fails the check.
 
 ### V4. Every system's scenario, measured in seconds
 
-A scenario per system, reached by teleport, `--invincible`, `KF4_FX=creature=...` and a pad script, with numbers
-measured in game time and required equal to reference mode's:
+A scenario per system, reached by teleport, `--invincible`, `KF4_FX=creature=...` and a pad script, with numbers in
+game time, required equal to reference mode's within one update's `dt` (times) or the V3 tolerance (distances):
 
 - **every enemy type and boss** (the 78 enemy files): move and turn speed, time from noticing to attacking, wind-up,
   attack interval, damage dealt and taken, projectile speed and range, death time;
-- **the player**: walk and run speed, turn rate, jump and fall (heights, damage), ladders, water, swing timings,
-  every weapon class's attack, magic casting and every spell's projectile, item use, stamina and magic gauges;
+- **the player**: walk and run speed, turn rate, falls (heights, damage), ladders, water, swing timings for every
+  weapon class, magic casting and every spell's projectile, item use, stamina and magic gauges' fill and drain;
 - **the world**: doors, elevators, traps, falling items, gold, map changes, splashes, effects' lifetimes;
 - **scripts and cutscenes**: each cutscene's length and end state; NPC dialogue;
-- **menus**: opening, navigation, the shops, saving and loading.
+- **menus**: cursor repeat rates, transitions, shops, saving and loading.
 
-**Coverage**: the suite runs on a coverage build (clang `--coverage` over the game's code); every ledger site must be
-executed by at least one scenario, or a scenario is added. The list of sites not reached is part of each stage's
+**Random odds**: every chance site is run many times (seeded, headless, hundreds to thousands of trials a site) in
+reference mode and at 60, 144 and 240: the distribution of outcomes (attack choices, waits, damage spreads, drops)
+must agree by a chi-squared test at 99%.
+
+**Coverage**: the suite runs on a coverage build (clang `--coverage` over the game's code); every ledger site must
+be executed by at least one scenario, or a scenario is added. The list of sites not reached is part of each stage's
 report.
 
 ### V5. Movement and collision sweep
 
 A walk-and-jump sweep over every map (the idea of Travis's `tools/jump_test.py`: hundreds of places a map, walking
-into walls, off ledges, up stairs and ladders) at every step list of V3: final positions against reference mode
-within tolerance; falls out of the world never more than reference mode's; every stair climbed that reference mode
-climbs.
+into walls, off ledges, up stairs and ladders) at every `dt` list of V3: final positions within tolerance of
+reference mode's; falls out of the world never more than reference mode's; every stair reference mode climbs, climbed.
+Smaller steps slide past corners a whole pass's step jams on (Orpheus found this in Persona 3): where the sweep finds
+one, the move tests the PS2's whole-pass reach and moves by the resolved share.
 
 ### V6. Animation
 
-- At whole passes, bone transforms equal reference mode's (exactly in reference mode, within tolerance at other steps).
-- Between, no pops: the largest change of any bone between two pictures bounded by its change over the pass.
-- Every motion event (hit frames, sounds, effects) fires on the same tick as in reference mode.
+- At whole passes, bone transforms equal reference mode's (exactly at 256, within tolerance otherwise).
+- Between, no pops: the largest change of a bone between two pictures bounded by its change over the pass.
+- Every motion event (hit frames, sounds, effects) fires within one update of reference mode's time.
 
-### V7. Extremes
+### V7. Hits
 
-- 500 pictures a second (steps of 15 sub-ticks): no stalls, no drift (a still player stays still for an hour).
-- 20 a second and 200 ms hitches: the catch-up runs whole passes; nothing tunnels or explodes.
-- Soak: an hour of live mode's play replayed from its steps gives the same hashes as the live run.
+- Every weapon class against every enemy size, and every projectile, at each rate of V3: the same hits as at 128.
+- Against reference mode: every hit reference mode lands, swept tests land too; the extra hits swept tests find (a
+  blade passing through a thin enemy between two passes) are counted and shown to the owner (decision 5.1).
 
-### V8. Pictures
+### V8. Extremes
 
-- Live mode at 60 against reference mode at the same ticks: `tools/motion_compare.py` and `tools/flash_find.py` over
-  the 50 scenarios; no picture off by more than the continuous tolerance allows, no flashes.
-- The owner judges the look in a real window (CLAUDE.md, "Testing graphics").
+- 500 pictures a second (`dt` of 15): no stalls, no drift (a still player stays still for an hour, a timer of an hour
+  fires within a pass of an hour).
+- 20 a second and 200 ms hitches: split into whole-pass updates; nothing tunnels or explodes.
+- Soak: an hour of live play replayed from its steps gives the same hashes.
 
-### V9. Sanitizers and unit tests
+### V9. Pictures, sanitizers, unit tests
 
-- Unit tests for every helper (exact at 256; two half steps against one whole within tolerance; `gt_fall` on the PS2's
-  positions at whole passes for any partition), the accumulator, the step clamp and catch-up.
-- ASan + UBSan and TSan builds over V1's and V4's suites (`docs/port/SANITIZERS.md`).
+- Live mode at 60 and 144 against reference mode at matching game times: `tools/motion_compare.py` and
+  `tools/flash_find.py` over the 50 scenarios; no flashes, nothing off beyond the continuous tolerance.
+- Unit tests for every helper (bit for bit at `t == 1.0`; two half steps against one whole within tolerance;
+  `gt_fall` on the PS2's positions at whole passes for any split; `gt_wait_chance` against the per-pass geometric
+  distribution), the step split, the fraction tables.
+- ASan + UBSan and TSan over V1's and V4's suites (`docs/port/SANITIZERS.md`).
 - GPU-assisted validation on an NVIDIA tester's machine, not the owner's (it takes the owner's PC down).
 
 ### V10. People
 
 - The owner plays each stage's systems in a real window before the stage is done, against a checklist written with
   the stage.
-- A test build for players with the setting on, with the F1 report carrying the steps (2.8), before the setting's
-  default changes.
+- A test build for players with the setting on, its reports carrying the steps (2.9), before the default changes.
 
 ## 4. Stages
 
-Each stage ends with its checks passing and a short results document beside this one, as the scene renderer's slices
-did.
+Each stage ends with its checks passing and a short results document beside this one.
 
 | Stage | Work | Done when |
 |---|---|---|
-| **0. Tools** | `KF4_STATE_HASH`; `dt_census.py` and the ledger, every site classified and reviewed; `dt_ramdiff.py` with symbol names; `dt_lint.py`; pad scripts in game time; the coverage build | ledger complete; reference hashes recorded for the whole suite |
-| **1. Framework** | `game_time` (sub-ticks, accumulator, `gt_tick`, the helpers with their unit tests); `GameLoop_Run` a per-picture loop with everything still on ticks; live-mode pacing; steps recorded in replays and reports | V1 bit for bit; V2; live mode runs with no visible change; **the CPU cost of a real game pass per picture measured** at 009, 022 and a typical map (the go or no-go gate: 5.2) |
-| **2. Player and camera** | movement, turning, looking, falling, collision's reach rule, camera follow and shake, input every picture | V1–V3 and V5 for the player; input-to-screen lag measured before and after; owner plays |
-| **3. Animation** | fractional playback, keyframe blending, motion events on ticks; the arm, held weapon, weapon trail | V6; V1–V3 |
-| **4. Entities and enemies** | the shared entity code (`entity/`, `effect/shot.c`), then the 78 enemy files one at a time | each enemy's V4 scenario; V3's memory diff clean for that enemy; V1 |
-| **5. The world** | effects, map objects, items, gold, splashes, wobble, fades, water | V4 world scenarios; V3 |
-| **6. Scripts and cutscenes** | interpreter on ticks, script-driven moves continuous | every cutscene's V4 numbers; V3 |
-| **7. Menus and HUD** (optional) | the cursor's response | menu scenarios; owner decides if it's worth it |
-| **8. The renderer** | live mode draws real frames only; the owner decides whether pictures between frames are removed | V8; speed measured against today's at the owner's settings |
-| **9. Release** | test build for players; the setting's default changes after the owner's sign-off | V10; no open live-mode reports |
+| **0. Tools** | `KF4_STATE_HASH`, `KF4_EVENT_LOG`; `dt_census.py` and the ledger, every site given a kind and reviewed; `dt_ramdiff.py` with symbols; `dt_lint.py`; pad scripts in game time; the coverage build; the keyed generator | ledger complete; reference hashes and event logs recorded for the whole suite |
+| **1. Framework** | `game_time` (sub-ticks, `t`, the helpers with their unit tests, the fraction tables, the step split); `GameLoop_Run` one update per picture in live mode with `dt` (nothing converted yet, so the game runs fast at high rates: live mode is developers' only); steps recorded in replays and reports | V1 bit for bit; V2; **the CPU cost of a real game update per picture measured** at 009, 022 and a typical map (the go or no-go gate, 5.2) |
+| **2. Player, camera, input** | movement, turning, looking, falls, collision's reach rule, camera follow and shake, the player's timers | V1–V3, V5 for the player; input-to-screen lag measured; owner plays |
+| **3. Animation** | fractional playback, keyframe blending, motion events at their crossing; the arm, held weapon, weapon trail | V6; V1–V3 |
+| **4. Entities and enemies** | the shared entity code (`entity/`, `effect/shot.c`), swept hits, then the 78 enemy files one at a time: timers, chances, AI | each enemy's V4 scenario and odds; V3's event log and memory diff clean for it; V7; V1 |
+| **5. The world** | effects, map objects, items, gold, splashes, wobble, fades, water, the game clock | V4 world scenarios; V3 |
+| **6. Scripts and cutscenes** | the interpreter's waits and script-driven moves in game time | every cutscene's V4 numbers; V3 |
+| **7. Menus and HUD** | cursor repeats, transitions, the HUD's animations | menu scenarios; V3 |
+| **8. The renderer** | live mode draws real frames only; the owner decides whether pictures between frames are removed | V9's pictures; speed against today's at the owner's settings |
+| **9. Release** | a test build for players; the default changes after the owner's sign-off | V10; no open live-mode reports |
 
-Stages 4 and 5 parallelize well: one enemy or system per change, each with its own scenario, reviewed against the
-ledger rows it closes.
+Live mode is wrong until every stage is done (a half-converted game runs some systems fast at high rates), so it is a
+developers' switch (`KF4_GAME_DT=1`) until stage 9, and each stage's checks run in it with the unconverted systems
+listed as expected failures in the ledger.
+
+Stages 4 and 5 parallelize well: one enemy or system per change, each with its scenario, reviewed against the ledger
+rows it closes.
 
 ## 5. Decisions and risks
 
 ### 5.1 Decisions for the owner
 
-- **Hits on ticks or every picture.** On ticks (the default here) keeps the PS2's combat exactly: a blow lands on the
-  PS2's tick. Every picture would make hits as fine as the pictures, which changes how combat plays (parry and dodge
-  windows, thin weapons passing through).
+- **Swept hits.** True delta time needs hits that do not depend on the rate, so they are swept (2.2). At 30 a second
+  a swept swing can hit what the PS2's pass-by-pass test missed (a fast blade through a thin target between two
+  passes). V7 counts those; the owner decides whether to keep them or to limit sweeps to match the PS2's misses.
 - **The setting's name and default** until stage 9 ("Game Timing: Original / Smooth" proposed).
 - **Pictures between frames** after stage 8: removed, or kept for reference mode.
-- **Menus** (stage 7) at all.
+- **Random sequences.** In live mode the odds are the PS2's but the sequence of draws is not; a player can't rely on
+  the PS2's exact random outcomes from the same inputs (nobody does today: input timing differs every run).
 
 ### 5.2 Risks
 
-- **CPU cost.** A real game pass (logic, VU1 maths, the packet stream, the scene build) costs many times a picture
-  between frames. Today's unlocked rates (400+ a second) may not be reachable with real frames. Measured in stage 1,
-  before any conversion: if a real pass costs too much for the rates players use, the plan stops there or the costly
-  parts of a pass are found and cut first.
-- **Missed sites.** The ledger, the memory diff and coverage are the defence; any site found later is added to the
-  ledger with the scenario that would have caught it.
-- **Collision at small steps.** Corners and seams behave differently with smaller moves (2.4); V5 is the check.
-- **Floating point across platforms.** V2 runs on all three.
-- **Mods.** The interface ID changes once per stage that changes signatures; mod authors are told before each.
-- **Patch size.** Thousands of changed lines in `patches/`; kept as one patch file per game folder as now
-  (`tools/patches.py`), each stage's changes in their own commits.
+- **CPU cost.** A real game update (logic, VU1 maths, the packet stream, the scene build) costs many times a picture
+  between frames. Today's unlocked rates (400+ a second) may not be reachable. Measured in stage 1 before any
+  conversion: if it costs too much for the rates players use, the plan stops or the costly parts of an update are cut
+  first.
+- **Missed sites.** The ledger, the event log, the memory diff and coverage are the defence; a site found later goes
+  into the ledger with the scenario that would have caught it.
+- **Collision at small steps** (V5) and **hits** (V7).
+- **Floating point across platforms**: V2 on all three.
+- **Mods**: the interface ID changes per stage that changes signatures; authors told before each.
+- **Patch size**: thousands of changed lines in `patches/`, one patch file per game folder as now
+  (`tools/patches.py`), each stage in its own commits.
 
 ### 5.3 Size
 
-A rough guess, to be replaced by the ledger's count in stage 0: 1,500 to 2,500 real sites; 5,000 to 10,000 changed
-lines of patches; months of work, most of it the enemies (stage 4) and their scenarios. For scale: Izanagi's
-conversion of Persona 4 (free roam, dungeons, events, some menus; not battles) was about 3,400 added lines over 6 days.
+A rough guess, to be replaced by the ledger's count in stage 0: 1,500 to 2,500 sites; 5,000 to 10,000 changed lines
+of patches; months of work, most of it the enemies (stage 4) and their scenarios. For scale: Izanagi's conversion of
+Persona 4 (free roam, dungeons, events, some menus; not battles) was about 3,400 added lines over 6 days.
 
 ## 6. Considered and not chosen
 
-- **Variable steps without a tick** (every site `× dt`, decisions included): decisions would move with the rate,
-  reaction times and windows change, and parity can only be "close". The tick of 2.2 keeps decisions exact.
-- **Fixed substeps only** (2, 4 or 8 passes per PS2 pass, pictures between frames for the rest): deterministic
-  without recording steps, but rates like 144 still need interpolation. The sub-tick design includes it as V3's fixed
-  step lists.
+- **A fixed tick for decisions, delta time for motion only**: exact decision parity, but it is a fixed-step game
+  with smooth motion, not delta time: AI, timers and hits still move in 1/30 s steps.
+- **Fixed substeps** (2, 4 or 8 passes per PS2 pass): deterministic without recording steps, but rates like 144
+  still need pictures between frames.
 - **Prediction only** (the game at 30, the player's camera and movement predicted at draw time, as instant mouse look
-  does for turning): far less work and most of the felt gain, but the world still moves at 30 and pictures between
-  frames stay. A worthwhile step on its own before or instead of this plan.
+  does for turning): far less work and much of the felt gain, but the world still moves at 30 and pictures between
+  frames stay.
