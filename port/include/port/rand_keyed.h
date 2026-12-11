@@ -5,7 +5,9 @@
    (tools/dt_events.py) each draw is given a number of its own instead, from a hash of
      - the seed,
      - the draw's site (the EE address of the code that called rand(): the same in two runs of one build),
-     - the game time it is drawn at (the pass; sub-ticks once the game runs by delta time),
+     - the whole pass of game time it is drawn in (the pass, and still the whole pass once the game runs by delta
+       time: at another rate the same decision lands on a slightly earlier or later update, and must get the same
+       number: docs/plans/delta-time.md 2.5),
      - how many draws that site made before at that game time (a loop over the creatures draws for each in turn:
        this count stands for the creature's slot).
    The same decision at the same game time gets the same number at any rate. The numbers are as uniform as rand()'s,

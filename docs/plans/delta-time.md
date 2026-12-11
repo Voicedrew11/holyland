@@ -111,7 +111,9 @@ Rules, checked by review and by `tools/dt_lint.py` (stage 0):
 - `frame_counter` becomes game time in passes (a float; its whole part is what the game's code reads as the count).
   The 118 "every Nth pass" checks become per-site timers; where several sites use the same phase (things meant to run
   on alternate passes to share the work), each keeps its own timer, so the phase no longer matters.
-- The game clock (`core/game_clock.c`, a tick a second of game time) and the play time step with game time.
+- The play time is read from the PC's clock (the drive's clock, `core/play_time.c`): it stays real time. Every check
+  fixes the clock (`--clock`), the one thing that differed between two otherwise identical runs in stage 0.
+  (`core/game_clock.c`'s `GameClock_Tick`, a vblank handler on the PS2, is never called in this build: nothing to do.)
 
 ### 2.5 Randomness
 
@@ -126,9 +128,13 @@ The PS2's generator (`rand()`, 505 calls) stays, and so do its odds. What change
 - **Reference mode** keeps the PS2's per-pass draws exactly (the helper draws per pass when `t == 1.0`), so it stays
   bit for bit. In live mode the sequence of draws differs from the PS2's, so random outcomes are compared by their
   distributions (V4), not one by one.
-- So that rate invariance can still be tested exactly (V3), the generator can be switched (tests only) to one keyed by
-  the draw's site, the entity's slot and the game time it is drawn at: at any rate, the same decision at the same game
-  time gets the same number.
+- So that rate invariance can still be tested exactly (V3), the generator can be switched (tests only,
+  `KF4_RAND_KEYED`) to one keyed by the draw's site (its caller's address), the **whole pass** of game time it is drawn
+  in, and how many draws that site made before in that pass (which stands for the creature's slot: a loop over the
+  creatures draws for each in turn). The pass, not the exact game time: at another rate the same decision lands on
+  whichever update crosses its moment, a little earlier or later, and keyed by the exact time it would get another
+  number and the runs would part. A decision whose moment falls on a pass boundary can still land in two different
+  passes at two rates; the event log shows it as a moved event (V3), and the memory diff as the outcome that differs.
 
 ### 2.6 Layouts and saves
 
@@ -138,6 +144,12 @@ The PS2's generator (`rand()`, 505 calls) stays, and so do its odds. What change
 - **Game saves and quick saves** store the whole parts, as the PS2's; the fractions are not saved (at most a pass of
   difference on load). Old saves load, new saves load in older builds.
 - **Save states** add the fractions and the step list (build-tied already).
+- **No new state among the game's globals.** Whatever the conversion adds (the fractions above, the per-site timers of
+  the 118 periodic checks, a helper's own state) lives in port-side tables, never in a global or static of the game's
+  code (`patches/`). Not only for saves: the game's globals keep the same EE addresses in every build only while they
+  are the same globals (port/platform/ee_address.c gives them fixed windows, from 64 KB-aligned markers), and a global
+  added among them moves every one after it, so that a converted build could no longer be compared with today's word
+  for word (V1). `tools/dt_lint.py` checks it (a new rule, stage 1).
 
 ### 2.7 Input
 
@@ -185,19 +197,34 @@ on the owner's machine). No stage is done until its checks pass.
 
 ### V1. Reference parity: bit for bit
 
-With `dt` 256 every update, the converted game must be today's exactly:
+With `dt` 256 every update, the converted game must be today's exactly, over every pad script in `tests/`, the 50
+scenarios (`tools/scene_scenarios.py`), `tools/boot_test.py`, `tools/frame_test.py`, `tools/state_test.py`
+(`tools/dt_compare_builds.py`, today's build as A, the converted one as B):
 
-- a **state hash every update** (`KF4_STATE_HASH=FILE`: game memory, port-side regions left out) equal to today's
-  build's over every pad script in `tests/`, the 50 scenarios (`tools/scene_scenarios.py`), `tools/boot_test.py`,
-  `tools/frame_test.py`, `tools/state_test.py`;
+- **the event log** the same at every pass (`KF4_EVENT_LOG`, functions by name: the same in any build);
+- **the game's memory** the same, word for word, at passes every 300 and at the end (`tools/dt_ramdiff.py --exe-b`):
+  a word that differs only because it points at the same function or global, moved by the rebuild, is equal; nothing
+  else may differ;
 - pictures byte for byte today's (`--dump-frames`, `tools/map_tour.py`).
+
+Not the per-pass state hash: it compares two runs of **one** build. A converted build moves the functions after each
+changed one, and the game keeps pointers to functions (handlers, actions), so its memory differs as numbers while it
+is the same as state. Stage 0 tried a hash that counts every pointer as the symbol it points at; it cannot tell a
+pointer from a number for certain (the game packs pairs of 16-bit values that fall in the program's address range),
+so the exact comparison, which looks only at the words that differ, is the check. Stage 0 also made two builds'
+memory comparable at all: the game rounds addresses in its buffers up (64 bytes and more), and the EE addresses the
+PC gave its globals moved with each build, so the same play loaded data at different places in its load buffer;
+now the game's globals have fixed EE windows (port/platform/ee_address.c) and the load buffer a fixed alignment.
+Checked: the normal build and the coverage build (different code, different layout) give the same events and the
+same memory at passes 1, 300, 600 and 900 of a new game; a clock an hour apart shows as the one word it changes.
 
 Every conversion, however small, passes V1 before anything else.
 
 ### V2. Determinism
 
-- The same inputs and the same list of `dt` give the same state hashes: twice on one machine, and Linux, Windows and
-  macOS ARM against each other (CI).
+- The same inputs and the same list of `dt` give the same state hashes twice on one machine (one build), and the same
+  event logs on Linux, Windows and macOS ARM (CI; their memory compared once `tools/dt_ramdiff.py` reads PE and
+  Mach-O symbols too: it reads ELF only).
 - Game code's float flags pinned (no fast-math, `-ffp-contract=off`, the PS2-exact maths library), checked by CI.
 - `dt` comes only from pacing or a replay (the lint of 2.3).
 
@@ -215,7 +242,9 @@ for live mode's own invariance) and against reference mode:
 - **Continuous state within tolerance**: positions within 0.5 units, angles within 0.001 rad, at matching game times
   (to be tuned in stage 2 and written here), not growing over a run (checked at 10 minutes).
 - **The memory diff** (`tools/dt_ramdiff.py`): game memory at matching game times, every differing word named from the
-  decomp's symbols. A whole-number word that differs by the ratio of the rates (2x between 128 and 64) is flagged as an
+  decomp's symbols. Game state only: the sound chip's memory and voices (ico-audio's `S`, the sound driver's state)
+  run on the sound's own thread and clock and differ at another rate by design; sound is judged by the event log's
+  cues and their times. A whole-number word that differs by the ratio of the rates (2x between 128 and 64) is flagged as an
   unconverted counter automatically (Orpheus' method in Persona 3). Any word that differs and is not a ledger site's
   value fails the check.
 
@@ -236,8 +265,9 @@ game time, required equal to reference mode's within one update's `dt` (times) o
 reference mode and at 60, 144 and 240: the distribution of outcomes (attack choices, waits, damage spreads, drops)
 must agree by a chi-squared test at 99%.
 
-**Coverage**: the suite runs on a coverage build (clang `--coverage` over the game's code); every ledger site must
-be executed by at least one scenario, or a scenario is added. The list of sites not reached is part of each stage's
+**Coverage**: the suite runs on a coverage build (`-DKF4_COVERAGE=ON`, `tools/dt_coverage.py`); every ledger site must
+be executed by at least one scenario, or a scenario is added. For scale: one new-game run at 009 executes 967 of
+the 5,730 sites (17%); the scenarios, not the conversions, are most of the testing work. The list of sites not reached is part of each stage's
 report.
 
 ### V5. Movement and collision sweep
@@ -293,7 +323,7 @@ Each stage ends with its checks passing and a short results document beside this
 
 | Stage | Work | Done when |
 |---|---|---|
-| **0. Tools** | `KF4_STATE_HASH`, `KF4_EVENT_LOG`; `dt_census.py` and the ledger, every site given a kind and reviewed; `dt_ramdiff.py` with symbols; `dt_lint.py`; pad scripts in game time; the coverage build; the keyed generator | ledger complete; reference hashes and event logs recorded for the whole suite |
+| **0. Tools** | `KF4_STATE_HASH`, `KF4_STATE_DUMP`, `KF4_EVENT_LOG`; `dt_census.py` and the ledger, every site with a proposed kind; `dt_ramdiff.py` with symbols, across builds; `dt_compare_builds.py`; `dt_lint.py`; pad scripts in game time; the coverage build; the keyed generator; two builds' memory made comparable (fixed EE windows for the game's globals) | ledger complete (every site listed); reference event logs and hashes recorded for the suite. The ledger's rows are reviewed folder by folder by the stage that converts them, before it converts them |
 | **1. Framework** | `game_time` (sub-ticks, `t`, the helpers with their unit tests, the fraction tables, the step split); `GameLoop_Run` one update per picture in live mode with `dt` (nothing converted yet, so the game runs fast at high rates: live mode is developers' only); steps recorded in replays and reports | V1 bit for bit; V2; **the CPU cost of a real game update per picture measured** at 009, 022 and a typical map (the go or no-go gate, 5.2) |
 | **2. Player, camera, input** | movement, turning, looking, falls, collision's reach rule, camera follow and shake, the player's timers | V1–V3, V5 for the player; input-to-screen lag measured; owner plays |
 | **3. Animation** | fractional playback, keyframe blending, motion events at their crossing; the arm, held weapon, weapon trail | V6; V1–V3 |
@@ -340,8 +370,10 @@ rows it closes.
 
 ### 5.3 Size
 
-A rough guess, to be replaced by the ledger's count in stage 0: 1,500 to 2,500 sites; 5,000 to 10,000 changed lines
-of patches; months of work, most of it the enemies (stage 4) and their scenarios. For scale: Izanagi's conversion of
+The ledger's count (stage 0): 5,730 sites, of which 407 in code nothing calls (marked once, not converted) and 2,210
+in the enemies; about three quarters reached through the creatures' and effects' tables of handlers, so a pattern
+converted once covers many of them. Still 5,000 to 10,000 changed lines of patches; months of work, most of it the
+enemies (stage 4) and the scenarios that cover them. For scale: Izanagi's conversion of
 Persona 4 (free roam, dungeons, events, some menus; not battles) was about 3,400 added lines over 6 days.
 
 ## 6. Considered and not chosen

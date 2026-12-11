@@ -48,6 +48,9 @@ static inline void *ee_ptr_of(EEWord word) {
 EEWord ee_word_of(const void *ptr, const char *file, int line);
 /* The same, without the trap: 1 and the EEWord, or 0 for a pointer with none (the stack, the heap). */
 int ee_word_try(const void *ptr, EEWord *word);
+/* The program's image's EE windows, for tools that read a memory dump (port/platform/game_pass.c's layout.txt):
+   1 and the `index`th window (its host span and its first EE address), 0 past the last */
+int ee_static_window(int index, uintptr_t *start, uintptr_t *end, uint32_t *ee_base);
 
 /* ---- The scratchpad -------------------------------------------------------------------------
    The EE's 16 KB of fast RAM at 0x70000000. SPR(T, offset) is a pointer into it:

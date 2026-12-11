@@ -5,6 +5,8 @@
                              (XXH64) of each part of the game's memory: game RAM, the scratchpad, the game's
                              globals with a value (data) and those zeroed at the start (bss). Two runs agree on a pass
                              only if all four do; which part differs says where to look (tools/dt_ramdiff.py).
+                             Two runs of one build only: another build moves the functions, so pointers to them
+                             differ (compare two builds by their dumps: tools/dt_ramdiff.py --exe-b).
    KF4_STATE_DUMP=N,N,...    the four parts written whole at those passes, into KF4_STATE_DUMP_DIR (default
                              state_dumps/): pass_N.ram, pass_N.spr, pass_N.data, pass_N.bss, and layout.txt (where
                              the globals' parts start in the program, for naming them from its symbols).

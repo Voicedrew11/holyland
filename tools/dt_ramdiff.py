@@ -5,7 +5,10 @@
                         [--ratio R] [--top N] [--tsv FILE]
 
 The dumps are KF4_STATE_DUMP's (port/include/port/game_pass.h): DIR/pass_N.{ram,spr,data,bss} and DIR/layout.txt.
-Both must come from the same build (--exe, the program that wrote them).
+From one build (--exe, the program that wrote them), or from two (--exe-b, B's program): then the globals are
+paired by name, and a word that differs only because it points at the same function or global, moved by the
+rebuild (a 64-bit host pointer into the program's image, or a 32-bit EE address in its windows), counts as equal
+(docs/plans/delta-time.md V1: a converted build against today's).
 
 Each differing 4-byte word is named:
 - in the globals (data, bss): the program's symbol and, from its debug information, the field path inside it
@@ -35,12 +38,17 @@ PART_NAMES = ("ram", "spr", "data", "bss")
 
 
 def read_layout(folder):
+    """{part: (host start, size)}, and the image's EE windows [(host start, host end, EE base)]"""
     layout = {}
+    windows = []
     with open(os.path.join(folder, "layout.txt")) as f:
         for line in f:
-            name, start, size = line.split()
-            layout[name] = (int(start, 16), int(size, 16))
-    return layout
+            words = line.split()
+            if words and words[0] == "window":
+                windows.append((int(words[1], 16), int(words[2], 16), int(words[3], 16)))
+            elif len(words) == 3:
+                layout[words[0]] = (int(words[1], 16), int(words[2], 16))
+    return layout, windows
 
 
 # ---- Symbols and their types (the program's ELF and DWARF) ------------------------------------------------------
@@ -134,20 +142,64 @@ class Types:
 
 
 class Symbols:
+    @property
+    def types(self):
+        """the debug information's types, read the first time a global is named (slow)"""
+        if self._types is None and self.elf.has_dwarf_info():
+            self._types = Types(self.elf.get_dwarf_info())
+        return self._types
+
     def __init__(self, exe):
         self.f = open(exe, "rb")
         elf = ELFFile(self.f)
         syms = []
+        every = []
         for sec in elf.iter_sections():
             if sec.header.sh_type not in ("SHT_SYMTAB",):
                 continue
+            loaded = {i for i, x in enumerate(elf.iter_sections()) if x.header.sh_flags & 0x2}  # SHF_ALLOC
             for s in sec.iter_symbols():
-                if s["st_info"]["type"] == "STT_OBJECT" and s["st_size"] > 0:
+                kind = s["st_info"]["type"]
+                if not isinstance(s["st_shndx"], int) or s["st_shndx"] not in loaded:
+                    continue  # (absolute, common, undefined, or in a section not loaded: not a place in the image)
+                if kind in ("STT_OBJECT", "STT_FUNC") and s["st_value"] and s.name:
+                    every.append((s["st_value"], s["st_size"], s.name))
+                if kind == "STT_OBJECT" and s["st_size"] > 0:
                     syms.append((s["st_value"], s["st_size"], s.name))
         syms.sort()
         self.addrs = [s[0] for s in syms]
         self.syms = syms
-        self.types = Types(elf.get_dwarf_info()) if elf.has_dwarf_info() else None
+        # functions and globals, for what a pointer points at (as the game's stable hash: the first name at a start)
+        every.sort(key=lambda x: (x[0], x[2]))
+        self.every = []
+        for x in every:
+            if self.every and self.every[-1][0] == x[0]:
+                continue
+            self.every.append(x)
+        self.every_addrs = [x[0] for x in self.every]
+        self.span = (self.every[0][0], self.every[-1][0] + max(1, self.every[-1][1])) if self.every else (0, 0)
+        # each global by name (and its rank among those of the name, statics in several files), for another build
+        ranks = defaultdict(int)
+        self.by_name = {}
+        for start, size, name in syms:
+            self.by_name[(name, ranks[name])] = (start, size)
+            ranks[name] += 1
+        self.elf = elf
+        self._types = None
+
+    def target(self, addr):
+        """(symbol, offset) of what `addr` points into, functions included, or None"""
+        if not (self.span[0] <= addr < self.span[1]):
+            return None
+        i = bisect.bisect_right(self.every_addrs, addr) - 1
+        if i < 0:
+            return None
+        start, size, name = self.every[i]
+        if addr == start or addr - start < size:
+            return name, addr - start
+        return None
+        self.elf = elf
+        self._types = None
 
     def name(self, addr):
         """(symbol, field path) of the global holding `addr`, or (None, None)"""
@@ -184,6 +236,41 @@ def differing_words(a, b):
                 yield off
 
 
+def pointed(data, off, syms, windows):
+    """what the word at `off` points at in its own build, as (symbol, offset), or None: a 64-bit host pointer into the
+    image (the 8 bytes holding it), or a 32-bit EE address in the image's windows"""
+    base = off & ~7
+    if base + 8 <= len(data):
+        t = syms.target(struct.unpack_from("<Q", data, base)[0])
+        if t is not None:
+            return ("host",) + t
+    word = struct.unpack_from("<I", data, off)[0]
+    for start, end, ee_base in windows:
+        if ee_base <= word < ee_base + (end - start):
+            t = syms.target(start + (word - ee_base))
+            return ("ee",) + t if t is not None else None
+    return None
+
+
+def globals_pairs(syms_a, syms_b, layout_a, layout_b, part):
+    """(offset in A's part, offset in B's part, size) of each global of `part` that both builds have, by name"""
+    start_a, size_a = layout_a[part]
+    start_b, size_b = layout_b[part]
+    ranks = defaultdict(int)
+    out = []
+    for start, size, name in syms_a.syms:
+        rank = ranks[name]
+        ranks[name] += 1
+        if not (start_a <= start < start_a + size_a):
+            continue
+        other = syms_b.by_name.get((name, rank))
+        if other is None or other[1] != size or not (start_b <= other[0] < start_b + size_b):
+            print("note: %s is not in B's %s as it is in A's" % (name, part))
+            continue
+        out.append((start - start_a, other[0] - start_b, size))
+    return out
+
+
 def as_float(word):
     v = struct.unpack("<f", struct.pack("<I", word))[0]
     return "%.6g" % v if v == v and abs(v) < 1e30 else "-"
@@ -203,27 +290,50 @@ def main():
     p.add_argument("dir_b")
     p.add_argument("pass_b", type=int)
     p.add_argument("--exe", default="out/linux-clang/kf4")
+    p.add_argument("--exe-b", help="B's program, when B is another build: pointers that only moved are equal")
     p.add_argument("--parts", default="ram,spr,data,bss")
     p.add_argument("--ratio", type=float, default=0.0)
     p.add_argument("--top", type=int, default=60)
     p.add_argument("--tsv")
     a = p.parse_args()
 
-    layout_a = read_layout(a.dir_a)
-    layout_b = read_layout(a.dir_b)
-    syms = Symbols(a.exe)
-    rows = []
     for part in a.parts.split(","):
         if part not in PART_NAMES:
             sys.exit("dt_ramdiff: no part %r (%s)" % (part, ", ".join(PART_NAMES)))
-        if layout_a.get(part) != layout_b.get(part):
-            print("note: %s is at another place or size in the two dumps (another build?)" % part)
-        da = read_part(a.dir_a, a.pass_a, part)
-        db = read_part(a.dir_b, a.pass_b, part)
+    syms = Symbols(a.exe)
+    syms_b = Symbols(a.exe_b) if a.exe_b else None
+    rows, moved = compare(a.dir_a, a.pass_a, a.dir_b, a.pass_b, syms, syms_b, a.parts.split(","))
+    report(rows, moved, syms_b is not None, a.ratio, a.top, a.tsv)
+
+
+def compare(dir_a, pass_a, dir_b, pass_b, syms, syms_b, parts):
+    """the words that differ, named: [(part, offset, symbol, where, word A, word B)], and how many only moved (a
+    pointer to the same thing, in another build: syms_b given)"""
+    layout_a, windows_a = read_layout(dir_a)
+    layout_b, windows_b = read_layout(dir_b)
+    rows = []
+    moved = 0
+    for part in parts:
+        if layout_a.get(part) != layout_b.get(part) and syms_b is None:
+            print("note: %s is at another place or size in the two dumps (another build? give --exe-b)" % part)
+        da = read_part(dir_a, pass_a, part)
+        db = read_part(dir_b, pass_b, part)
         base = layout_a[part][0]
-        for off in differing_words(da, db):
+        if syms_b is not None and part in ("data", "bss"):
+            pairs = []
+            for off_a, off_b, size in globals_pairs(syms, syms_b, layout_a, layout_b, part):
+                for k in differing_words(da[off_a:off_a + size], db[off_b:off_b + size]):
+                    pairs.append((off_a + k, off_b + k))
+        else:
+            pairs = [(off, off) for off in differing_words(da, db)]
+        for off, off_b in pairs:
             wa = struct.unpack_from("<I", da, off)[0]
-            wb = struct.unpack_from("<I", db, off)[0]
+            wb = struct.unpack_from("<I", db, off_b)[0]
+            if syms_b is not None:
+                ta = pointed(da, off, syms, windows_a)
+                if ta is not None and ta == pointed(db, off_b, syms_b, windows_b):
+                    moved += 1
+                    continue
             if part in ("data", "bss"):
                 sym, path = syms.name(base + off)
                 where = path or "(%s+0x%x: no symbol)" % (part, off)
@@ -232,27 +342,32 @@ def main():
             else:
                 sym, where = None, "spr 0x%04x" % off
             rows.append((part, off, sym, where, wa, wb))
+    return rows, moved
 
+
+def report(rows, moved, two_builds, ratio=0.0, top=60, tsv=None):
     # fold: per variable (or per 4 KB of RAM without symbols), count and first examples
     groups = defaultdict(list)
     for r in rows:
         key = (r[0], r[2]) if r[2] else (r[0], r[1] >> 12)
         groups[key].append(r)
+    if two_builds:
+        print("%d words differ only as pointers that moved with the build (equal)" % moved)
     print("%d words differ (%s)" % (len(rows), ", ".join("%s %d" % (pt, sum(1 for r in rows if r[0] == pt))
                                                           for pt in PART_NAMES if any(r[0] == pt for r in rows))))
-    flagged = [r for r in rows if a.ratio and counter_like(r[4], r[5], a.ratio)]
-    if a.ratio:
-        print("%d words look like counters of passes (B about %g x A):" % (len(flagged), a.ratio))
-        for r in flagged[:a.top]:
+    flagged = [r for r in rows if ratio and counter_like(r[4], r[5], ratio)]
+    if ratio:
+        print("%d words look like counters of passes (B about %g x A):" % (len(flagged), ratio))
+        for r in flagged[:top]:
             print("  %-60s %10d -> %10d" % (r[3], r[4], r[5]))
     print("by variable, most words first:")
-    for key, rs in sorted(groups.items(), key=lambda kv: -len(kv[1]))[:a.top]:
+    for key, rs in sorted(groups.items(), key=lambda kv: -len(kv[1]))[:top]:
         first = rs[0]
         name = key[1] if isinstance(key[1], str) else "%s 0x%x..." % (key[0], key[1] << 12)
         print("  %5d  %-40s e.g. %-50s %08x -> %08x (%s -> %s)" % (
             len(rs), name, first[3], first[4], first[5], as_float(first[4]), as_float(first[5])))
-    if a.tsv:
-        with open(a.tsv, "w") as f:
+    if tsv:
+        with open(tsv, "w") as f:
             f.write("part\toffset\tsymbol\twhere\ta\tb\n")
             for r in rows:
                 f.write("%s\t0x%x\t%s\t%s\t0x%08x\t0x%08x\n" % (r[0], r[1], r[2] or "", r[3], r[4], r[5]))

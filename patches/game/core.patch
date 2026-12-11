@@ -1444,16 +1444,21 @@ index b2eb16e2ec86377ea0df1ae412d01092e8c1facb..a4c733caa329f90ce87f26c68c50b991
      s32 size;                       /* 0x08 */
      s32 unk0C;                      /* 0x0C */
 diff --git a/src/game/core/load_buffer.c b/src/game/core/load_buffer.c
-index 26c8e1a0c1ad74429ae52b9eab1bda87299cc02a..88494046cf28be3811e2c4b9898f0769c67807e5 100644
+index 26c8e1a0c1ad74429ae52b9eab1bda87299cc02a..596458b3dae62123f410d83397d752854c51a2c0 100644
 --- a/src/game/core/load_buffer.c
 +++ b/src/game/core/load_buffer.c
-@@ -3,6 +3,3 @@
+@@ -2,7 +2,7 @@
+ #include "common.h"
  
  /* 0x249680 the file-load buffer; the sound heap starts at its 64-byte boundary */
- char file_load_buffer[0x100000] = { 0 };
+-char file_load_buffer[0x100000] = { 0 };
 -
 -/* sound_heap_base names the heap's base byte: ((u32)sound_heap_base >> 6) << 6 is file_load_buffer */
 -asm(".globl sound_heap_base\nsound_heap_base = file_load_buffer + 0x3F\n");
++/* PC: at a fixed alignment: the game rounds addresses in it up (to 64 bytes and more) before it loads there, so
++   where the program's image puts it would change where its data starts, and the state would differ between two
++   builds of the same game (docs/plans/delta-time.md V1) */
++char file_load_buffer[0x100000] __attribute__((aligned(4096))) = { 0 };
 diff --git a/src/game/core/memory.c b/src/game/core/memory.c
 index 87d9fcc2e8e56dd151bd6ddcf536c673f930537d..1dc5fded58df11232978094805f663b1e4fb124b 100644
 --- a/src/game/core/memory.c

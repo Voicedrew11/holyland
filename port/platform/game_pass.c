@@ -14,8 +14,8 @@
 #endif
 
 #include "port/game_pass.h"
-#include "port/xxh64.h"
 #include "port/host.h"
+#include "port/xxh64.h"
 #include "port/platform.h"
 #include "port/sanitize.h"
 
@@ -33,10 +33,11 @@ typedef struct {
 static int parts_of_memory(Part out[4]) {
     out[0] = (Part){"ram", ee_ram, EE_RAM_SIZE};
     out[1] = (Part){"spr", ee_scratchpad, sizeof(ee_scratchpad)};
+    /* (the markers are separate objects: their distance as integers, not as a pointer difference) */
     out[2] = (Part){"data", (const unsigned char *)port_state_data_begin,
-                    (size_t)(port_state_data_end - port_state_data_begin)};
+                    (size_t)((uintptr_t)port_state_data_end - (uintptr_t)port_state_data_begin)};
     out[3] = (Part){"bss", (const unsigned char *)port_state_bss_begin,
-                    (size_t)(port_state_bss_end - port_state_bss_begin)};
+                    (size_t)((uintptr_t)port_state_bss_end - (uintptr_t)port_state_bss_begin)};
     return 4;
 }
 
@@ -133,6 +134,16 @@ static void write_layout(const Part *parts, int n) {
     for (int i = 0; i < n; i++) {
         fprintf(f, "%s 0x%llx 0x%llx\n", parts[i].name, (unsigned long long)(uintptr_t)parts[i].start,
                 (unsigned long long)parts[i].size);
+    }
+    /* the image's EE windows: its host span and first EE address (to read an EE address in the dump) */
+    {
+        uintptr_t start, end;
+        uint32_t ee_base;
+
+        for (int i = 0; ee_static_window(i, &start, &end, &ee_base); i++) {
+            fprintf(f, "window 0x%llx 0x%llx 0x%x\n", (unsigned long long)start, (unsigned long long)end,
+                    (unsigned)ee_base);
+        }
     }
     fclose(f);
 }

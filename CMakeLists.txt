@@ -210,6 +210,7 @@ add_library(kf4_port STATIC
     port/platform/game_pass.c
     port/platform/xxh64.c
     port/platform/rand_keyed.c
+    port/platform/image_symbols.c
     port/platform/interp_camera.c
     port/platform/adaptive_sync.c
     port/platform/field_frames.c
@@ -1207,6 +1208,14 @@ add_executable(rand_keyed_test tests/rand_keyed_test.c port/platform/xxh64.c tes
 target_include_directories(rand_keyed_test PRIVATE port/include)
 if(KF4_TESTS)
     add_test(NAME rand_keyed COMMAND rand_keyed_test)
+endif()
+
+# The program's own symbols, looked up in the test's program (port/platform/image_symbols.c)
+add_executable(image_symbols_test tests/image_symbols_test.c port/platform/image_symbols.c port/platform/xxh64.c)
+target_include_directories(image_symbols_test PRIVATE port/include)
+target_link_libraries(image_symbols_test PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+if(KF4_TESTS)
+    add_test(NAME image_symbols COMMAND image_symbols_test)
 endif()
 
 # The state hash's XXH64 against the reference library's results (port/platform/xxh64.c)

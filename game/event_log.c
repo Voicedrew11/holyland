@@ -6,8 +6,9 @@
    a new replacement and a new row. Nothing of the game's is changed, and with KF4_EVENT_LOG unset nothing is hooked.
 
    A line: the game time (passes; a fraction once the game runs by delta time), the event, then its fields as
-   name=value. A creature is `e=<its EE address>:<its type>`: the same creature has the same address in two runs
-   of one build. Lines in one pass keep the order the game made them in.
+   name=value. A creature is `e=<its EE address>:<its type>`: the same creature has the same address in two runs,
+   and in two builds (its memory is in game RAM, or among the game's globals, which keep their EE addresses:
+   port/platform/ee_address.c). A function is its name. Lines in one pass keep the order the game made them in.
 
    The game's thread. */
 #include <stdio.h>
@@ -18,6 +19,7 @@
 #include "entity/entity.h"
 #include "port/game_pass.h"
 #include "port/host.h"
+#include "port/image_symbols.h"
 #include "port/mod_api.h"
 
 #define MOD_ID "event-log"
@@ -51,15 +53,19 @@ static void field_int(const char *name, int value) {
     fprintf(out, " %s=%d", name, value);
 }
 
-/* a function the game passes (a creature's attack or action): its EE address, the same in two runs of one build */
+/* a function the game passes (a creature's attack or action): its name, the same in any build; without the
+   program's symbols (not Linux) its EE address, the same in two runs of one build */
 static void field_function(const char *name, const void *function) {
+    const ImageSymbol *symbol = port_image_symbol_at((uintptr_t)function);
     EEWord word = 0;
 
-    if (function == NULL || !ee_word_try(function, &word)) {
+    if (symbol != NULL && symbol->start == (uintptr_t)function) {
+        fprintf(out, " %s=%s", name, symbol->name);
+    } else if (function != NULL && ee_word_try(function, &word)) {
+        fprintf(out, " %s=%x", name, (unsigned)word);
+    } else {
         fprintf(out, " %s=%p", name, function); /* (a function outside the program's image: not expected) */
-        return;
     }
-    fprintf(out, " %s=%x", name, (unsigned)word);
 }
 
 /* ---- The events: one replacement each ------------------------------------------------------------ */
