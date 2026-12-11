@@ -38,8 +38,8 @@ game/core/display.c	Display_SwapBuffers	135	context2_buffer_half = context2_buff
 game/core/file.c	File_Read	186	opened->cur += sectors;	timer	gt_timer	proposed		compiler	step	call
 game/core/file.c	File_Read	187	if (opened->nowait == 0) {	timer	gt_timer	proposed		both	compare	call
 game/core/file.c	File_Read	191	opened->remain -= size;	timer	gt_timer	proposed		compiler	step	call
-game/core/game.c	Game_NormalizeStartState	230	if (spell_levels[i][j] == 0) {	timer	gt_timer	proposed		compiler	compare	no
-game/core/game.c	Game_NormalizeStartState	243	if (spell_experience[i][j] == 0) {	timer	gt_timer	proposed		compiler	compare	no
+game/core/game.c	Game_NormalizeStartState	230	if (spell_levels[i][j] == 0) {	timer	gt_timer	proposed		compiler	compare	outside-loop
+game/core/game.c	Game_NormalizeStartState	243	if (spell_experience[i][j] == 0) {	timer	gt_timer	proposed		compiler	compare	outside-loop
 game/core/game.c	Game_CountSpawnDeath	313	count++;	review		proposed		pattern	pattern: counter ++/--	table
 game/core/game.c	Game_CountSpawnDeath	319	count++;	review		proposed		pattern	pattern: counter ++/--	table
 game/core/game.c	Game_MarkMessageHeard	438	if (recollection_pages[page] == 0) {	timer	gt_timer	proposed		compiler	compare	table
@@ -72,41 +72,41 @@ game/core/game.c	Game_WriteSaveImage	638	memcpy(save_cursor, (u8 *)&player_state
 game/core/game.c	Game_WriteSaveImage	639	memcpy(save_cursor, (u8 *)&player_state + 0xD8, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	table
 game/core/game.c	Game_WriteSaveImage	641	memcpy(save_cursor, &map_tag, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	table
 game/core/game.c	Game_WriteSaveImage	643	memcpy(save_cursor, &item_drop_counter, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	table
-game/core/game.c	Game_ReadSaveImage	691	memcpy(&magic, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	692	memcpy(&stored_size, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	693	memcpy(&play_time, save_cursor, 8); save_cursor += 8;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	695	memcpy(&forward_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	696	memcpy(&back_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	697	memcpy(&turn_right_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	698	memcpy(&turn_left_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	699	memcpy(&step_right_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	700	memcpy(&step_left_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	701	memcpy(&look_down_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	702	memcpy(&look_up_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	703	memcpy(&attack_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	704	memcpy(&magic_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	705	memcpy(&action_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	706	memcpy(&menu_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	707	memcpy(&shortcut_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	708	memcpy(&pause_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	752	memcpy((u8 *)&player_state + 0x20, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	753	memcpy((u8 *)&player_state + 0x24, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	754	memcpy((u8 *)&player_state + 0x28, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	755	memcpy((u8 *)&player_state + 0x2C, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	758	memcpy((u8 *)&player_state + 0x4C, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	759	memcpy((u8 *)&player_state + 0x50, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	760	memcpy((u8 *)&player_state + 0x54, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	761	memcpy((u8 *)&player_state + 0xB4, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	762	memcpy((u8 *)&player_state + 0xB8, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	763	memcpy((u8 *)&player_state + 0xD4, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	764	memcpy((u8 *)&player_state + 0xD8, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	765	memcpy(&saved_map_tag, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	no
-game/core/game.c	Game_ReadSaveImage	767	memcpy(&item_drop_counter, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	no
+game/core/game.c	Game_ReadSaveImage	691	memcpy(&magic, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	692	memcpy(&stored_size, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	693	memcpy(&play_time, save_cursor, 8); save_cursor += 8;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	695	memcpy(&forward_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	696	memcpy(&back_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	697	memcpy(&turn_right_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	698	memcpy(&turn_left_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	699	memcpy(&step_right_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	700	memcpy(&step_left_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	701	memcpy(&look_down_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	702	memcpy(&look_up_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	703	memcpy(&attack_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	704	memcpy(&magic_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	705	memcpy(&action_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	706	memcpy(&menu_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	707	memcpy(&shortcut_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	708	memcpy(&pause_button, save_cursor, 2); save_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	752	memcpy((u8 *)&player_state + 0x20, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	753	memcpy((u8 *)&player_state + 0x24, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	754	memcpy((u8 *)&player_state + 0x28, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	755	memcpy((u8 *)&player_state + 0x2C, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	758	memcpy((u8 *)&player_state + 0x4C, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	759	memcpy((u8 *)&player_state + 0x50, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	760	memcpy((u8 *)&player_state + 0x54, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	761	memcpy((u8 *)&player_state + 0xB4, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	762	memcpy((u8 *)&player_state + 0xB8, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	763	memcpy((u8 *)&player_state + 0xD4, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	764	memcpy((u8 *)&player_state + 0xD8, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	765	memcpy(&saved_map_tag, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/core/game.c	Game_ReadSaveImage	767	memcpy(&item_drop_counter, save_cursor, 4); save_cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
 game/core/game.c	Game_StartFadeIn	832	fade_frames = (frames > 0) ? frames : 1;	review		proposed		pattern	pattern: timer compared	call
 game/core/game.c	Game_StartFadeOut	844	fade_frames = (frames > 0) ? frames : 1;	review		proposed		pattern	pattern: timer compared	no
 game/core/game.c	Game_StepFade	850	if (D_00447000[3] != 0 && fade_frames_left > 0) {	timer	gt_timer	proposed		both	compare	call
 game/core/game.c	Game_StepFade	851	fade_frames_left--;	timer	gt_timer	proposed		both	step	call
-game/core/game.c	Game_ProjectHazeLayers	917	haze_layer_count++;	timer	gt_timer	proposed		both	step	no
+game/core/game.c	Game_ProjectHazeLayers	917	haze_layer_count++;	timer	gt_timer	proposed		both	step	outside-loop
 game/core/game.c	Game_DrawHazeLayers	935	if (haze_layer_count == 0) {	timer	gt_timer	proposed		both	compare	call
 game/core/game.c	Game_DrawHazeLayers	955	cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	call
 game/core/game.c	Game_DrawHazeLayers	957	cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	call
@@ -186,9 +186,9 @@ game/core/game_loop.c	GameLoop_OpenRequestedMenu	874	if (player->death_timer != 
 game/core/game_loop.c	GameLoop_OpenRequestedMenu	887	if (map_load_state.step >= 2 && map_load_state.step <= 4) {	timer	gt_timer	proposed		compiler	compare	call
 game/core/game_loop.c	GameLoop_OpenRequestedMenu	900	if (game_status.bit14 && player_state.frames_since_item_action >= 2) {	timer	gt_timer	proposed		both	compare	call
 game/core/game_loop.c	GameLoop_OpenRequestedMenu	989	if (map_load_state.step != 0) {	timer	gt_timer	proposed		compiler	compare	call
-game/core/ini.c	Ini_ReadLine	444	if (ini_remaining <= 0) {	timer	gt_timer	proposed		compiler	compare	no
-game/core/ini.c	Ini_ReadLine	453	ini_remaining--;	timer	gt_timer	proposed		compiler	step	no
-game/core/ini.c	Ini_ReadLine	458	if (ini_remaining <= 0) {	timer	gt_timer	proposed		compiler	compare	no
+game/core/ini.c	Ini_ReadLine	444	if (ini_remaining <= 0) {	timer	gt_timer	proposed		compiler	compare	outside-loop
+game/core/ini.c	Ini_ReadLine	453	ini_remaining--;	timer	gt_timer	proposed		compiler	step	outside-loop
+game/core/ini.c	Ini_ReadLine	458	if (ini_remaining <= 0) {	timer	gt_timer	proposed		compiler	compare	outside-loop
 game/core/memory.c	Memory_Clear64	60	dest += 8;	review		proposed		pattern	pattern: +=/-= small int	no
 game/core/memory.c	Memory_ClearWords	72	while (word_count--) {	review		proposed		pattern	pattern: counter ++/--	call
 game/core/memory.c	Memory_CopyWords	79	while (word_count--) {	review		proposed		pattern	pattern: counter ++/--	call
@@ -199,8 +199,8 @@ game/core/play_time.c	PlayTime_ReadRealTimeClock	194	time->mday = BCD2DEC(time->
 game/core/play_time.c	PlayTime_ReadRealTimeClock	195	time->mon = BCD2DEC(time->mon);	motion	gt_move	proposed		compiler	self	call
 game/core/play_time.c	PlayTime_ReadRealTimeClock	196	time->year = BCD2DEC(time->year);	motion	gt_move	proposed		compiler	self	call
 game/core/timer.c	Timer_CountOverflow	9	timer_overflow_count++;	timer	gt_timer	proposed		both	step	outside-loop
-game/core/timer_setup.c	Timer_Setup	10	if (timer >= 4) {	review		proposed		pattern	pattern: timer compared	no
-game/core/timer_setup.c	Timer_Setup	16	if (timer < 2) {	review		proposed		pattern	pattern: timer compared	no
+game/core/timer_setup.c	Timer_Setup	10	if (timer >= 4) {	review		proposed		pattern	pattern: timer compared	outside-loop
+game/core/timer_setup.c	Timer_Setup	16	if (timer < 2) {	review		proposed		pattern	pattern: timer compared	outside-loop
 game/debug/debug.c	Debug_EditInt	72	*value -= step * 1000;	timer	gt_timer	proposed		both	step	no
 game/debug/debug.c	Debug_EditInt	74	*value += step * 1000;	timer	gt_timer	proposed		both	step	no
 game/debug/debug.c	Debug_EditInt	76	*value -= step * 100;	timer	gt_timer	proposed		both	step	no
@@ -246,26 +246,26 @@ game/debug/text_log.c	TextLog_Flush	1226	pos_y += 8;	review		proposed		pattern	p
 game/debug/text_log.c	TextLog_Flush	1230	pos_x += 16;	review		proposed		pattern	pattern: +=/-= small int	no
 game/debug/text_log.c	TextLog_Flush	1231	vertex_count += 2;	review		proposed		pattern	pattern: +=/-= small int	no
 game/debug/text_log.c	TextLog_Flush	1234	pos_y += 8;	review		proposed		pattern	pattern: +=/-= small int	no
-game/effect/effect.c	Effect_Init	124	table[i] += EE_WORD(table); /* file offsets become pointers */	timer	gt_timer	proposed		compiler	step	no
-game/effect/effect.c	Effect_Init	133	keys[4].x *= scale; // match: keys_b, reached from keys_a so that one pointer walks it	decay	gt_decay	proposed		compiler	scale	no
-game/effect/effect.c	Effect_Init	134	keys[4].y *= scale;	decay	gt_decay	proposed		compiler	scale	no
-game/effect/effect.c	Effect_Init	135	keys[4].z *= scale;	decay	gt_decay	proposed		compiler	scale	no
-game/effect/effect.c	Effect_Init	137	def->rotation_base[0] *= scale;	decay	gt_decay	proposed		compiler	scale	no
-game/effect/effect.c	Effect_Init	138	def->rotation_base[1] *= scale;	decay	gt_decay	proposed		compiler	scale	no
-game/effect/effect.c	Effect_Init	139	def->rotation_base[2] *= scale;	decay	gt_decay	proposed		compiler	scale	no
-game/effect/effect.c	Effect_Init	140	def->rotation_spread[0] *= scale;	decay	gt_decay	proposed		compiler	scale	no
-game/effect/effect.c	Effect_Init	141	def->rotation_spread[1] *= scale;	decay	gt_decay	proposed		compiler	scale	no
-game/effect/effect.c	Effect_Init	142	def->rotation_spread[2] *= scale;	decay	gt_decay	proposed		compiler	scale	no
-game/effect/effect.c	Effect_Init	143	if (def->texture_record_base != 0) {	timer	gt_timer	proposed		compiler	compare	no
-game/effect/effect.c	Effect_Init	144	def->texture_record_base += 0x1400;	timer	gt_timer	proposed		compiler	step	no
-game/effect/effect.c	Effect_CaptureTextures	164	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/effect/effect.c	Effect_CaptureTextures	166	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/effect/effect.c	Effect_CaptureTextures	168	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/effect/effect.c	Effect_CaptureTextures	172	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/effect/effect.c	Effect_CaptureTextures	176	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/effect/effect.c	Effect_CaptureTextures	180	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/effect/effect.c	Effect_CaptureTextures	184	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	no
-game/effect/effect.c	Effect_CaptureTextures	186	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	no
+game/effect/effect.c	Effect_Init	124	table[i] += EE_WORD(table); /* file offsets become pointers */	timer	gt_timer	proposed		compiler	step	outside-loop
+game/effect/effect.c	Effect_Init	133	keys[4].x *= scale; // match: keys_b, reached from keys_a so that one pointer walks it	decay	gt_decay	proposed		compiler	scale	outside-loop
+game/effect/effect.c	Effect_Init	134	keys[4].y *= scale;	decay	gt_decay	proposed		compiler	scale	outside-loop
+game/effect/effect.c	Effect_Init	135	keys[4].z *= scale;	decay	gt_decay	proposed		compiler	scale	outside-loop
+game/effect/effect.c	Effect_Init	137	def->rotation_base[0] *= scale;	decay	gt_decay	proposed		compiler	scale	outside-loop
+game/effect/effect.c	Effect_Init	138	def->rotation_base[1] *= scale;	decay	gt_decay	proposed		compiler	scale	outside-loop
+game/effect/effect.c	Effect_Init	139	def->rotation_base[2] *= scale;	decay	gt_decay	proposed		compiler	scale	outside-loop
+game/effect/effect.c	Effect_Init	140	def->rotation_spread[0] *= scale;	decay	gt_decay	proposed		compiler	scale	outside-loop
+game/effect/effect.c	Effect_Init	141	def->rotation_spread[1] *= scale;	decay	gt_decay	proposed		compiler	scale	outside-loop
+game/effect/effect.c	Effect_Init	142	def->rotation_spread[2] *= scale;	decay	gt_decay	proposed		compiler	scale	outside-loop
+game/effect/effect.c	Effect_Init	143	if (def->texture_record_base != 0) {	timer	gt_timer	proposed		compiler	compare	outside-loop
+game/effect/effect.c	Effect_Init	144	def->texture_record_base += 0x1400;	timer	gt_timer	proposed		compiler	step	outside-loop
+game/effect/effect.c	Effect_CaptureTextures	164	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/effect/effect.c	Effect_CaptureTextures	166	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/effect/effect.c	Effect_CaptureTextures	168	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/effect/effect.c	Effect_CaptureTextures	172	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/effect/effect.c	Effect_CaptureTextures	176	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/effect/effect.c	Effect_CaptureTextures	180	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/effect/effect.c	Effect_CaptureTextures	184	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
+game/effect/effect.c	Effect_CaptureTextures	186	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
 game/effect/effect.c	Effect_DebugFreeAllButPlayer	209	if (effect_slot_count <= 0) {	timer	gt_timer	proposed		both	compare	no
 game/effect/effect.c	Effect_DebugFreeAllButPlayer	225	if (effect_count <= 0) {	timer	gt_timer	proposed		both	compare	no
 game/effect/effect.c	Effect_StartSpawner	286	if (effect_slot_count >= EFFECT_SLOT_COUNT) {	timer	gt_timer	proposed		compiler	compare	call
@@ -3151,10 +3151,10 @@ game/gfx/gs_draw.c	GsDraw_QueueImageTransfer	42	cursor += 2;	review		proposed		p
 game/gfx/gs_draw.c	GsDraw_QueueImageTransfer	47	cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	call
 game/gfx/gs_draw.c	GsDraw_QueueImageTransfer	51	cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	call
 game/gfx/gs_draw.c	GsDraw_QueueImageTransfer	55	cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	call
-game/gfx/gs_draw.c	GsDraw_QueueTexturedSprite	156	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	pointer
-game/gfx/gs_draw.c	GsDraw_QueueTexturedSprite	158	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	pointer
-game/gfx/gs_draw.c	GsDraw_QueueTexturedSprite	160	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	pointer
-game/gfx/gs_draw.c	GsDraw_QueueTexturedSprite	164	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	pointer
+game/gfx/gs_draw.c	GsDraw_QueueTexturedSprite	156	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	call
+game/gfx/gs_draw.c	GsDraw_QueueTexturedSprite	158	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	call
+game/gfx/gs_draw.c	GsDraw_QueueTexturedSprite	160	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	call
+game/gfx/gs_draw.c	GsDraw_QueueTexturedSprite	164	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	call
 game/gfx/gs_draw.c	GsDraw_QueueFlatSprite	220	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	call
 game/gfx/gs_draw.c	GsDraw_QueueFlatSprite	222	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	call
 game/gfx/gs_draw.c	GsDraw_DrawScrollingTexture	401	if (texture->period == 0 || frame_counter % texture->period == 0) {	periodic	gt_every	proposed		compiler	clock	pointer
@@ -3168,12 +3168,12 @@ game/gfx/gs_draw.c	GsDraw_DrawScrollingTexture	412	offset->y += texture->step_y;
 game/gfx/gs_draw.c	GsDraw_DrawScrollingTexture	413	if (offset->y < 0) {	timer	gt_timer	proposed		compiler	compare	pointer
 game/gfx/gs_draw.c	GsDraw_DrawScrollingTexture	414	offset->y += height;	timer	gt_timer	proposed		compiler	step	pointer
 game/gfx/gs_draw.c	GsDraw_DrawScrollingTexture	417	offset->y -= height;	timer	gt_timer	proposed		compiler	step	pointer
-game/gfx/movie.c	Movie_PlayLoop	269	if (skip_requested != NULL && !is_skipping && ((sceMpeg *)decoder)->frameCount > 10) {	timer	gt_timer	proposed		both	compare	no
-game/gfx/movie.c	Movie_PlayLoop	272	if (is_skipping && ((sceMpeg *)decoder)->frameCount > 10) {	timer	gt_timer	proposed		both	compare	no
-game/gfx/movie.c	MovieReadBuf_EndPut	517	buffer->put = (buffer->put + accepted) % buffer->size;	motion	gt_move	proposed		compiler	self	no
-game/gfx/movie.c	MovieReadBuf_EndPut	518	buffer->count += accepted;	timer	gt_timer	proposed		compiler	step	no
-game/gfx/movie.c	MovieReadBuf_BeginGet	524	if (buffer->count != 0) {	timer	gt_timer	proposed		compiler	compare	no
-game/gfx/movie.c	MovieReadBuf_EndGet	537	buffer->count -= taken;	timer	gt_timer	proposed		compiler	step	no
+game/gfx/movie.c	Movie_PlayLoop	269	if (skip_requested != NULL && !is_skipping && ((sceMpeg *)decoder)->frameCount > 10) {	timer	gt_timer	proposed		both	compare	outside-loop
+game/gfx/movie.c	Movie_PlayLoop	272	if (is_skipping && ((sceMpeg *)decoder)->frameCount > 10) {	timer	gt_timer	proposed		both	compare	outside-loop
+game/gfx/movie.c	MovieReadBuf_EndPut	517	buffer->put = (buffer->put + accepted) % buffer->size;	motion	gt_move	proposed		compiler	self	outside-loop
+game/gfx/movie.c	MovieReadBuf_EndPut	518	buffer->count += accepted;	timer	gt_timer	proposed		compiler	step	outside-loop
+game/gfx/movie.c	MovieReadBuf_BeginGet	524	if (buffer->count != 0) {	timer	gt_timer	proposed		compiler	compare	outside-loop
+game/gfx/movie.c	MovieReadBuf_EndGet	537	buffer->count -= taken;	timer	gt_timer	proposed		compiler	step	outside-loop
 game/gfx/movie.c	MovieAudio_EndPut	693	audio->count += size;	timer	gt_timer	proposed		compiler	step	outside-loop
 game/gfx/movie.c	MovieAudio_EndPut	694	audio->total_bytes += size;	timer	gt_timer	proposed		compiler	step	outside-loop
 game/gfx/movie.c	MovieAudio_SendToIop	747	audio->count -= sent;	timer	gt_timer	proposed		compiler	step	outside-loop
@@ -3190,7 +3190,7 @@ game/gfx/movie.c	MovieStream_RestartDma	1072	stream->dma_count++;	timer	gt_timer
 game/gfx/movie.c	MovieStream_RestartDma	1087	stream->dma_count++;	timer	gt_timer	proposed		both	step	outside-loop
 game/gfx/movie.c	MovieStream_RestartDma	1096	if (stream->dma_count != 0) {	timer	gt_timer	proposed		compiler	compare	outside-loop
 game/gfx/movie.c	MovieStream_RestartDma	1106	if (stream->dma_count != 0) {	timer	gt_timer	proposed		compiler	compare	outside-loop
-game/gfx/movie.c	MovieStream_Flush	1149	stream->read_bytes = (stream->read_bytes + 0x7FF) / 0x800 * 0x800;	motion	gt_move	proposed		compiler	self	no
+game/gfx/movie.c	MovieStream_Flush	1149	stream->read_bytes = (stream->read_bytes + 0x7FF) / 0x800 * 0x800;	motion	gt_move	proposed		compiler	self	outside-loop
 game/gfx/movie.c	MovieStream_IsStampAt	1162	if (stamp_count > 0) {	review		proposed		pattern	pattern: timer compared	outside-loop
 game/gfx/movie.c	MovieStream_TrimStamps	1182	if (stream->stamp_count > 0) {	timer	gt_timer	proposed		both	compare	outside-loop
 game/gfx/movie.c	MovieStream_TrimStamps	1196	stream->stamp_count = (stream->stamp_count - 1 >= 0) ? stream->stamp_count - 1 : 0;	motion	gt_move	proposed		compiler	self	outside-loop
@@ -3209,14 +3209,14 @@ game/gfx/movie.c	MovieOut_DropOldest	1586	movie_pictures_advanced++;	timer	gt_ti
 game/gfx/movie.c	Movie_VblankHandler	1962	movie_picture_vblanks++;	timer	gt_timer	proposed		compiler	step	outside-loop
 game/gfx/movie.c	Movie_VblankHandler	1967	movie_idle_vblanks++;	timer	gt_timer	proposed		compiler	step	outside-loop
 game/gfx/movie.c	Movie_VblankHandler	1976	while (movie_out_buffer.count > 1 && movie_pictures_advanced + 2 < target) {	timer	gt_timer	proposed		both	compare	outside-loop
-game/gfx/movie.c	MovieFile_Open	2089	name[i] = toupper(name[i]);	motion	gt_move	proposed		compiler	self	no
-game/gfx/movie.c	MovieFile_Read	2202	if (count < 0) {	review		proposed		pattern	pattern: timer compared	no
-game/gfx/movie.c	MovieFile_Read	2205	} while (count < 0);	review		proposed		pattern	pattern: timer compared	no
+game/gfx/movie.c	MovieFile_Open	2089	name[i] = toupper(name[i]);	motion	gt_move	proposed		compiler	self	outside-loop
+game/gfx/movie.c	MovieFile_Read	2202	if (count < 0) {	review		proposed		pattern	pattern: timer compared	outside-loop
+game/gfx/movie.c	MovieFile_Read	2205	} while (count < 0);	review		proposed		pattern	pattern: timer compared	outside-loop
 game/gfx/packet_buffer.c	Packet_SwapBuffers	80	packet_fill_index = packet_fill_index == 0;	motion	gt_move	proposed		compiler	self	call
-game/gfx/packet_buffer.c	Packet_Alloc	213	packet_quadwords_used += quadwords;	timer	gt_timer	proposed		compiler	step	pointer
-game/gfx/packet_buffer.c	Packet_AddGsRegister	249	gs_register_count++;	timer	gt_timer	proposed		both	step	pointer
-game/gfx/packet_buffer.c	Packet_EndGsRegisters	276	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	pointer
-game/gfx/packet_buffer.c	Packet_EndGsRegisters	279	if (count > 0) {	review		proposed		pattern	pattern: timer compared	pointer
+game/gfx/packet_buffer.c	Packet_Alloc	213	packet_quadwords_used += quadwords;	timer	gt_timer	proposed		compiler	step	call
+game/gfx/packet_buffer.c	Packet_AddGsRegister	249	gs_register_count++;	timer	gt_timer	proposed		both	step	call
+game/gfx/packet_buffer.c	Packet_EndGsRegisters	276	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	call
+game/gfx/packet_buffer.c	Packet_EndGsRegisters	279	if (count > 0) {	review		proposed		pattern	pattern: timer compared	call
 game/gfx/texture_table.c	TextureTable_SetBasePointers	108	if (table->entry_count != 0) do {	timer	gt_timer	proposed		compiler	compare	call
 game/gfx/texture_upload.c	Texture_BuildPacket	211	cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	no
 game/gfx/texture_upload.c	Texture_BuildPacket	213	cursor += 4;	review		proposed		pattern	pattern: +=/-= small int	no
@@ -3321,8 +3321,8 @@ game/item/map_item.c	MapItem_PickupTake	837	map_item_pickup_counts[map_slots[nod
 game/item/map_item.c	MapItem_PickupPutBack	854	pickup_frames_left--;	timer	gt_timer	proposed		both	step	table
 game/item/map_item.c	MapItem_PickupPutBack	855	if (pickup_frames_left > 0) {	timer	gt_timer	proposed		both	compare	table
 game/item/map_item.c	MapItem_UniqueNotCarried	969	if (item_counts[item] != 0 && (item >= 0x96 || ((item_common_defs + item)->flags >> 1 & 1))) {	timer	gt_timer	proposed		compiler	compare	call
-game/main.c	kf4_game_main	49	frame_counter = 0;	timer	gt_timer	proposed		compiler	clock	no
-game/main.c	kf4_game_main	98	if (player_state.death_timer != 0) {	timer	gt_timer	proposed		compiler	compare	no
+game/main.c	kf4_game_main	49	frame_counter = 0;	timer	gt_timer	proposed		compiler	clock	outside-loop
+game/main.c	kf4_game_main	98	if (player_state.death_timer != 0) {	timer	gt_timer	proposed		compiler	compare	outside-loop
 game/map/map.c	Map_DrawRecords	217	MAP_RECORD_MODEL(record)->fog_block = DrawDistance_SkyFog(MAP_RECORD_MODEL(record)->fog_block, &slot->fog_blocks[record->fog_block_index]);	motion	gt_move	proposed		compiler	self	call
 game/map/map.c	Map_DrawLateRecords	312	MAP_RECORD_MODEL(record)->fog_block = DrawDistance_SkyFog(MAP_RECORD_MODEL(record)->fog_block, &slot->fog_blocks[record->fog_block_index]);	motion	gt_move	proposed		compiler	self	call
 game/map/map.c	Map_ParseFile	440	((EEWord *)cursor)[1] += EE_WORD(memory->file_base);	timer	gt_timer	proposed		compiler	step	call
@@ -3522,14 +3522,14 @@ game/model/linked_point.c	LinkedPoint_FindHitsForOwner	171	model->hit_handles[mo
 game/model/linked_point.c	LinkedPoint_FindHitsForOwner	172	if (model->hit_count >= 4) {	timer	gt_timer	proposed		both	compare	call
 game/model/linked_point.c	LinkedPoint_FindHitsForMapDraw	206	model->hit_handles[model->hit_count++] = node->handle;	timer	gt_timer	proposed		both	step	call
 game/model/linked_point.c	LinkedPoint_FindHitsForMapDraw	208	if (model->hit_count >= 4) {	timer	gt_timer	proposed		both	compare	call
-game/model/model.c	Model_DrawSkinned	231	packet += 4;	review		proposed		pattern	pattern: +=/-= small int	pointer
-game/model/model.c	Model_DrawSkinned	236	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	pointer
-game/model/model.c	Model_DrawSkinned	238	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	pointer
-game/model/model.c	Model_DrawSkinned	240	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	pointer
-game/model/model.c	Model_DrawSkinned	246	packet += 4;	review		proposed		pattern	pattern: +=/-= small int	pointer
-game/model/model.c	Model_DrawSkinned	253	light_out_b += 4;	review		proposed		pattern	pattern: +=/-= small int	pointer
-game/model/model.c	Model_DrawSkinned	255	light_out += 4;	review		proposed		pattern	pattern: +=/-= small int	pointer
-game/model/model.c	Model_DrawSkinned	312	packet += 3;	review		proposed		pattern	pattern: +=/-= small int	pointer
+game/model/model.c	Model_DrawSkinned	231	packet += 4;	review		proposed		pattern	pattern: +=/-= small int	call
+game/model/model.c	Model_DrawSkinned	236	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	call
+game/model/model.c	Model_DrawSkinned	238	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	call
+game/model/model.c	Model_DrawSkinned	240	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	call
+game/model/model.c	Model_DrawSkinned	246	packet += 4;	review		proposed		pattern	pattern: +=/-= small int	call
+game/model/model.c	Model_DrawSkinned	253	light_out_b += 4;	review		proposed		pattern	pattern: +=/-= small int	call
+game/model/model.c	Model_DrawSkinned	255	light_out += 4;	review		proposed		pattern	pattern: +=/-= small int	call
+game/model/model.c	Model_DrawSkinned	312	packet += 3;	review		proposed		pattern	pattern: +=/-= small int	call
 game/model/model.c	Model_DrawSkinnedTwoPass	368	packet += 4;	review		proposed		pattern	pattern: +=/-= small int	no
 game/model/model.c	Model_DrawSkinnedTwoPass	373	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	no
 game/model/model.c	Model_DrawSkinnedTwoPass	375	packet += 2;	review		proposed		pattern	pattern: +=/-= small int	no
@@ -4488,26 +4488,26 @@ game/sound/sound.c	SoundDriver_StepUpload	241	sound_upload.remaining -= sound_up
 game/sound/sound.c	SoundDriver_StepUpload	246	sound_upload.src += 0x4000;	timer	gt_timer	proposed		compiler	step	call
 game/sound/sound.c	SoundDriver_StepUpload	247	sound_upload.dest += 0x4000;	timer	gt_timer	proposed		compiler	step	call
 game/sound/sound.c	SoundDriver_StepUpload	255	sound_upload.padded_size++;	timer	gt_timer	proposed		both	step	call
-game/sound/sound.c	SoundDriver_VoiceLoadSendHeader	767	args->header_size++;	timer	gt_timer	proposed		both	step	no
-game/sound/sound.c	SoundDriver_VoiceLoadWritePiece	856	args->next_sample_data += sent;	timer	gt_timer	proposed		compiler	step	no
-game/sound/sound.c	SoundDriver_VoiceLoadWritePiece	857	request->next_spu_addr += sent;	timer	gt_timer	proposed		compiler	step	no
-game/sound/sound.c	SoundDriver_VoiceLoadWritePiece	858	request->bytes_remaining -= sent;	timer	gt_timer	proposed		compiler	step	no
-game/sound/sound.c	SoundDriver_LoadVoiceStep	896	if (voice_load_step == 0) {	timer	gt_timer	proposed		compiler	compare	no
-game/sound/sound.c	SoundDriver_LoadVoiceStep	908	voice_load_step += advance;	timer	gt_timer	proposed		compiler	step	no
-game/sound/sound.c	SoundDriver_LoadVoiceStep	909	if (voice_load_step == 6) {	timer	gt_timer	proposed		compiler	compare	no
-game/sound/sound.c	SoundDriver_LoadVoiceStep	912	if (voice_load_step < 0) {	timer	gt_timer	proposed		compiler	compare	no
-game/sound/sound.c	SoundDriver_LoadVoiceStep	914	voice_load_failures++;	timer	gt_timer	proposed		compiler	step	no
-game/sound/sound.c	SoundDriver_LoadVoiceStep	916	if (voice_load_step == 0) {	timer	gt_timer	proposed		compiler	compare	no
-game/sound/sound.c	SoundDriver_LoadSequenceStep	1497	sequence_load_step++;	timer	gt_timer	proposed		compiler	step	no
-game/sound/sound.c	SoundDriver_LoadSequenceStep	1501	sequence_load_step++;	timer	gt_timer	proposed		compiler	step	no
-game/sound/sound.c	SoundDriver_LoadSequenceStep	1520	if (sequence_load_step != 0) {	timer	gt_timer	proposed		compiler	compare	no
+game/sound/sound.c	SoundDriver_VoiceLoadSendHeader	767	args->header_size++;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound.c	SoundDriver_VoiceLoadWritePiece	856	args->next_sample_data += sent;	timer	gt_timer	proposed		compiler	step	outside-loop
+game/sound/sound.c	SoundDriver_VoiceLoadWritePiece	857	request->next_spu_addr += sent;	timer	gt_timer	proposed		compiler	step	outside-loop
+game/sound/sound.c	SoundDriver_VoiceLoadWritePiece	858	request->bytes_remaining -= sent;	timer	gt_timer	proposed		compiler	step	outside-loop
+game/sound/sound.c	SoundDriver_LoadVoiceStep	896	if (voice_load_step == 0) {	timer	gt_timer	proposed		compiler	compare	outside-loop
+game/sound/sound.c	SoundDriver_LoadVoiceStep	908	voice_load_step += advance;	timer	gt_timer	proposed		compiler	step	outside-loop
+game/sound/sound.c	SoundDriver_LoadVoiceStep	909	if (voice_load_step == 6) {	timer	gt_timer	proposed		compiler	compare	outside-loop
+game/sound/sound.c	SoundDriver_LoadVoiceStep	912	if (voice_load_step < 0) {	timer	gt_timer	proposed		compiler	compare	outside-loop
+game/sound/sound.c	SoundDriver_LoadVoiceStep	914	voice_load_failures++;	timer	gt_timer	proposed		compiler	step	outside-loop
+game/sound/sound.c	SoundDriver_LoadVoiceStep	916	if (voice_load_step == 0) {	timer	gt_timer	proposed		compiler	compare	outside-loop
+game/sound/sound.c	SoundDriver_LoadSequenceStep	1497	sequence_load_step++;	timer	gt_timer	proposed		compiler	step	outside-loop
+game/sound/sound.c	SoundDriver_LoadSequenceStep	1501	sequence_load_step++;	timer	gt_timer	proposed		compiler	step	outside-loop
+game/sound/sound.c	SoundDriver_LoadSequenceStep	1520	if (sequence_load_step != 0) {	timer	gt_timer	proposed		compiler	compare	outside-loop
 game/sound/sound.c	SoundDriver_NoteOn	1809	*queue_size += length;	timer	gt_timer	proposed		compiler	step	call
 game/sound/sound.c	SoundDriver_NoteOff	1846	*command_list += 0xA;	timer	gt_timer	proposed		compiler	step	call
 game/sound/sound.c	SoundDriver_SetNoteControl	1913	*queue_size += 0xA;	timer	gt_timer	proposed		compiler	step	call
 game/sound/sound.c	SoundDriver_ProgramChange	1940	*command_list += 5;	timer	gt_timer	proposed		both	step	no
 game/sound/sound.c	SoundDriver_GetFileSize	2092	size += 1;	review		proposed		pattern	pattern: +=/-= small int	no
 game/sound/sound.c	SoundDriver_GetChannelStatus	2127	out_bytes += 4;	review		proposed		pattern	pattern: +=/-= small int	no
-game/sound/sound_game.c	Sound_ApplyStereoOption	202	if (game_options[0] != 0) {	timer	gt_timer	proposed		compiler	compare	no
+game/sound/sound_game.c	Sound_ApplyStereoOption	202	if (game_options[0] != 0) {	timer	gt_timer	proposed		compiler	compare	outside-loop
 game/sound/sound_game.c	Sound_CosSin	251	vf6[0] = Vu_FMul(vf6[0], vf6[0]);       /* vmul.x */	motion	gt_move	proposed		compiler	self	call
 game/sound/sound_game.c	Sound_CosSin	252	vf4[1] = Vu_FMul(vf4[1], 0.0f);         /* vmulx.yzw by vf0x */	motion	gt_move	proposed		compiler	self	call
 game/sound/sound_game.c	Sound_CosSin	253	vf4[2] = Vu_FMul(vf4[2], 0.0f);	motion	gt_move	proposed		compiler	self	call
@@ -4533,48 +4533,48 @@ game/sound/sound_game.c	Sound_UpdateTagged	960	tagged_bend += rand() % 60;	chanc
 game/sound/sound_game.c	Sound_UpdateTagged	960	tagged_bend += rand() % 60;	timer	gt_timer	proposed		both	step	call
 game/sound/sound_game.c	Sound_UpdateTagged	963	tagged_bend_low = -(rand() % 0x555 + 0x555);	chance	gt_wait_chance (per pass) or none	proposed		both	rand	call
 game/sound/sound_game.c	Sound_UpdateTagged	966	tagged_bend_high = rand() % 0x555 + 0x555;	chance	gt_wait_chance (per pass) or none	proposed		both	rand	call
-game/sound/sound_game.c	Sound_BgmReadBody	1218	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_BgmFadeOut	1258	bgm_fade_level -= 3;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_BgmFadeOut	1259	if (bgm_fade_level < 0) {	timer	gt_timer	proposed		compiler	compare	no
-game/sound/sound_game.c	Sound_BgmFadeOut	1264	if (bgm_fade_level == 0) {	timer	gt_timer	proposed		compiler	compare	no
-game/sound/sound_game.c	Sound_BgmFadeOut	1265	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_BgmCloseBody	1284	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_BgmReadHeader	1313	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_BgmCloseHeader	1324	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_BgmReadSequence	1354	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_BgmCloseSequence	1366	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_BgmStartSequence	1381	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_BgmFadeIn	1394	bgm_fade_level += 3;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_BgmFadeIn	1398	if (bgm_fade_level >= 0x100 || music_volume[0] < bgm_fade_level) {	timer	gt_timer	proposed		compiler	compare	no
-game/sound/sound_game.c	Sound_BgmFadeIn	1399	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_BgmStartCue	1411	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_BgmStartCue	1419	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_BgmApplyReverb	1438	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	no
+game/sound/sound_game.c	Sound_BgmReadBody	1218	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_BgmFadeOut	1258	bgm_fade_level -= 3;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_BgmFadeOut	1259	if (bgm_fade_level < 0) {	timer	gt_timer	proposed		compiler	compare	outside-loop
+game/sound/sound_game.c	Sound_BgmFadeOut	1264	if (bgm_fade_level == 0) {	timer	gt_timer	proposed		compiler	compare	outside-loop
+game/sound/sound_game.c	Sound_BgmFadeOut	1265	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_BgmCloseBody	1284	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_BgmReadHeader	1313	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_BgmCloseHeader	1324	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_BgmReadSequence	1354	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_BgmCloseSequence	1366	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_BgmStartSequence	1381	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_BgmFadeIn	1394	bgm_fade_level += 3;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_BgmFadeIn	1398	if (bgm_fade_level >= 0x100 || music_volume[0] < bgm_fade_level) {	timer	gt_timer	proposed		compiler	compare	outside-loop
+game/sound/sound_game.c	Sound_BgmFadeIn	1399	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_BgmStartCue	1411	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_BgmStartCue	1419	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_BgmApplyReverb	1438	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
 game/sound/sound_game.c	Sound_ReadHeapFileStep	1459	heap_file_read_step += 1;	timer	gt_timer	proposed		both	step	no
 game/sound/sound_game.c	Sound_ReadMapBankFileStep	1488	map_bank_file_read_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_BgmLoadVoice	1511	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_BgmFreeSampleBuffer	1527	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_FileLoadVoice	1632	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_FileLoadFreeSampleBuffer	1647	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	no
+game/sound/sound_game.c	Sound_BgmLoadVoice	1511	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_BgmFreeSampleBuffer	1527	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_FileLoadVoice	1632	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_FileLoadFreeSampleBuffer	1647	bgm_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
 game/sound/sound_game.c	Sound_RunFileLoad	1659	sound_file_load_step += 1;	timer	gt_timer	proposed		both	step	no
 game/sound/sound_game.c	Sound_RunFileLoad	1661	if ((u32)sound_file_load_step < 4U) {	timer	gt_timer	proposed		compiler	compare	no
-game/sound/sound_game.c	Sound_PlayLinear	1685	pan = (int)(((u64)rand() << 11) / 0x7FFFFFFF - 0x400);	chance	gt_wait_chance (per pass) or none	proposed		both	rand	no
-game/sound/sound_game.c	Sound_PlaySteep	1708	pan = (int)(((u64)rand() << 11) / 0x7FFFFFFF - 0x400);	chance	gt_wait_chance (per pass) or none	proposed		both	rand	no
-game/sound/sound_game.c	Sound_PlayRound	1731	pan = (int)(((u64)rand() << 11) / 0x7FFFFFFF - 0x400);	chance	gt_wait_chance (per pass) or none	proposed		both	rand	no
-game/sound/sound_game.c	Sound_PlaySfxLinear	1817	pan = (int)(((u64)rand() << 11) / 0x7FFFFFFF - 0x400);	chance	gt_wait_chance (per pass) or none	proposed		both	rand	no
-game/sound/sound_game.c	Sound_PlaySfxSteep	1841	pan = (int)(((u64)rand() << 11) / 0x7FFFFFFF - 0x400);	chance	gt_wait_chance (per pass) or none	proposed		both	rand	no
-game/sound/sound_game.c	Sound_PlaySfxRound	1863	pan = (int)(((u64)rand() << 11) / 0x7FFFFFFF - 0x400);	chance	gt_wait_chance (per pass) or none	proposed		both	rand	no
-game/sound/sound_game.c	Sound_PlayMapLinear	1886	pan = (int)(((u64)rand() << 11) / 0x7FFFFFFF - 0x400);	chance	gt_wait_chance (per pass) or none	proposed		both	rand	no
-game/sound/sound_game.c	Sound_PlayMapSteep	1912	pan = (int)(((u64)rand() << 11) / 0x7FFFFFFF - 0x400);	chance	gt_wait_chance (per pass) or none	proposed		both	rand	no
-game/sound/sound_game.c	Sound_PlayMapRound	1935	pan = (int)(((u64)rand() << 11) / 0x7FFFFFFF - 0x400);	chance	gt_wait_chance (per pass) or none	proposed		both	rand	no
-game/sound/sound_game.c	Sound_EntityBankLoadVoice	1949	entity_bank_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_EntityBankFreeSampleBuffer	1965	entity_bank_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_MapBankNoOp	2014	map_bank_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_MapBankLoadVoice	2034	map_bank_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_MapBankFreeSampleBuffer	2050	map_bank_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_MapBankAddReverb	2066	map_bank_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_MapBankApplyReverb	2081	map_bank_load_step += 1;	timer	gt_timer	proposed		both	step	no
-game/sound/sound_game.c	Sound_MapBankFinishUnlessFirst	2088	map_bank_load_step += 1;	timer	gt_timer	proposed		both	step	no
+game/sound/sound_game.c	Sound_PlayLinear	1685	pan = (int)(((u64)rand() << 11) / 0x7FFFFFFF - 0x400);	chance	gt_wait_chance (per pass) or none	proposed		both	rand	outside-loop
+game/sound/sound_game.c	Sound_PlaySteep	1708	pan = (int)(((u64)rand() << 11) / 0x7FFFFFFF - 0x400);	chance	gt_wait_chance (per pass) or none	proposed		both	rand	outside-loop
+game/sound/sound_game.c	Sound_PlayRound	1731	pan = (int)(((u64)rand() << 11) / 0x7FFFFFFF - 0x400);	chance	gt_wait_chance (per pass) or none	proposed		both	rand	outside-loop
+game/sound/sound_game.c	Sound_PlaySfxLinear	1817	pan = (int)(((u64)rand() << 11) / 0x7FFFFFFF - 0x400);	chance	gt_wait_chance (per pass) or none	proposed		both	rand	outside-loop
+game/sound/sound_game.c	Sound_PlaySfxSteep	1841	pan = (int)(((u64)rand() << 11) / 0x7FFFFFFF - 0x400);	chance	gt_wait_chance (per pass) or none	proposed		both	rand	outside-loop
+game/sound/sound_game.c	Sound_PlaySfxRound	1863	pan = (int)(((u64)rand() << 11) / 0x7FFFFFFF - 0x400);	chance	gt_wait_chance (per pass) or none	proposed		both	rand	outside-loop
+game/sound/sound_game.c	Sound_PlayMapLinear	1886	pan = (int)(((u64)rand() << 11) / 0x7FFFFFFF - 0x400);	chance	gt_wait_chance (per pass) or none	proposed		both	rand	outside-loop
+game/sound/sound_game.c	Sound_PlayMapSteep	1912	pan = (int)(((u64)rand() << 11) / 0x7FFFFFFF - 0x400);	chance	gt_wait_chance (per pass) or none	proposed		both	rand	outside-loop
+game/sound/sound_game.c	Sound_PlayMapRound	1935	pan = (int)(((u64)rand() << 11) / 0x7FFFFFFF - 0x400);	chance	gt_wait_chance (per pass) or none	proposed		both	rand	outside-loop
+game/sound/sound_game.c	Sound_EntityBankLoadVoice	1949	entity_bank_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_EntityBankFreeSampleBuffer	1965	entity_bank_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_MapBankNoOp	2014	map_bank_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_MapBankLoadVoice	2034	map_bank_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_MapBankFreeSampleBuffer	2050	map_bank_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_MapBankAddReverb	2066	map_bank_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_MapBankApplyReverb	2081	map_bank_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
+game/sound/sound_game.c	Sound_MapBankFinishUnlessFirst	2088	map_bank_load_step += 1;	timer	gt_timer	proposed		both	step	outside-loop
 game/ui/hud.c	Hud_Draw	117	if (game_options[9] != 0 && map_draw_state.hud_shown != 0) {	timer	gt_timer	proposed		compiler	compare	call
 game/ui/map_viewer.c	MapViewer_Load	227	pointer_model.position.y -= 100.0f;	motion	gt_move	proposed		compiler	step	call
 game/ui/map_viewer.c	MapViewer_RunPictureMap	288	if ((pad_state[1] & PAD_UP) && (viewer_picture > 0)) {	timer	gt_timer	proposed		compiler	compare	table
@@ -4598,7 +4598,7 @@ game/ui/menu_draw.c	vu0_transform_normal	504	out[0] = Vu_FAdd(out[0], ee_vu0.vf[
 game/ui/menu_draw.c	vu0_transform_normal	505	out[1] = Vu_FAdd(out[1], ee_vu0.vf[0][3]);	motion	gt_move	proposed		compiler	self	table
 game/ui/menu_draw.c	vu0_transform_normal	506	out[0] = Vu_FMul(out[0], ee_vu0.vf[21][3]);	motion	gt_move	proposed		compiler	self	table
 game/ui/menu_draw.c	vu0_transform_normal	507	out[1] = Vu_FMul(out[1], ee_vu0.vf[21][3]);	motion	gt_move	proposed		compiler	self	table
-game/ui/menu_draw.c	MenuHeap_Alloc	642	heap_top += size;	timer	gt_timer	proposed		compiler	step	no
+game/ui/menu_draw.c	MenuHeap_Alloc	642	heap_top += size;	timer	gt_timer	proposed		compiler	step	outside-loop
 game/ui/menu_draw.c	MenuDraw_NextPacket	709	current = current == 0;	motion	gt_move	proposed		compiler	self	call
 game/ui/menu_draw.c	MenuDraw_HintInParts	775	rect->first_t * HINT_SHEET_SIZE, count > 0 ? parts[count - 1].x1 - x1 : 0.0f);	review		proposed		pattern	pattern: timer compared	table
 game/ui/menu_draw.c	MenuDraw_HintInParts	776	if (count == 0) {	review		proposed		pattern	pattern: timer compared	table
@@ -4659,12 +4659,12 @@ game/ui/menu_draw.c	MenuText_DrawWordWrappedLong	2322	*(u64 *)cursor = *menu_fon
 game/ui/menu_draw.c	PoolPartFile_Relocate	2367	part->material = EE_WORD(file) + part->material;	motion	gt_move	proposed		compiler	self	table
 game/ui/menu_draw.c	PoolPartFile_Relocate	2370	part->points = EE_WORD(file) + part->points;	motion	gt_move	proposed		compiler	self	table
 game/ui/menu_draw.c	PoolPartFile_Relocate	2373	part->normals = EE_WORD(file) + part->normals;	motion	gt_move	proposed		compiler	self	table
-game/ui/menu_draw.c	PoolNodeFile_Relocate	2391	entry->keys = EE_WORD(file) + entry->keys;	motion	gt_move	proposed		compiler	self	no
-game/ui/menu_draw.c	PoolNodeFile_Relocate	2394	entry->layers = EE_WORD(file) + entry->layers;	motion	gt_move	proposed		compiler	self	no
-game/ui/menu_draw.c	PoolNodeFile_Relocate	2397	entry->child = EE_WORD(file) + entry->child;	motion	gt_move	proposed		compiler	self	no
-game/ui/menu_draw.c	PoolNodeFile_Relocate	2400	entry->sibling = EE_WORD(file) + entry->sibling;	motion	gt_move	proposed		compiler	self	no
-game/ui/menu_draw.c	PoolNodeFile_Relocate	2404	layer->unk08 = EE_WORD(file) + layer->unk08;	motion	gt_move	proposed		compiler	self	no
-game/ui/menu_draw.c	PoolNodeFile_Relocate	2407	layer->unk0C = EE_WORD(file) + layer->unk0C;	motion	gt_move	proposed		compiler	self	no
+game/ui/menu_draw.c	PoolNodeFile_Relocate	2391	entry->keys = EE_WORD(file) + entry->keys;	motion	gt_move	proposed		compiler	self	outside-loop
+game/ui/menu_draw.c	PoolNodeFile_Relocate	2394	entry->layers = EE_WORD(file) + entry->layers;	motion	gt_move	proposed		compiler	self	outside-loop
+game/ui/menu_draw.c	PoolNodeFile_Relocate	2397	entry->child = EE_WORD(file) + entry->child;	motion	gt_move	proposed		compiler	self	outside-loop
+game/ui/menu_draw.c	PoolNodeFile_Relocate	2400	entry->sibling = EE_WORD(file) + entry->sibling;	motion	gt_move	proposed		compiler	self	outside-loop
+game/ui/menu_draw.c	PoolNodeFile_Relocate	2404	layer->unk08 = EE_WORD(file) + layer->unk08;	motion	gt_move	proposed		compiler	self	outside-loop
+game/ui/menu_draw.c	PoolNodeFile_Relocate	2407	layer->unk0C = EE_WORD(file) + layer->unk0C;	motion	gt_move	proposed		compiler	self	outside-loop
 game/ui/menu_draw.c	PoolPart_DrawTinted	2454	for (scratch->point_at = 0; scratch->point_at < scratch->point_count; scratch->point_at++) {	timer	gt_timer	proposed		both	step	table
 game/ui/menu_draw.c	PoolPart_DrawTinted	2456	target = scratch->screen_points[scratch->point_index++];	timer	gt_timer	proposed		both	step	table
 game/ui/menu_draw.c	PoolPart_DrawTinted	2459	for (scratch->normal = 0; scratch->normal < scratch->normal_count; scratch->normal++) {	timer	gt_timer	proposed		both	step	table
@@ -4920,8 +4920,8 @@ game/ui/menu_screens.c	Menu_OpenPackageFile	1393	upload->stage++;	timer	gt_timer
 game/ui/menu_screens.c	Menu_WaitPackageRead	1404	upload->stage++;	timer	gt_timer	proposed		both	step	table
 game/ui/menu_screens.c	Menu_SetAllItemsModelNames	1643	if (owned_list_count >= 8) {	timer	gt_timer	proposed		both	compare	table
 game/ui/menu_screens.c	Menu_ChainKeyItemModels	1759	if (item_counts[numbers.number[i]] != 0) {	timer	gt_timer	proposed		compiler	compare	table
-game/ui/menu_screens.c	Menu_LoadPartFile	1898	if (*record_count == 0) {	timer	gt_timer	proposed		both	compare	no
-game/ui/menu_screens.c	Menu_LoadPartFile	1901	file_data += 4;	review		proposed		pattern	pattern: +=/-= small int	no
+game/ui/menu_screens.c	Menu_LoadPartFile	1898	if (*record_count == 0) {	timer	gt_timer	proposed		both	compare	outside-loop
+game/ui/menu_screens.c	Menu_LoadPartFile	1901	file_data += 4;	review		proposed		pattern	pattern: +=/-= small int	outside-loop
 game/ui/menu_screens.c	Menu_Run	2211	if (pad_mode_change_frames > 0) {	timer	gt_timer	proposed		both	compare	call
 game/ui/menu_screens.c	Menu_Run	2212	pad_mode_change_frames++;	timer	gt_timer	proposed		both	step	call
 game/ui/menu_screens.c	Menu_Run	2213	if (pad_mode_change_frames > 20) {	timer	gt_timer	proposed		both	compare	call
@@ -5328,14 +5328,14 @@ game/ui/splash.c	Splash_BuildImagePacket	387	*(u64 *)cursor = width | ((u64)heig
 game/ui/splash.c	Splash_BuildImagePacket	390	*(u64 *)cursor = 0; cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	table
 game/ui/splash.c	Splash_BuildImagePacket	394	*(u64 *)cursor = qwords | 0x800000000000000; cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	table
 game/ui/splash.c	Splash_BuildImagePacket	396	*(u64 *)cursor = (qwords | 0x8000) | 0x800000000000000; cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	table
-game/ui/title.c	Title_LoadTexture	154	texture_cursor = (TextureHeader *)((char *)texture_cursor + size);	motion	gt_move	proposed		compiler	self	no
+game/ui/title.c	Title_LoadTexture	154	texture_cursor = (TextureHeader *)((char *)texture_cursor + size);	motion	gt_move	proposed		compiler	self	outside-loop
 game/ui/title.c	Title_DrawSprite	220	*(u64 *)packet_cursor = sprite_blend_alpha[blend]; packet_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	table
 game/ui/title.c	Title_DrawSprite	221	*(u64 *)packet_cursor = 0x42; packet_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	table
 game/ui/title.c	Title_DrawSprite	222	*(u64 *)packet_cursor = 0x3000D; packet_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	table
 game/ui/title.c	Title_DrawSprite	223	*(u64 *)packet_cursor = 0x47; packet_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	table
 game/ui/title.c	Title_DrawSprite	230	*(BootTex0 *)packet_cursor = title_textures[sprite->texture].tex0; packet_cursor += 2;	review		proposed		pattern	pattern: +=/-= small int	table
 game/ui/title.c	Title_DrawSprite	244	sprite->frame++;	timer	gt_timer	proposed		both	step	table
-game/ui/title.c	Title_SwapBuffers	269	display_buffer_index = 1 - display_buffer_index;	motion	gt_move	proposed		compiler	self	no
+game/ui/title.c	Title_SwapBuffers	269	display_buffer_index = 1 - display_buffer_index;	motion	gt_move	proposed		compiler	self	outside-loop
 game/ui/title.c	Title_UpdateLogos	304	screen_timer--;	timer	gt_timer	proposed		both	step	table
 game/ui/title.c	Title_UpdateLogos	308	if (phase == 0 && screen_timer <= 0) {	timer	gt_timer	proposed		both	compare	table
 game/ui/title.c	Title_UpdateLogos	319	if (!((report->pressed & PAD_START) || (screen_timer <= 0 && logo_phase == 1))) {	timer	gt_timer	proposed		both	compare	table
@@ -5348,12 +5348,12 @@ game/ui/title.c	Title_UpdateMenu	458	screen_timer--;	timer	gt_timer	proposed		bo
 game/ui/title.c	Title_UpdateMenu	459	if (screen_timer <= 0) {	timer	gt_timer	proposed		both	compare	table
 game/ui/title.c	Title_UpdateMenu	471	menu_choice--;	timer	gt_timer	proposed		compiler	step	table
 game/ui/title.c	Title_UpdateMenu	473	menu_choice++;	timer	gt_timer	proposed		compiler	step	table
-game/ui/title.c	Title_UpdateGameOver	551	stick = (report->left_stick_y > 0x3FU) ? 0 : PAD_UP;	timer	gt_timer	proposed		both	compare	no
-game/ui/title.c	Title_UpdateGameOver	552	if (report->left_stick_y > 0xC0) {	timer	gt_timer	proposed		both	compare	no
-game/ui/title.c	Title_UpdateGameOver	561	screen_timer--;	timer	gt_timer	proposed		both	step	no
-game/ui/title.c	Title_UpdateGameOver	562	if (screen_timer <= 0) {	timer	gt_timer	proposed		both	compare	no
-game/ui/title.c	Title_UpdateGameOver	577	game_over_choice--;	timer	gt_timer	proposed		compiler	step	no
-game/ui/title.c	Title_UpdateGameOver	579	game_over_choice++;	timer	gt_timer	proposed		compiler	step	no
+game/ui/title.c	Title_UpdateGameOver	551	stick = (report->left_stick_y > 0x3FU) ? 0 : PAD_UP;	timer	gt_timer	proposed		both	compare	outside-loop
+game/ui/title.c	Title_UpdateGameOver	552	if (report->left_stick_y > 0xC0) {	timer	gt_timer	proposed		both	compare	outside-loop
+game/ui/title.c	Title_UpdateGameOver	561	screen_timer--;	timer	gt_timer	proposed		both	step	outside-loop
+game/ui/title.c	Title_UpdateGameOver	562	if (screen_timer <= 0) {	timer	gt_timer	proposed		both	compare	outside-loop
+game/ui/title.c	Title_UpdateGameOver	577	game_over_choice--;	timer	gt_timer	proposed		compiler	step	outside-loop
+game/ui/title.c	Title_UpdateGameOver	579	game_over_choice++;	timer	gt_timer	proposed		compiler	step	outside-loop
 game/ui/title_menu.c	Menu_OwnsAnyItem	43	if (item_counts[i] != 0 && (i < ITEM_KEY_FIRST || i == ITEM_KEY_UNUSED || i > ITEM_KEY_LAST) && i != 0	timer	gt_timer	proposed		compiler	compare	table
 game/ui/title_menu.c	Menu_KnowsCastableSpell	60	if (spell_levels[i][j] != 0) {	timer	gt_timer	proposed		compiler	compare	table
 game/ui/trade.c	func_001ED738_ScrollUp	234	trade_stock_list_top[0] = trade_stock_list_top[0]->prev;	motion	gt_move	proposed		compiler	self	table

@@ -1,0 +1,30 @@
+# tests/walk.pad with its play (from vblank 1700) in game time: tools/dt_pad_game_time.py over the state hashes of
+# tests/walk.pad played headless with --clock 2001-06-01T12:00:00 --frames 4200. The two give the same state hash at
+# every pass (checked 2026-12-11); at another rate this one gives the same input at the same game time.
+# New Game, then walk and turn in the first map (099.map): for numeric checks of movement and collision,
+# played with --input tests/walk.pad --frames 4200 (and the options tools/boot_test.py passes).
+# <vblank> <buttons or axes> [vblanks held, default 6]; axes 0..255, 128 centred, ly=0 is forward
+100 CROSS 4     # the notice that there is nowhere to save (--saves none)
+300 START 4     # skip the logos
+400 START 4     # Press Start
+500 CROSS 4     # New Game (the cursor starts on it)
+740 START 4     # skip the opening movie
+700 CROSS 4
+800 CROSS 4
+900 CROSS 4
+1000 CROSS 4
+1100 CROSS 4
+1200 CROSS 4
+1300 CROSS 4
+1400 CROSS 4
+# the player has control from about vblank 1500
+g475 ly=0 200    # vblank 1700 for 400; walk forward (into the walls of the first room: collision)
+g675 rx=255 45    # vblank 2100 for 90; right stick right
+g720 ly=0 150    # vblank 2190 for 300; forward again
+g870 lx=0 100    # vblank 2490 for 200; left stick left (turns)
+g970 rx=0 75    # vblank 2690 for 150; right stick left
+g1045 rx=255 100    # vblank 2840 for 200; right stick right
+g1145 ly=0 75    # vblank 3040 for 150; forward (back the way it came)
+g1220 rx=255 ly=0 100    # vblank 3190 for 200; forward, right stick right
+g1320 ry=0 30    # vblank 3390 for 60; look up
+g1350 ry=255 60    # vblank 3450 for 120; look down

@@ -17,8 +17,8 @@ compile_commands.json) and finds sites two ways:
     clock       a use of frame_counter
   and the call graph: which functions GameLoop_Run reaches (`call`: by calls; `pointer`: through a function's
   address taken in reached code; `table`: through a table of handlers, the creatures' and effects'), which run
-  outside the play loop (`outside-loop`: from main, or by an address taken anywhere, as interrupt handlers are: the
-  game clock ticks at each vblank), and which nothing reaches (`no`);
+  outside the play loop (`outside-loop`: from the game's main, from Holyland's own C in game/ and port/, or by an
+  address taken anywhere, as the sound thread's), and which nothing reaches (`no`);
 - by the rough patterns of the plan's first census, over the same lines: a line they catch and the compiler pass
   does not becomes a row of its own (`pattern`), to be looked at.
 
@@ -400,8 +400,16 @@ def main():
     entries = [e for e in commands if os.path.realpath(e["file"]).startswith(src_root + os.sep)]
     if not entries:
         sys.exit("dt_census: no game files in %s/compile_commands.json" % a.build)
+    # Holyland's own C (game/, port/) calls into the game too (saves, mods, the overlay): its calls are roots of
+    # what runs outside the play loop, though its own lines are not the ledger's
+    repo = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    host_entries = [e for e in commands if e["file"].endswith(".c") and not os.path.realpath(e["file"]).startswith(
+        src_root + os.sep) and os.path.realpath(e["file"]).startswith((os.path.join(repo, "game") + os.sep,
+                                                                      os.path.join(repo, "port") + os.sep))]
+    host_entries = list({e["file"]: e for e in host_entries}.values())
     with multiprocessing.Pool(a.jobs) as pool:
         results = pool.map(census_of, entries, chunksize=1)
+        host_results = pool.map(census_of, host_entries, chunksize=1)
     errors = [r for r in results if "error" in r]
     for r in errors:
         print("dt_census: clang failed on %s:\n%s" % (r["path"], r["error"]), file=sys.stderr)
@@ -441,7 +449,10 @@ def main():
 
     # then what runs outside the play loop: from main (boot, the title), and any function whose address is taken
     # anywhere (interrupt handlers such as the game clock's vblank tick, handlers stored by unreached code)
-    frontier = [("main", "outside-loop")]
+    frontier = [("main", "outside-loop"), ("kf4_game_main", "outside-loop")]
+    for r in host_results:
+        for _caller, callee, _how in r.get("calls", ()):
+            frontier.append((callee, "outside-loop"))
     for fn_edges in edges.values():
         for target, h in fn_edges:
             if h == "address":
@@ -509,7 +520,8 @@ def main():
         for k, v in c.most_common():
             print("  %6d  %s" % (v, k))
 
-    print("%d sites in %d files, %d functions reached from GameLoop_Run" % (len(rows), len(results), len(reached)))
+    print("%d sites in %d files; %d functions run (from the play loop or outside it)" % (len(rows), len(results),
+                                                                                      len(reached)))
     counts("by category", lambda r: r["category"] if not r["category"].startswith("pattern") else "pattern only")
     counts("by proposed kind", lambda r: r["kind"])
     counts("by how GameLoop_Run reaches them", lambda r: r["reached"])

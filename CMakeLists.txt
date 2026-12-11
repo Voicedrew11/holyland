@@ -102,6 +102,20 @@ if(KF4_SANITIZE)
     message(STATUS "Sanitizers: ${KF4_SANITIZE}")
 endif()
 
+# ---- Coverage of the game's code (docs/plans/delta-time.md, V4) ----------------------------------------
+# -DKF4_COVERAGE=ON (clang) counts which lines of the game's own code run: a run writes kf4-<pid>.profraw where
+# LLVM_PROFILE_FILE says (default.profraw), and tools/dt_coverage.py marks the delta-time ledger's sites that ran.
+# Only the game's objects are counted, not port/. Its pictures and state are the game's; its speed is not.
+option(KF4_COVERAGE "Count which lines of the game's code run (clang source-based coverage)" OFF)
+set(KF4_COVERAGE_FLAGS)
+if(KF4_COVERAGE)
+    if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
+        message(FATAL_ERROR "KF4_COVERAGE needs clang (source-based coverage)")
+    endif()
+    set(KF4_COVERAGE_FLAGS -fprofile-instr-generate -fcoverage-mapping)
+    message(STATUS "Coverage: the game's code")
+endif()
+
 # ---- Frame pointers (docs/port/PROFILING.md) ------------------------------------------------------
 # The function profiler (port/include/port/sampler.h) walks stacks by frame pointers: kept in every function,
 # leaves too, for about 1% of the speed. Off by default (the release's); the Linux developer presets turn it on.
@@ -825,7 +839,7 @@ set_source_files_properties(game/mod_events.c PROPERTIES COMPILE_OPTIONS "${KF4_
 foreach(target ${KF4_GAME_TARGETS} game_host)
     target_include_directories(${target} PRIVATE ${KF4_SRC}/src/game port/include modding/include)
     target_compile_options(${target} PRIVATE ${KF4_GAME_FLAGS} ${KF4_EE_FLOAT_FLAGS} ${KF4_GAME_ERRORS}
-        -include ${CMAKE_SOURCE_DIR}/port/include/port/libm_ps2.h)
+        ${KF4_COVERAGE_FLAGS} -include ${CMAKE_SOURCE_DIR}/port/include/port/libm_ps2.h)
 endforeach()
 add_custom_target(game DEPENDS ${KF4_GAME_TARGETS} game_host)
 
@@ -863,6 +877,9 @@ add_executable(kf4 port/platform/main_host.c $<TARGET_OBJECTS:kf4_state_begin> $
     $<TARGET_OBJECTS:ico_audio> $<TARGET_OBJECTS:kf4_state_end> $<TARGET_OBJECTS:game_host>)
 target_compile_options(kf4 PRIVATE ${KF4_GAME_FLAGS})
 target_link_libraries(kf4 PRIVATE kf4_port ${CMAKE_DL_LIBS})
+if(KF4_COVERAGE)
+    target_link_options(kf4 PRIVATE -fprofile-instr-generate)
+endif()
 # Mods' plugins find the game's functions and variables by name and link against them (modding/): the program
 # exports its symbols (-rdynamic; on Windows every symbol, and an import library, libkf4.dll.a, to link plugins with)
 set_target_properties(kf4 PROPERTIES ENABLE_EXPORTS ON)
@@ -1181,6 +1198,7 @@ endif()
 if(KF4_TESTS AND Python3_EXECUTABLE)
     add_test(NAME dt_events COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dt_events_test.py)
     add_test(NAME dt_lint_ledger COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dt_lint_test.py)
+    add_test(NAME dt_pad_game_time COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dt_pad_game_time_test.py)
 endif()
 
 # The keyed random generator's numbers (port/platform/rand_keyed.c; its pure part, with XXH64)
