@@ -193,6 +193,8 @@ add_library(kf4_port STATIC
     port/platform/vu1_hle_280.c port/platform/vu1_hle_5a0.c port/platform/vu1_hle_700.c
     port/platform/gs.c
     port/platform/frame_interp.c
+    port/platform/game_pass.c
+    port/platform/xxh64.c
     port/platform/interp_camera.c
     port/platform/adaptive_sync.c
     port/platform/field_frames.c
@@ -1172,6 +1174,13 @@ add_executable(field_frames_test tests/field_frames_test.c port/platform/field_f
 target_include_directories(field_frames_test PRIVATE port/include)
 if(KF4_TESTS)
     add_test(NAME field_frames COMMAND field_frames_test)
+endif()
+
+# The state hash's XXH64 against the reference library's results (port/platform/xxh64.c)
+add_executable(xxh64_test tests/xxh64_test.c port/platform/xxh64.c)
+target_include_directories(xxh64_test PRIVATE port/include)
+if(KF4_TESTS)
+    add_test(NAME xxh64 COMMAND xxh64_test)
 endif()
 
 # Instant mouse look's turn of the pictures between (port/platform/mouse_lead.c)
