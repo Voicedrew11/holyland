@@ -370,8 +370,9 @@ rows it closes.
 
 ### 5.3 Size
 
-The ledger's count (stage 0): 5,730 sites, of which 407 in code nothing calls (marked once, not converted) and 2,210
-in the enemies; about three quarters reached through the creatures' and effects' tables of handlers, so a pattern
+The ledger's count (stage 0): 5,730 sites, of which 268 in code nothing calls (marked once, not converted), 195 run
+only outside the game loop (at boot, in the PC's own calls), and 2,210 in the enemies; 4,177 (about three quarters)
+reached through the creatures' and effects' tables of handlers, so a pattern
 converted once covers many of them. Still 5,000 to 10,000 changed lines of patches; months of work, most of it the
 enemies (stage 4) and the scenarios that cover them. For scale: Izanagi's conversion of
 Persona 4 (free roam, dungeons, events, some menus; not battles) was about 3,400 added lines over 6 days.
