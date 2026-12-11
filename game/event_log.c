@@ -6,9 +6,9 @@
    a new replacement and a new row. Nothing of the game's is changed, and with KF4_EVENT_LOG unset nothing is hooked.
 
    A line: the game time (passes; a fraction once the game runs by delta time), the event, then its fields as
-   name=value. A creature is `e=<its EE address>:<its type>`: the same creature has the same address in two runs,
-   and in two builds (its memory is in game RAM, or among the game's globals, which keep their EE addresses:
-   port/platform/ee_address.c). A function is its name. Lines in one pass keep the order the game made them in.
+   name=value. A creature is `e=<where>:<its type>`, where is the global it lies in and the offset (`name+0x1a0`),
+   or its EE address when it is in game RAM: the same in two runs and in two builds, whatever the program's layout.
+   A function is its name. Lines in one pass keep the order the game made them in.
 
    The game's thread. */
 #include <stdio.h>
@@ -34,19 +34,28 @@ static void line_end(void) {
     fputc('\n', out);
 }
 
-/* a creature: its EE address and its type (`-` for none) */
+/* a creature: the global it lies in and where in it (or its EE address in game RAM), and its type (`-` for none) */
 static void field_entity(const char *name, const Entity *entity) {
+    const ImageSymbol *symbol = port_image_symbol_at((uintptr_t)entity);
+    unsigned type = 0xFFFFu;
     EEWord word = 0;
 
     if (entity == NULL) {
         fprintf(out, " %s=-", name);
         return;
     }
+    if (entity->spawn_info != NULL) {
+        type = (unsigned)entity->spawn_info->type_id;
+    }
+    if (symbol != NULL) {
+        fprintf(out, " %s=%s+0x%llx:%u", name, symbol->name,
+                (unsigned long long)((uintptr_t)entity - symbol->start), type);
+        return;
+    }
     if (!ee_word_try(entity, &word)) {
         word = 0;
     }
-    fprintf(out, " %s=%x:%u", name, (unsigned)word,
-            entity->spawn_info != NULL ? (unsigned)entity->spawn_info->type_id : 0xFFFFu);
+    fprintf(out, " %s=%x:%u", name, (unsigned)word, type);
 }
 
 static void field_int(const char *name, int value) {
