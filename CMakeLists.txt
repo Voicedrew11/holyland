@@ -102,6 +102,20 @@ if(KF4_SANITIZE)
     message(STATUS "Sanitizers: ${KF4_SANITIZE}")
 endif()
 
+# ---- Coverage of the game's code (docs/plans/delta-time.md, V4) ----------------------------------------
+# -DKF4_COVERAGE=ON (clang) counts which lines of the game's own code run: a run writes kf4-<pid>.profraw where
+# LLVM_PROFILE_FILE says (default.profraw), and tools/dt_coverage.py marks the delta-time ledger's sites that ran.
+# Only the game's objects are counted, not port/. Its pictures and state are the game's; its speed is not.
+option(KF4_COVERAGE "Count which lines of the game's code run (clang source-based coverage)" OFF)
+set(KF4_COVERAGE_FLAGS)
+if(KF4_COVERAGE)
+    if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
+        message(FATAL_ERROR "KF4_COVERAGE needs clang (source-based coverage)")
+    endif()
+    set(KF4_COVERAGE_FLAGS -fprofile-instr-generate -fcoverage-mapping)
+    message(STATUS "Coverage: the game's code")
+endif()
+
 # ---- Frame pointers (docs/port/PROFILING.md) ------------------------------------------------------
 # The function profiler (port/include/port/sampler.h) walks stacks by frame pointers: kept in every function,
 # leaves too, for about 1% of the speed. Off by default (the release's); the Linux developer presets turn it on.
@@ -193,6 +207,10 @@ add_library(kf4_port STATIC
     port/platform/vu1_hle_280.c port/platform/vu1_hle_5a0.c port/platform/vu1_hle_700.c
     port/platform/gs.c
     port/platform/frame_interp.c
+    port/platform/game_pass.c
+    port/platform/xxh64.c
+    port/platform/rand_keyed.c
+    port/platform/image_symbols.c
     port/platform/interp_camera.c
     port/platform/adaptive_sync.c
     port/platform/field_frames.c
@@ -759,7 +777,7 @@ list(APPEND KF4_GAME_TARGETS game_data)
 # image (below), since their globals hold the host's memory (malloc'd buffers), which a state cannot carry
 # from one run, or one moment, to another. A part that matters to a state writes it itself (the automap's
 # fog of war: Automap_State, port/platform/savestate.c).
-add_library(game_host OBJECT game/automap.c game/automap_guide.c game/automap_script.c)
+add_library(game_host OBJECT game/automap.c game/automap_guide.c game/automap_script.c game/event_log.c)
 # drawing over the HUD with the GS's own primitives (the hands mod's cross, the extended stats' enemy bar)
 target_sources(game_data PRIVATE game/hud_packet.c)
 # the extended stats mod (port/include/port/stats.h, docs/port/EXTENDED_STATS.md)
@@ -822,7 +840,7 @@ set_source_files_properties(game/mod_events.c PROPERTIES COMPILE_OPTIONS "${KF4_
 foreach(target ${KF4_GAME_TARGETS} game_host)
     target_include_directories(${target} PRIVATE ${KF4_SRC}/src/game port/include modding/include)
     target_compile_options(${target} PRIVATE ${KF4_GAME_FLAGS} ${KF4_EE_FLOAT_FLAGS} ${KF4_GAME_ERRORS}
-        -include ${CMAKE_SOURCE_DIR}/port/include/port/libm_ps2.h)
+        ${KF4_COVERAGE_FLAGS} -include ${CMAKE_SOURCE_DIR}/port/include/port/libm_ps2.h)
 endforeach()
 add_custom_target(game DEPENDS ${KF4_GAME_TARGETS} game_host)
 
@@ -860,6 +878,9 @@ add_executable(kf4 port/platform/main_host.c $<TARGET_OBJECTS:kf4_state_begin> $
     $<TARGET_OBJECTS:ico_audio> $<TARGET_OBJECTS:kf4_state_end> $<TARGET_OBJECTS:game_host>)
 target_compile_options(kf4 PRIVATE ${KF4_GAME_FLAGS})
 target_link_libraries(kf4 PRIVATE kf4_port ${CMAKE_DL_LIBS})
+if(KF4_COVERAGE)
+    target_link_options(kf4 PRIVATE -fprofile-instr-generate)
+endif()
 # Mods' plugins find the game's functions and variables by name and link against them (modding/): the program
 # exports its symbols (-rdynamic; on Windows every symbol, and an import library, libkf4.dll.a, to link plugins with)
 set_target_properties(kf4 PROPERTIES ENABLE_EXPORTS ON)
@@ -1172,6 +1193,36 @@ add_executable(field_frames_test tests/field_frames_test.c port/platform/field_f
 target_include_directories(field_frames_test PRIVATE port/include)
 if(KF4_TESTS)
     add_test(NAME field_frames COMMAND field_frames_test)
+endif()
+
+# The delta-time work's event comparer on small logs (tools/dt_events.py), and the lint's ledger rules (tools/dt_lint.py)
+if(KF4_TESTS AND Python3_EXECUTABLE)
+    add_test(NAME dt_events COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dt_events_test.py)
+    add_test(NAME dt_lint_ledger COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dt_lint_test.py)
+    add_test(NAME dt_pad_game_time COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dt_pad_game_time_test.py)
+endif()
+
+# The keyed random generator's numbers (port/platform/rand_keyed.c; its pure part, with XXH64)
+add_executable(rand_keyed_test tests/rand_keyed_test.c port/platform/xxh64.c tests/rand_keyed_test_stubs.c
+    port/platform/rand_keyed.c)
+target_include_directories(rand_keyed_test PRIVATE port/include)
+if(KF4_TESTS)
+    add_test(NAME rand_keyed COMMAND rand_keyed_test)
+endif()
+
+# The program's own symbols, looked up in the test's program (port/platform/image_symbols.c)
+add_executable(image_symbols_test tests/image_symbols_test.c port/platform/image_symbols.c port/platform/xxh64.c)
+target_include_directories(image_symbols_test PRIVATE port/include)
+target_link_libraries(image_symbols_test PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+if(KF4_TESTS)
+    add_test(NAME image_symbols COMMAND image_symbols_test)
+endif()
+
+# The state hash's XXH64 against the reference library's results (port/platform/xxh64.c)
+add_executable(xxh64_test tests/xxh64_test.c port/platform/xxh64.c)
+target_include_directories(xxh64_test PRIVATE port/include)
+if(KF4_TESTS)
+    add_test(NAME xxh64 COMMAND xxh64_test)
 endif()
 
 # Instant mouse look's turn of the pictures between (port/platform/mouse_lead.c)

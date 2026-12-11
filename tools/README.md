@@ -36,6 +36,12 @@
 | `record_input.py`, `record_input.bat` | a session recorded as it is played (`--record-input`, the player's settings and PC controls on) and replayed headless, byte for byte: to see what a player saw, and to bisect it (below) |
 | `own_text.py` | Holyland's own words: `check` (the `own_text_complete` test) finds the English the code shows and names any a language in `port/text/` lacks, a format whose conversions differ, and text translated in pieces; `list`, `missing LANG` (JSON to translate), `merge LANG FILE.json`, `tidy` (unused ones dropped); docs/port/DISCS.md, "Holyland's own words" |
 | `text_glossary.py` | the three discs' menu words, item names and spell names side by side (US, the European disc's five languages, Japanese) as a table, for translating Holyland's own words in the disc's terms: `python3 tools/text_glossary.py --us US.iso --europe PAL.iso --japan JP.iso > glossary.tsv` |
+| `dt_suite.py` | the delta-time work's suite (docs/plans/delta-time.md, V1): the pad scripts in `tests/` and `layer_inventory.py`'s scenarios (55 runs; not the wall-clock ones) played headless with a fixed clock; `record` keeps each run's state hashes and event log, `check` plays again and compares (events always, hashes when the program is the same) |
+| `dt_compare_builds.py` | two builds played the same way, their event logs compared and their game memory word for word at chosen passes (a pointer that only moved with the build counts as equal): the check every delta-time conversion passes first |
+| `dt_ramdiff.py` | two memory dumps (`KF4_STATE_DUMP`) compared, every differing word named from the program's symbols down to the field; `--exe-b` for two builds; `--ratio` flags counters that ran a whole-number times faster |
+| `dt_events.py` | two event logs (`KF4_EVENT_LOG`) compared by kind: events lost, gained, or moved in time (`--tolerance` passes) |
+| `dt_census.py`, `dt_lint.py`, `dt_coverage.py` | the delta-time ledger (`docs/plans/delta-time-ledger.tsv`): every per-pass site in the game's code found with clang's AST; the plan's rules checked; which sites a coverage build's runs executed (`-DKF4_COVERAGE=ON`) |
+| `dt_pad_game_time.py` | a pad script's lines moved from vblanks to game passes (`g<pass>`), so that every rate gets the same input at the same game time |
 | `build_rev.cmake` | (the build runs it) writes `build_rev.h`, the commit a GS capture names |
 
 ## record_input.py: record a session, replay it, bisect
