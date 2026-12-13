@@ -421,6 +421,10 @@ static uint64_t build_id(void) {
     return id;
 }
 
+void port_state_take_build_id(void) {
+    (void)build_id();
+}
+
 /* ---- Why there can be no state at all in this run (NULL: there can) ---------------------------- */
 static const char *unavailable(void) {
 #ifdef __APPLE__

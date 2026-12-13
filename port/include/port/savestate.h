@@ -34,6 +34,11 @@ const char *port_state_message(void);
 
 /* Reads --state-save-at and --state-load (port/platform/main_host.c), once the host is set up. */
 void port_state_init(void);
+/* (main, before the mods' plugins load) The program's identity, which a state must match to be loaded (it is a hash of
+   the program's code), taken now while the code is as built: a plugin's hook writes the plugin's own address into the
+   game's code (port/platform/mod_hooks.c), and a plugin is loaded at another address from run to run (each run on
+   Linux, after a restart on Windows), so an identity taken later would refuse every state saved in another run. */
+void port_state_take_build_id(void);
 /* (the kernel, at each vblank) 1 when a request waits: the running EE thread then hands the host
    thread port_state_host, and goes on when it returns. */
 int port_state_wanted(void);

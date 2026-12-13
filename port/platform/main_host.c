@@ -1298,6 +1298,7 @@ int main(int argc, char **argv) {
                                           : system_language());
     port_disc_fixes_apply(); /* another release's data made the USA release's where it is not language */
     port_mods_open(port_options.mods); /* replacement files and text, read in place of the disc's */
+    port_state_take_build_id(); /* (before the plugins' hooks change the game's code: port/include/port/savestate.h) */
     port_mod_plugins_load(); /* the mods' plugins (port/include/port/mod_api.h) */
     open_save_folder();
     port_kernel_init();
