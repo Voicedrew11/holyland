@@ -18,6 +18,12 @@
    which hold the sticks the same way (0x80 is the middle). Text from '#' on is a comment. The lines
    that cover a vblank add up: their buttons are all down.
 
+   In game time: a line whose first word is g<pass> (g1200 CROSS 4) holds from the game's pass 1200 (its
+   frame_counter, which counts from boot: port/include/port/game_pass.h) for that many passes, whatever the vblanks.
+   A run at another rate then gets the same input at the same game time (docs/plans/delta-time.md, V3). Such lines
+   act only in the play loop, which is what counts passes; the title and the menus before it want vblank lines, and
+   one script may hold both. Look and event lines are in vblanks only.
+
    --record-input FILE writes what the pad and keyboard send as such a script, a line per run of vblanks
    with the same buttons and sticks, so a played session can be replayed with --input. The PC's own
    controls stay on while recording (mouse look, the Run key, twin-stick), and what they hand the game is written too, so that the replay gives the game the same:
@@ -40,6 +46,7 @@
 #endif
 
 #include "libpad.h"
+#include "port/game_pass.h"
 #include "port/menu_pointer.h"
 #include "port/twin_stick.h"
 #include "port/controls.h"
@@ -93,6 +100,7 @@ typedef struct {
 typedef struct {
     uint64_t first;
     uint64_t count;
+    int in_game_time; /* g<pass>: first and count are the game's passes, not vblanks */
     PadInput input;
 } ScriptLine;
 
@@ -315,11 +323,15 @@ static void load_script(const char *path) {
             int axis;
 
             if (words == 0) {
-                line.first = strtoull(word, NULL, 0);
+                line.in_game_time = word[0] == 'g';
+                line.first = strtoull(line.in_game_time ? word + 1 : word, NULL, 0);
                 words++;
                 continue;
             }
             if (words == 1 && (strcmp(word, "look") == 0 || strcmp(word, "event") == 0)) {
+                if (line.in_game_time) {
+                    PORT_FATAL("%s:%d: look and event lines are in vblanks, not game time", path, line_number);
+                }
                 load_item(&line, word, path, line_number);
                 words = -1;
                 break;
@@ -371,6 +383,7 @@ static void load_script(const char *path) {
 
 static PadInput script_input(uint64_t vblank) {
     PadInput input;
+    uint64_t pass = port_game_pass(); /* 0 before the play loop's first pass */
     int i;
 
     memset(&input, 0, sizeof(input));
@@ -380,7 +393,9 @@ static PadInput script_input(uint64_t vblank) {
         const ScriptLine *line = &script[i];
         int axis;
 
-        if (vblank < line->first || vblank - line->first >= line->count) {
+        uint64_t now = line->in_game_time ? pass : vblank;
+
+        if ((line->in_game_time && pass == 0) || now < line->first || now - line->first >= line->count) {
             continue;
         }
         input.buttons |= line->input.buttons;
