@@ -104,6 +104,34 @@ int main(void) {
     check("Triggers: X left free (no action of the layout's)",
           !controller_layout_takes(CONTROLLER_LAYOUT_MODERN_TRIGGERS, PAD(WEST)));
 
+    /* the player's own buttons in play (issue 361) */
+    {
+        static const int cross_defaults[2] = {PAD(SOUTH), 0};
+        static const int square_defaults[2] = {PAD(WEST), 0};
+        static const int l2_defaults[2] = {TRIGGER(LEFT), 0};
+        static const int circle_defaults[2] = {PAD(EAST), 0};
+
+        check("Triggers: L3 bound to cross runs",
+              controller_layout_keeps(CONTROLLER_LAYOUT_MODERN_TRIGGERS, ACTION_CROSS, PAD(LEFT_STICK),
+                                      cross_defaults, 2));
+        check("Modern: L3 bound to cross runs", controller_layout_keeps(CONTROLLER_LAYOUT_MODERN, ACTION_CROSS,
+                                                                        PAD(LEFT_STICK), cross_defaults, 2));
+        check("Triggers: square's default X no longer attacks",
+              !controller_layout_keeps(CONTROLLER_LAYOUT_MODERN_TRIGGERS, ACTION_SQUARE, PAD(WEST),
+                                       square_defaults, 2));
+        check("Modern: L2's default LT no longer looks",
+              !controller_layout_keeps(CONTROLLER_LAYOUT_MODERN, ACTION_L2, TRIGGER(LEFT), l2_defaults, 2));
+        check("Triggers: a taken button stays the layout's, even bound by the player",
+              !controller_layout_keeps(CONTROLLER_LAYOUT_MODERN_TRIGGERS, ACTION_CROSS, TRIGGER(RIGHT),
+                                       cross_defaults, 2));
+        check("Modern: square bound to Y by the player attacks",
+              controller_layout_keeps(CONTROLLER_LAYOUT_MODERN, ACTION_SQUARE, PAD(NORTH), square_defaults, 2));
+        check("Modern: circle's own default kept", controller_layout_keeps(CONTROLLER_LAYOUT_MODERN, ACTION_CIRCLE,
+                                                                           PAD(EAST), circle_defaults, 2));
+        check("Original keeps every binding",
+              controller_layout_keeps(CONTROLLER_LAYOUT_ORIGINAL, ACTION_SQUARE, PAD(WEST), square_defaults, 2));
+    }
+
     for (layout = 0; layout < CONTROLLER_LAYOUT_COUNT; layout++) {
         char what[96];
 

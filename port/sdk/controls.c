@@ -1372,13 +1372,12 @@ void port_controls_read(unsigned int *buttons, int axis[4], void *sdl_controller
         for (slot = 0; slot < BINDING_SLOTS; slot++) {
             int binding = bindings[action][slot];
 
-            /* a controller layout's in play: it decides the action's controller buttons, and what it takes
-               presses nothing else. An extra button (BINDING_JOY: a paddle) is never a layout's, so it stays the
-               player's. */
+            /* a controller layout's in play: it replaces the action's default controller buttons, and what it
+               takes presses nothing else; a button the player bound themselves stays theirs. An extra button
+               (BINDING_JOY: a paddle) is never a layout's, so it stays the player's. */
             if ((BINDING_KIND(binding) == BINDING_PAD || BINDING_KIND(binding) == BINDING_TRIGGER) &&
-                play_layout != CONTROLLER_LAYOUT_ORIGINAL &&
-                (controller_layout_play_bindings(play_layout, action, NULL, 0) >= 0 ||
-                 controller_layout_takes(play_layout, binding))) {
+                !controller_layout_keeps(play_layout, action, binding, &default_bindings[action][BINDING_PAD_SLOT],
+                                         BINDING_SLOTS - BINDING_PAD_SLOT)) {
                 continue;
             }
             /* the hands mod: a controller button of a hand's (the d-pad) is the hand's in play and the game's
