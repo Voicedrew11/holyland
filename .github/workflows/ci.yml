@@ -128,21 +128,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/submodules.sh
+      # The zips are opened with Python's zipfile: the windows-2025-vs2026 image (windows-latest from December 2026)
+      # has no unzip in Git Bash
       - name: Download llvm-mingw, SDL3, Ninja and ccache
         run: |
           mkdir -p "$RUNNER_TEMP/tools"
           cd "$RUNNER_TEMP/tools"
           lm="llvm-mingw-${{ matrix.llvm_mingw }}-ucrt-x86_64"
           curl -fsSL -o lm.zip "https://github.com/mstorsjo/llvm-mingw/releases/download/${{ matrix.llvm_mingw }}/$lm.zip"
-          unzip -q lm.zip
+          python -m zipfile -e lm.zip .
           curl -fsSL -o sdl.zip "https://github.com/libsdl-org/SDL/releases/download/release-$SDL3_VERSION/SDL3-devel-$SDL3_VERSION-mingw.zip"
-          unzip -q sdl.zip
+          python -m zipfile -e sdl.zip .
           curl -fsSL -o ninja.zip "https://github.com/ninja-build/ninja/releases/download/v$NINJA_VERSION/ninja-win.zip"
-          mkdir ninja && unzip -q ninja.zip -d ninja
+          python -m zipfile -e ninja.zip ninja
           cc="ccache-$CCACHE_VERSION-windows-x86_64"
           curl -fsSL -o ccache.zip "https://github.com/ccache/ccache/releases/download/v$CCACHE_VERSION/$cc.zip"
           echo "$CCACHE_SHA256  ccache.zip" | sha256sum -c -
-          unzip -q ccache.zip
+          python -m zipfile -e ccache.zip .
           tools="$(cygpath -m "$RUNNER_TEMP/tools")"
           echo "$tools/$lm/bin" >> "$GITHUB_PATH"
           echo "$tools/ninja" >> "$GITHUB_PATH"
