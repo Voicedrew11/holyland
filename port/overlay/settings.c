@@ -44,7 +44,13 @@
    layouts, "layout": "ps2" or "verdite", each with its own table ("bindings": {"ps2": {...}, "verdite":
    {...}}): such a file's changes in the layout it used are read into the one table, and the next save
    writes the new form without "layout" (or the gone "menu_side_keys"). Other keys this version does not
-   know are kept as they are. A missing or broken file means the defaults.
+   know are kept as they are.
+
+   A missing or empty file means the defaults, written out at once. A file that is not valid JSON is moved to
+   settings.json.bad (in place of an older one) and the defaults are used and written the same way, so the player's
+   text is kept and the menu's changes are saved again. A file that is there but cannot be read whole (another
+   program holds it), or a broken one that cannot be moved, means the defaults for this run and is never written
+   over.
 
    "version" is the file's: 2 from stage 4 (docs/port/STEP3.md), when the Vulkan presenter became the
    default. Every save writes every setting out, so a file from before (no "version") says
@@ -191,7 +197,7 @@ int port_smith_jobs(void) {
     return port_options.smith_jobs != 0;
 }
 
-static int active;
+static int active; /* 1: settings.json is read and written; 2: read, but never written over (it could not be read) */
 static int found; /* a settings.json was there to read */
 static cJSON *document;
 static int dirty;
@@ -345,6 +351,18 @@ static void read_controls(const cJSON *controls) {
     }
 }
 
+/* 1 when the file held nothing but spaces and line ends (emptied by hand, or by a crash as it was written) */
+static int blank(const char *text, long size) {
+    long i;
+
+    for (i = 0; i < size; i++) {
+        if (text[i] != ' ' && text[i] != '\t' && text[i] != '\r' && text[i] != '\n') {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 int port_settings_active(void) {
     return active;
 }
@@ -361,8 +379,12 @@ void port_settings_load(void) {
     const char *aspect;
     int version;
     int migrated = 0;
+    const char *path;
+    const char *start;
     char *text = NULL;
-    long size = 0;
+    long size = -1;
+    int unread = 0; /* the file is there, but could not be read whole */
+    int fresh = 0;  /* no settings of the player's to keep: the defaults are written */
     FILE *file;
 
 #ifdef KF4_HAVE_SDL
@@ -374,29 +396,67 @@ void port_settings_load(void) {
     if (!active) {
         return;
     }
-    file = fopen(port_settings_path(), "rb");
+    path = port_settings_path();
+    errno = 0;
+    file = fopen(path, "rb");
     if (file != NULL) {
-        fseek(file, 0, SEEK_END);
-        size = ftell(file);
-        fseek(file, 0, SEEK_SET);
-        text = calloc(1, (size_t)(size > 0 ? size : 0) + 1);
-        if (text != NULL && size > 0 && fread(text, 1, (size_t)size, file) != (size_t)size) {
-            size = 0;
+        found = 1;
+        if (fseek(file, 0, SEEK_END) == 0) {
+            size = ftell(file);
+        }
+        if (size < 0 || fseek(file, 0, SEEK_SET) != 0) {
+            unread = 1;
+        } else {
+            text = calloc(1, (size_t)size + 1);
+            if (text == NULL || (size > 0 && fread(text, 1, (size_t)size, file) != (size_t)size)) {
+                unread = 1;
+            }
         }
         fclose(file);
-        found = 1;
+    } else if (errno == ENOENT) {
+        fresh = 1;
+    } else {
+        found = 1; /* there, but not ours to open: another program holds it, or its permissions keep us out */
+        unread = 1;
     }
-    document = text != NULL ? cJSON_Parse(text) : NULL;
-    free(text);
+    start = text;
+    if (start != NULL && (unsigned char)start[0] == 0xEF && (unsigned char)start[1] == 0xBB &&
+        (unsigned char)start[2] == 0xBF) {
+        start += 3; /* a text editor's UTF-8 mark, which cJSON does not skip */
+    }
+    document = start != NULL && !unread ? cJSON_Parse(start) : NULL;
     if (!cJSON_IsObject(document)) {
-        if (file != NULL) {
-            fprintf(stderr, "[settings] %s is not valid JSON: the defaults are used, and the file is left as it is\n",
-                    port_settings_path());
-            active = 2; /* not written over */
-        }
         cJSON_Delete(document);
         document = cJSON_CreateObject();
+        if (unread) {
+            /* what could not be read is not known to be broken: never written over */
+            fprintf(stderr, "[settings] cannot read %s: the defaults are used, and the file is left as it is\n",
+                    path);
+            active = 2;
+        } else if (!fresh && blank(text, size)) {
+            fprintf(stderr, "[settings] %s is empty: the defaults are used and written to it\n", path);
+            found = 0;
+            fresh = 1;
+        } else if (!fresh) {
+            char aside[1200];
+
+            /* the player's text is kept beside it, and the game goes on as on a first start, so the menu's changes
+               are saved again (until December 2026 a broken file was left alone and nothing was ever saved) */
+            snprintf(aside, sizeof(aside), "%s.bad", path);
+            if (port_replace_file(path, aside)) {
+                fprintf(stderr, "[settings] %s is not valid JSON: moved to %s, and the defaults are used and saved\n",
+                        path, aside);
+                found = 0;
+                fresh = 1;
+            } else {
+                fprintf(stderr, "[settings] %s is not valid JSON and cannot be moved to %s: the defaults are used, "
+                                "and the file is left as it is\n",
+                        path, aside);
+                active = 2;
+            }
+        }
     }
+    free(text);
 
     version = (int)read_number(document, "version", 1, 1, 1000000);
     display = cJSON_GetObjectItemCaseSensitive(document, "display");
@@ -785,7 +845,7 @@ void port_settings_load(void) {
         port_options.native_draw = s->native_draw ? PORT_ND_ACCEPTED : 0;
     }
     port_settings_apply_audio();
-    if (file == NULL) {
+    if (fresh) {
         dirty = 1; /* the first run writes the defaults, so the file is there to find */
     }
     if (controls_migrated && active == 1) {
@@ -798,7 +858,7 @@ void port_settings_load(void) {
                         "(--presenter sdl, or settings.json's display.presenter, goes back)\n",
                 s->presenter == PORT_PRESENTER_VULKAN ? "vulkan" : "sdl");
     }
-    fprintf(stderr, "[settings] %s%s\n", port_settings_path(), file == NULL ? " (new)" : "");
+    fprintf(stderr, "[settings] %s%s\n", path, fresh ? " (new)" : "");
     atexit(port_settings_save);
 }
 
@@ -883,7 +943,7 @@ void port_settings_save(void) {
     }
     dirty = 0;
     if (active == 2) {
-        return; /* a broken file is left for the player to mend */
+        return; /* a file that could not be read, or a broken one that could not be moved aside, is left alone */
     }
     put(document, "version", cJSON_CreateNumber(SETTINGS_VERSION));
     display = section("display");

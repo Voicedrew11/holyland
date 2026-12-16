@@ -75,7 +75,9 @@ is not borrowed.
   `port_overlay_holds_input` (port/overlay/overlay.cpp), which port/sdk/controls.c asks at each vblank; the layers
   only open and close.
 - Changes apply as the overlay's did (`port_live_set`, `port_settings`, `port_options`) and settings.json is written
-  as before. The menu itself saves nothing of its own.
+  as before. The menu itself saves nothing of its own. A settings.json that is not valid JSON is moved to
+  `settings.json.bad` at the start and the defaults are written in its place, so the changes are saved again; one
+  that cannot be read (another program holds it) is left alone, and nothing is saved that run (port/overlay/settings.c).
 - **Game speed** (Gameplay) is live: its row goes through `port_live_set(PORT_LIVE_GAME_SPEED, ...)` and
   `port/platform/kernel.c` re-anchors the vblank pacing when the clock a vblank takes changes, so 1x to 2x in
   quarters is chosen and heard in play, either way; `KF4_SET_AT=VBLANK:game_speed=N` drives the same path in
