@@ -94,3 +94,21 @@ int controller_layout_takes(ControllerLayout layout, int binding) {
     }
     return 0;
 }
+
+int controller_layout_keeps(ControllerLayout layout, int action, int binding, const int *own_defaults,
+                            int default_count) {
+    int i;
+
+    if (controller_layout_takes(layout, binding)) {
+        return 0;
+    }
+    if (controller_layout_play_bindings(layout, action, NULL, 0) < 0) {
+        return 1; /* an action the layout leaves alone */
+    }
+    for (i = 0; i < default_count; i++) {
+        if (own_defaults[i] == binding) {
+            return 0; /* the default the layout moved the action off */
+        }
+    }
+    return 1;
+}
