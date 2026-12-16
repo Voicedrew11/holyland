@@ -4,6 +4,7 @@
    undefined). */
 #include <stdint.h>
 
+#include "port/rand_keyed.h"
 #include "port/savestate.h"
 
 static int32_t rand_next = 1;
@@ -12,8 +13,13 @@ void srand(unsigned int seed) {
     rand_next = (int32_t)seed;
 }
 
-/* newlib's rand as the SDK built it: next = next * 1103515245 + 12345, the low 31 bits */
-int rand(void) {
+/* newlib's rand as the SDK built it: next = next * 1103515245 + 12345, the low 31 bits. With KF4_RAND_KEYED (tests
+   only) each draw's number is keyed by its caller and the game time instead (port/include/port/rand_keyed.h): never
+   inlined, so that the caller is the game's code. */
+__attribute__((noinline)) int rand(void) {
+    if (port_rand_keyed_on()) {
+        return port_rand_keyed_draw(__builtin_return_address(0));
+    }
     rand_next = (int32_t)((uint32_t)rand_next * 0x41C64E6Du + 0x3039u);
     return rand_next & 0x7FFFFFFF;
 }
