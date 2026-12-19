@@ -308,7 +308,7 @@ private:
     Vulkan::Program *fused_280_ = nullptr;
     // (exact Z's settle: each records vertex shader with pcr_depth_reset.frag)
     std::array<Vulkan::Program *, size_t(Program::count)> depth_reset_rec_{};
-    // (the own depth of the runs that discard, own_depth: each with the plain records shader without exact Z)
+    // (the own depth of the runs that discard, own_depth: each with pcr_prim.h's SCN_HOLES_ONLY)
     std::array<Vulkan::Program *, size_t(Program::count)> own_cut_rec_{};
     // (settle_run's viewport: the depth of the largest Z of the 16-bit Z buffers, the settled decals', Z * 2^-24)
     static constexpr float own_depth_most_ = 65535.0f / 16777216.0f; // (slice 3d: pcr_nd280.vert and pcr_prim_early.frag with SCN_FUSE_280)

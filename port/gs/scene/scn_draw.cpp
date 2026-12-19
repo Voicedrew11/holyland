@@ -251,9 +251,9 @@ void Drawer::make_programs() {
     picture_layer_ = device_.request_program(vs[size_t(Program::gif)], layerfs);
     if (exact_z_) {
         Shader *resetfs = device_.request_shader(pcr_spv_pcr_depth_reset_frag, sizeof(pcr_spv_pcr_depth_reset_frag), &frag);
-        // (the plain shader made without exact Z, whatever the mode: it discards the same pixels and leaves the depth to
-        // the GPU)
-        Shader *cutfs = SCN_REC_SHADER_ONE(pcr_prim_frag_rec, &frag);
+        // (the plain shader cut down to what it discards, pcr_prim.h's SCN_HOLES_ONLY, without exact Z whatever the mode:
+        // the depth is the GPU's)
+        Shader *cutfs = SCN_REC_SHADER_ONE(pcr_prim_frag_holes, &frag);
         for (size_t v = 0; v < size_t(Program::count); v++) {
             depth_reset_rec_[v] = device_.request_program(vs_rec[v], resetfs);
             own_cut_rec_[v] = device_.request_program(vs_rec[v], cutfs);
@@ -1410,8 +1410,11 @@ bool Drawer::settles(const Pass &pass, const Material &m, uint32_t record) const
 // picture against 2.64 unsettled; the own depth written by the first fragment alone, no reset, let a rock's far side
 // through to the sky; 2026-11-21.)
 // A run whose calls discard (an alpha test: the forest's leaves, map 00D) is reset to the farthest, then given its own
-// depth by a shader that discards as it did (own_depth), so that only the pixels it drew count: with every pixel of its triangles, the
-// holes in a leaf's picture hid what was drawn behind them later, whole cards at a time as the view moved (issue 336).
+// depth by a shader that discards as it did (own_depth), so that only the pixels it drew count: with every pixel of its
+// triangles, the holes in a leaf's picture hid what was drawn behind them later, whole cards at a time as the view moved
+// (issue 336). (Their depth first instead, own_depth_first by that shader: 1.34 ms of GPU a picture at the forest
+// against 1.80, as RADV turns RDNA4's HiZ off for a pass that uses the stencil, but the leaves' soft edges came out
+// thinner, 8,000 pixels a picture at 2x; 2026-12-19.)
 void Drawer::settle_run(const Pending &r, CommandBuffer &c) {
     size_t v = 0;
     while (v < size_t(Program::count) && r.key.program != early_rec_[v] && r.key.program != plain_rec_[v]) {

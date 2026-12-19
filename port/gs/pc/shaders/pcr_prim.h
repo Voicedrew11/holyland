@@ -761,6 +761,11 @@ void main() {
         discard;
     }
 #endif
+#ifdef SCN_HOLES_ONLY
+    // (the scene renderer's own depth of a run that discards, scn_draw.cpp's own_depth: the pixels it keeps and the
+    // GPU's depth, no colour)
+    return;
+#endif
 #ifdef SCN_FUSE_280
     // The sphere pass over the first (scn_build.cpp's fuse_280): the first's colour as it writes it (unblended or its
     // blend the source alone, its alpha test passed: nothing discarded), then the sphere's pixel from its own record
